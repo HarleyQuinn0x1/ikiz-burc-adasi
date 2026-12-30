@@ -1,0 +1,271 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cors from 'cors';
+import { Server } from 'socket.io';
+import {
+  KILL_Y,
+  handleMeleeAttack,
+  handleParryStart,
+  handlePitFall,
+  handleProjectileFire,
+  handleProjectileHit,
+} from './combat.js';
+import { evaluateMatchProgress } from './gameModes.js';
+import {
+  canStartMatch,
+  createRoom,
+  getAllRooms,
+  getRoomBySocket,
+  joinRoom,
+  leaveRoom,
+  returnToLobby,
+  serializeRoom,
+  serializeSnapshot,
+  startMatch,
+  switchTeam,
+  toggleReady,
+  updateSettings,
+} from './roomManager.js';
+
+const TICK_RATE_MS = 50; // 20 Hz server tick rate
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
+
+export function createGameServer(port = Number(process.env.PORT) || 3001) {
+  const app = express();
+  app.use(cors());
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true, tickRateHz: 1000 / TICK_RATE_MS });
+  });
+  if (fs.existsSync(CLIENT_DIST_DIR)) {
+    app.use(express.static(CLIENT_DIST_DIR));
+    app.use((req, res, next) => {
+      if (req.method === 'GET' && !req.path.startsWith('/socket.io') && !req.path.startsWith('/health')) {
+        return res.sendFile(path.join(CLIENT_DIST_DIR, 'index.html'));
+      }
+      next();
+    });
+  }
+
+  const httpServer = http.createServer(app);
+  const io = new Server(httpServer, {
+    cors: { origin: '*', methods: ['GET', 'POST'] },
+  });
+
+  const broadcastRoom = (room) => {
+    if (room) io.to(room.code).emit('room:state', serializeRoom(room));
+  };
+
+  io.on('connection', (socket) => {
+    socket.on('room:create', (payload, ack) => {
+      const room = createRoom(socket.id, payload?.nickname, payload?.code);
+      socket.join(room.code);
+      ack?.({ ok: true, room: serializeRoom(room) });
+      broadcastRoom(room);
+    });
+
+    socket.on('room:join', (payload, ack) => {
+      const res = joinRoom(payload?.code, socket.id, payload?.nickname);
+      if (!res.ok) return ack?.(res);
+      socket.join(res.room.code);
+      ack?.({ ok: true, room: serializeRoom(res.room) });
+      broadcastRoom(res.room);
+    });
+
+    socket.on('room:leave', (ack) => {
+      const prev = getRoomBySocket(socket.id);
+      if (prev) socket.leave(prev.code);
+      const remaining = leaveRoom(socket.id);
+      if (remaining) {
+        broadcastRoom(remaining);
+        if (remaining.status === 'playing') {
+          evaluateMatchProgress(remaining, Date.now(), io);
+        }
+      }
+      ack?.({ ok: true });
+    });
+
+    socket.on('room:updateSettings', (patch, ack) => {
+      const room = getRoomBySocket(socket.id);
+      const res = updateSettings(room, socket.id, patch);
+      if (!res.ok) return ack?.(res);
+      broadcastRoom(room);
+      ack?.({ ok: true, room: serializeRoom(room) });
+    });
+
+    socket.on('room:switchTeam', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      const res = switchTeam(room, socket.id, payload?.team);
+      if (!res.ok) return ack?.(res);
+      broadcastRoom(room);
+      ack?.({ ok: true });
+    });
+
+    socket.on('room:toggleReady', (ack) => {
+      const room = getRoomBySocket(socket.id);
+      const res = toggleReady(room, socket.id);
+      if (res.ok) broadcastRoom(room);
+      ack?.(res);
+    });
+
+    socket.on('room:startMatch', (ack) => {
+      const room = getRoomBySocket(socket.id);
+      const check = canStartMatch(room, socket.id);
+      if (!check.ok) {
+        ack?.(check);
+        return;
+      }
+      const { spawns, pickups } = startMatch(room);
+      broadcastRoom(room);
+      io.to(room.code).emit('match:start', {
+        room: serializeRoom(room),
+        spawns,
+        pickups,
+      });
+      ack?.({ ok: true });
+    });
+
+    socket.on('room:rematch', (ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room || room.hostId !== socket.id) {
+        ack?.({ ok: false, error: 'Sadece oda kurucusu yeniden başlatabilir.' });
+        return;
+      }
+      const { spawns, pickups } = startMatch(room);
+      broadcastRoom(room);
+      io.to(room.code).emit('match:start', {
+        room: serializeRoom(room),
+        spawns,
+        pickups,
+      });
+      ack?.({ ok: true });
+    });
+
+    socket.on('room:returnLobby', (ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) {
+        ack?.({ ok: false });
+        return;
+      }
+      returnToLobby(room);
+      broadcastRoom(room);
+      ack?.({ ok: true });
+    });
+
+    socket.on('player:state', (state) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room || room.status !== 'playing') return;
+      const p = room.players.get(socket.id);
+      if (!p || !p.alive) return;
+      if (typeof state?.x === 'number') p.x = state.x;
+      if (typeof state?.y === 'number') p.y = state.y;
+      if (typeof state?.z === 'number') p.z = state.z;
+      if (typeof state?.yaw === 'number') p.yaw = state.yaw;
+      if (typeof state?.pitch === 'number') p.pitch = state.pitch;
+      if (typeof state?.weaponSlot === 'number') {
+        const s = state.weaponSlot;
+        if (s === -1 || p.ownedSlots?.has(s)) {
+          p.weaponSlot = s;
+        }
+      }
+      p.swinging = Boolean(state?.swinging);
+      p.parrying = Boolean(state?.parrying);
+      p.bowCharge = Number(state?.bowCharge) || 0;
+      p.onGround = Boolean(state?.onGround);
+      if (p.y < KILL_Y) {
+        handlePitFall(room, p, Date.now(), io);
+      }
+    });
+
+    socket.on('player:pitFall', () => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      const p = room.players.get(socket.id);
+      if (p) handlePitFall(room, p, Date.now(), io);
+    });
+
+    socket.on('combat:parryStart', () => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      handleParryStart(room, room.players.get(socket.id), Date.now());
+    });
+
+    socket.on('combat:melee', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      const res = handleMeleeAttack(room, room.players.get(socket.id), payload, Date.now(), io);
+      ack?.(res);
+    });
+
+    socket.on('combat:projectileFire', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      const res = handleProjectileFire(room, room.players.get(socket.id), payload, socket, Date.now());
+      ack?.(res);
+    });
+
+    socket.on('combat:projectileHit', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      const res = handleProjectileHit(room, room.players.get(socket.id), payload, Date.now(), io);
+      ack?.(res);
+    });
+
+    socket.on('ping:check', (reportedPing, ack) => {
+      const room = getRoomBySocket(socket.id);
+      const p = room?.players.get(socket.id);
+      if (p && typeof reportedPing === 'number' && Number.isFinite(reportedPing)) {
+        p.ping = Math.max(0, Math.round(reportedPing));
+      }
+      ack?.(Date.now());
+    });
+
+    socket.on('disconnect', () => {
+      const remaining = leaveRoom(socket.id);
+      if (remaining) {
+        broadcastRoom(remaining);
+        if (remaining.status === 'playing') {
+          evaluateMatchProgress(remaining, Date.now(), io);
+        }
+      }
+    });
+  });
+
+  // 20 Hz server tick loop
+  const tickTimer = setInterval(() => {
+    const now = Date.now();
+    for (const room of getAllRooms()) {
+      if (room.status !== 'playing') continue;
+      evaluateMatchProgress(room, now, io);
+      if (room.status === 'playing') {
+        io.to(room.code).emit('game:snapshot', serializeSnapshot(room, now));
+      }
+    }
+  }, TICK_RATE_MS);
+
+  return {
+    app,
+    io,
+    httpServer,
+    start: () =>
+      new Promise((resolve) => {
+        httpServer.listen(port, '0.0.0.0', () => {
+          console.log(`[medieval-fps-server] Listening on http://127.0.0.1:${port} (20 Hz)`);
+          resolve(httpServer.address().port);
+        });
+      }),
+    stop: () =>
+      new Promise((resolve) => {
+        clearInterval(tickTimer);
+        io.close(() => httpServer.close(() => resolve()));
+      }),
+  };
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  createGameServer().start();
+}

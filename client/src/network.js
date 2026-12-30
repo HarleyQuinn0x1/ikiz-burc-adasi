@@ -1,0 +1,367 @@
+import * as THREE from 'three';
+import { io } from 'socket.io-client';
+import { raycastSegmentWorld } from './physics.js';
+
+const SEND_INTERVAL = 0.05; // 20 Hz client updates
+const PING_INTERVAL = 2.0;
+
+function lerpAngle(a, b, t) {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
+
+export function createNetwork(scene, camera, arena, player, weapons, ui, audio) {
+  const socket = io({ autoConnect: true, reconnectionAttempts: 8 });
+  const nametagsLayer = typeof document !== 'undefined' ? document.getElementById('nametags-layer') : null;
+  const projVec = new THREE.Vector3();
+
+  // Shared flat-shaded knight materials (only team color varies per knight)
+  const mkMat = (color, r = 0.65, m = 0.35, ex = {}) =>
+    new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, flatShading: true, ...ex });
+  const shared = {
+    armor: mkMat(0xb4c2d1, 0.3, 0.76),
+    darkSteel: mkMat(0x4c5868, 0.38, 0.78),
+    visor: mkMat(0x14161a, 0.9, 0.1),
+    steel: mkMat(0xe6f0fa, 0.2, 0.88),
+    wood: mkMat(0xb86d32, 0.86, 0.05),
+    gold: mkMat(0xffc940, 0.26, 0.85),
+    string: mkMat(0xfff6e5, 0.82, 0.0),
+    stunGold: mkMat(0xffe047, 0.25, 0.1, { emissive: 0xf5a600, emissiveIntensity: 0.9 }),
+  };
+
+  const part = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+    m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+  };
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const cyl = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s);
+  const cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
+
+  function buildKnightMesh(hexColor) {
+    const teamMat = mkMat(hexColor, 0.56, 0.12, { emissive: hexColor, emissiveIntensity: 0.18 });
+    const root = new THREE.Group(); scene.add(root);
+    const leftLeg = new THREE.Group(); leftLeg.position.set(-0.16, 0.72, 0); root.add(leftLeg);
+    part(leftLeg, box(0.2, 0.68, 0.22), shared.darkSteel, 0, -0.36, 0);
+    const rightLeg = new THREE.Group(); rightLeg.position.set(0.16, 0.72, 0); root.add(rightLeg);
+    part(rightLeg, box(0.2, 0.68, 0.22), shared.darkSteel, 0, -0.36, 0);
+    part(root, box(0.62, 0.68, 0.36), shared.armor, 0, 1.06, 0);
+    part(root, box(0.42, 0.62, 0.39), teamMat, 0, 1.04, 0);
+    const cape = part(root, box(0.56, 0.92, 0.05), teamMat, 0, 0.92, 0.22, 0.14, 0, 0);
+    part(root, cyl(0.22, 0.24, 0.38, 7), shared.armor, 0, 1.62, 0);
+    part(root, box(0.32, 0.08, 0.12), shared.visor, 0, 1.63, -0.19);
+    part(root, cone(0.12, 0.26, 5), teamMat, 0, 1.9, 0.04, 0.25, 0, 0);
+    part(root, box(0.18, 0.56, 0.18), shared.armor, -0.42, 1.08, -0.02);
+    part(root, box(0.08, 0.56, 0.44), teamMat, -0.52, 1.02, -0.12);
+    const armPivot = new THREE.Group(); armPivot.position.set(0.42, 1.28, 0); root.add(armPivot);
+    part(armPivot, box(0.18, 0.54, 0.18), shared.armor, 0, -0.22, -0.08, 0.45, 0, 0);
+    const wSword = new THREE.Group(); wSword.position.set(0, -0.4, -0.3); armPivot.add(wSword);
+    part(wSword, cyl(0.025, 0.025, 0.22, 5), shared.wood, 0, 0, 0, Math.PI * 0.5, 0, 0);
+    part(wSword, box(0.22, 0.04, 0.05), shared.gold, 0, 0, -0.12); part(wSword, box(0.06, 0.03, 0.78), shared.steel, 0, 0, -0.52);
+    part(wSword, cone(0.04, 0.16, 4), shared.steel, 0, 0, -0.97, -Math.PI * 0.5, Math.PI * 0.25, 0);
+    const wSpear = new THREE.Group(); wSpear.position.set(0, -0.38, -0.35); armPivot.add(wSpear);
+    part(wSpear, cyl(0.022, 0.024, 1.9, 5), shared.wood, 0, 0, -0.35, Math.PI * 0.5, 0, 0);
+    part(wSpear, cone(0.05, 0.28, 4), shared.steel, 0, 0, -1.4, -Math.PI * 0.5, Math.PI * 0.25, 0);
+    const wBow = new THREE.Group(); wBow.position.set(0, -0.34, -0.42); armPivot.add(wBow);
+    part(wBow, box(0.05, 0.85, 0.06), shared.wood, 0, 0, 0); part(wBow, box(0.012, 0.82, 0.012), shared.string, 0, 0, 0.12);
+    const wXbow = new THREE.Group(); wXbow.position.set(0, -0.36, -0.42); armPivot.add(wXbow);
+    part(wXbow, box(0.08, 0.09, 0.62), shared.wood, 0, 0, -0.05); part(wXbow, box(0.56, 0.04, 0.06), shared.darkSteel, 0, 0.02, -0.32);
+    const stunRing = part(root, box(0.7, 0.07, 0.07), shared.stunGold, 0, 2.08, 0); stunRing.visible = false;
+    return { root, leftLeg, rightLeg, cape, armPivot, teamMat, stunRing, heldWeapons: [wSword, wSpear, wBow, wXbow] };
+  }
+
+  function createNameTag(name, color) {
+    if (!nametagsLayer) return null;
+    const el = document.createElement('div');
+    el.className = 'remote-nametag';
+    el.innerHTML = `<span class="nt-dot" style="background:${color}"></span><span class="nt-name"></span><div class="nt-hp"><div class="nt-hp-fill"></div></div>`;
+    el.querySelector('.nt-name').textContent = name;
+    nametagsLayer.appendChild(el);
+    return { el, dot: el.querySelector('.nt-dot'), nameEl: el.querySelector('.nt-name'), hpFill: el.querySelector('.nt-hp-fill') };
+  }
+
+  const remotes = new Map();
+  let selfId = null, roomState = null, inMatch = false;
+  let sendAccum = 0, pingAccum = 0, currentPing = 0, lastSnapshot = null;
+
+  const disposeRemote = (r) => { scene.remove(r.mesh.root); r.mesh.teamMat.dispose(); r.tag?.el.remove(); };
+  function clearRemotes() { for (const r of remotes.values()) disposeRemote(r); remotes.clear(); }
+
+  function upsertRemote(p) {
+    let r = remotes.get(p.id);
+    if (!r) {
+      const mesh = buildKnightMesh(p.color || '#2b6cb0');
+      const tag = createNameTag(p.name, p.color || '#2b6cb0');
+      r = {
+        id: p.id, name: p.name, team: p.team, color: p.color, mesh, tag,
+        renderPos: { x: p.x, y: p.y, z: p.z }, targetPos: { x: p.x, y: p.y, z: p.z },
+        hitbox: { id: p.id, alive: p.alive !== false, position: null, isRemote: true },
+        renderYaw: p.yaw || 0, targetYaw: p.yaw || 0, stride: 0,
+        hp: p.hp ?? 100, alive: p.alive !== false, weaponSlot: p.weaponSlot || 0,
+        swinging: false, parrying: false, stunned: false,
+      };
+      r.hitbox.position = r.renderPos;
+      mesh.root.position.set(p.x, p.y, p.z);
+      mesh.root.rotation.y = p.yaw || 0;
+      remotes.set(p.id, r);
+    }
+    r.name = p.name; r.team = p.team;
+    if (r.color !== p.color) {
+      r.color = p.color; r.mesh.teamMat.color.set(p.color); r.mesh.teamMat.emissive.set(p.color);
+      if (r.tag) r.tag.dot.style.background = p.color;
+    }
+    r.targetPos.x = p.x; r.targetPos.y = p.y; r.targetPos.z = p.z;
+    r.targetYaw = p.yaw || 0;
+    r.hp = p.hp ?? 100; r.alive = p.alive !== false; r.hitbox.alive = r.alive;
+    r.weaponSlot = p.weaponSlot || 0;
+    r.swinging = Boolean(p.swinging); r.parrying = Boolean(p.parrying); r.stunned = Boolean(p.stunned);
+  }
+
+  function applySpawn(spawn) {
+    if (!spawn) return;
+    player.setPositionAndYaw(spawn.x, spawn.y, spawn.z, spawn.yaw ?? 0);
+    player.setHealth(100);
+    player.setSpectator(false);
+    player.setStunned(0);
+    weapons.setCombatEnabled(true);
+  }
+
+  function startMatchLocally(data) {
+    inMatch = true; roomState = data.room; clearRemotes();
+    arena.setDummiesVisible(false);
+    weapons.setWeaponMode(data.room.settings.weaponMode);
+    weapons.resetInventory();
+    arena.setPickups?.(data.pickups || []);
+    weapons.setCombatEnabled(true);
+    player.setOnlineMode(true, () => socket.emit('player:pitFall'));
+    player.setPlayable?.(true);
+    applySpawn(data.spawns?.[selfId]);
+    ui.enterMatchUI(data.room); ui.setSpectatorBanner(false); ui.setRoundBanner('');
+    if (!player.isBotTestMode?.()) player.requestLock();
+  }
+
+  // --- Socket Listeners ---
+  socket.on('connect', () => { selfId = socket.id; ui.setConnectionStatus(true); });
+  socket.on('disconnect', () => { ui.setConnectionStatus(false); });
+  socket.on('room:state', (state) => {
+    roomState = state;
+    if (state.status === 'lobby') {
+      inMatch = false;
+      clearRemotes();
+      player.setOnlineMode(false, null);
+      player.setPlayable?.(false);
+      player.setSpectator(false);
+      weapons.setCombatEnabled(false);
+      weapons.setWeaponMode('ALL');
+      arena.setDummiesVisible(true);
+      if (document.pointerLockElement) document.exitPointerLock?.();
+      ui.showLobby(state, selfId);
+    } else {
+      ui.updateLobbySilent?.(state, selfId);
+    }
+  });
+
+  socket.on('match:start', (data) => startMatchLocally(data));
+  socket.on('match:roundStart', (data) => {
+    if (!roomState) return;
+    roomState.round = data.round; roomState.scores = data.scores;
+    weapons.resetInventory(); arena.setPickups?.(data.pickups || []);
+    applySpawn(data.spawns?.[selfId]);
+    ui.setSpectatorBanner(false); ui.setRoundBanner(`Raund ${data.round} Başladı!`, 1200);
+  });
+  socket.on('loot:sync', (data) => { arena.setPickups?.(data.pickups || []); });
+  socket.on('loot:picked', (data) => {
+    arena.setPickups?.(data.pickups || []);
+    if (data.playerId === selfId) {
+      weapons.grantWeapon(data.slot, true);
+      audio?.playPickup?.();
+      ui.showCombatBanner?.(`+ ${weapons.names[data.slot]} Alındı!`, false);
+    }
+  });
+  socket.on('match:roundEnd', (data) => {
+    const label =
+      data.winnerTeam === 'blue' ? 'Mavi Takım Raundu Kazandı!' :
+      data.winnerTeam === 'red' ? 'Kırmızı Takım Raundu Kazandı!' : 'Raund Berabere!';
+    ui.setRoundBanner(`${label} • Yeni raund ${data.nextRoundIn}s`, 2800);
+  });
+  socket.on('match:over', (data) => {
+    inMatch = false;
+    player.setPlayable?.(false);
+    weapons.setCombatEnabled(false);
+    player.setSpectator(false);
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    ui.showMatchOver(data, roomState?.hostId === selfId);
+  });
+  socket.on('player:respawn', (data) => {
+    if (data.playerId === selfId) {
+      applySpawn(data.spawn);
+      ui.setSpectatorBanner(false);
+    }
+  });
+
+  socket.on('game:snapshot', (snap) => {
+    lastSnapshot = snap;
+    if (!inMatch) return;
+    const isDuel = snap.mode?.startsWith('DUEL_');
+    const seen = new Set();
+
+    for (const p of snap.players) {
+      if (p.id === selfId) {
+        player.setHealth(p.hp);
+        if (!p.alive) {
+          weapons.setCombatEnabled(false);
+          if (isDuel && !player.isSpectator()) {
+            player.setSpectator(true);
+            ui.setSpectatorBanner(true);
+          }
+        } else if (player.isSpectator()) {
+          player.setSpectator(false);
+          weapons.setCombatEnabled(true);
+          ui.setSpectatorBanner(false);
+        }
+        continue;
+      }
+      seen.add(p.id);
+      upsertRemote(p);
+    }
+
+    for (const [id, r] of remotes.entries()) {
+      if (!seen.has(id)) { disposeRemote(r); remotes.delete(id); }
+    }
+
+    ui.updateMatchHUD(snap);
+    ui.updateScoreboard(snap.players, snap.mode, selfId);
+  });
+
+  socket.on('combat:hit', (data) => {
+    if (data.victimId === selfId) {
+      player.applyImpulse(data.knockback?.x || 0, data.knockback?.y || 0, data.knockback?.z || 0);
+      player.addShake(0.22, 0.14);
+      audio?.playWoodHit(1.0);
+    } else if (data.attackerId === selfId) {
+      ui.flashHitmarker(false);
+      audio?.playHitMarker();
+    }
+  });
+  socket.on('combat:parry', (data) => {
+    if (data.defenderId === selfId) weapons.onParrySuccess(data.point);
+    else if (data.attackerId === selfId) {
+      player.setStunned(0.6);
+      player.addShake(0.32, 0.2);
+      audio?.playParry();
+      ui.showCombatBanner('PARRY YEDİN! (600ms Sersem)', false);
+    } else {
+      audio?.playMetalClang(1.0);
+    }
+  });
+  socket.on('combat:projectileSpawn', (data) => {
+    if (!inMatch || data.ownerId === selfId) return;
+    weapons.spawnVisualProjectile(data.origin, data.vel, data.weapon === 'crossbow');
+    if (data.weapon === 'crossbow') audio?.playCrossbowFire();
+    else audio?.playArrowRelease(0.8);
+  });
+  socket.on('combat:kill', (data) => { ui.addKillFeed(data); });
+
+  function update(dt) {
+    if (!inMatch) return;
+
+    // 20 Hz local state transmit
+    sendAccum += dt;
+    if (sendAccum >= SEND_INTERVAL) {
+      sendAccum = 0;
+      const tr = player.getTransform();
+      const ws = weapons.getState();
+      socket.emit('player:state', {
+        x: tr.x, y: tr.y, z: tr.z, yaw: tr.yaw, pitch: tr.pitch, onGround: tr.onGround,
+        weaponSlot: ws.activeSlot, swinging: ws.swinging, parrying: ws.parryTimer > 0, bowCharge: ws.bowCharge,
+      });
+    }
+
+    // RTT ping measurement every 2s
+    pingAccum += dt;
+    if (pingAccum >= PING_INTERVAL) {
+      pingAccum = 0;
+      const t0 = performance.now();
+      socket.emit('ping:check', currentPing, () => { currentPing = Math.round(performance.now() - t0); });
+    }
+
+    // Smooth remote knight interpolation & overhead projected name tags
+    const alpha = 1 - Math.exp(-16 * dt);
+    const w = window.innerWidth, h = window.innerHeight;
+    for (const r of remotes.values()) {
+      r.mesh.root.visible = r.alive;
+      if (!r.alive) { if (r.tag) r.tag.el.style.display = 'none'; continue; }
+
+      const dx = r.targetPos.x - r.renderPos.x, dz = r.targetPos.z - r.renderPos.z;
+      const horizStep = Math.hypot(dx, dz);
+      r.renderPos.x += dx * alpha; r.renderPos.y += (r.targetPos.y - r.renderPos.y) * alpha; r.renderPos.z += dz * alpha;
+      r.renderYaw = lerpAngle(r.renderYaw, r.targetYaw, alpha);
+
+      r.mesh.root.position.set(r.renderPos.x, r.renderPos.y, r.renderPos.z);
+      r.mesh.root.rotation.y = r.renderYaw;
+
+      for (let i = 0; i < 4; i++) r.mesh.heldWeapons[i].visible = i === r.weaponSlot;
+      r.stride += horizStep * 2.4;
+      const legSwing = Math.sin(r.stride) * Math.min(0.65, horizStep * 5.0);
+      r.mesh.leftLeg.rotation.x = legSwing; r.mesh.rightLeg.rotation.x = -legSwing;
+      r.mesh.cape.rotation.x = 0.14 + Math.min(0.45, horizStep * 3.5);
+      r.mesh.stunRing.visible = r.stunned;
+
+      if (r.stunned) r.mesh.armPivot.rotation.set(-0.75, -0.5, 0);
+      else if (r.parrying) r.mesh.armPivot.rotation.set(0.95, 0.4, 0.85);
+      else if (r.swinging) r.mesh.armPivot.rotation.set(1.25, -0.45, 0);
+      else r.mesh.armPivot.rotation.set(0.12, 0, 0);
+
+      if (r.tag) {
+        if (r.tag.nameEl.textContent !== r.name) r.tag.nameEl.textContent = r.name;
+        const headPt = { x: r.renderPos.x, y: r.renderPos.y + 1.65, z: r.renderPos.z };
+        const occluded = !player.isSpectator?.() && raycastSegmentWorld(camera.position, headPt, arena, []) !== null;
+        projVec.set(r.renderPos.x, r.renderPos.y + 2.35, r.renderPos.z).project(camera);
+        if (occluded || projVec.z > 1 || projVec.z < -1) { r.tag.el.style.display = 'none'; }
+        else {
+          r.tag.el.style.display = 'flex';
+          r.tag.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+          r.tag.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+          r.tag.hpFill.style.width = `${Math.max(0, Math.min(100, r.hp))}%`;
+        }
+      }
+    }
+  }
+
+  return {
+    update,
+    isInMatch: () => inMatch,
+    getSelfId: () => selfId,
+    getRoomState: () => roomState,
+    getRemoteHitboxes: () => {
+      if (!inMatch) return [];
+      const arr = [];
+      for (const r of remotes.values()) { if (r.alive) arr.push(r.hitbox); }
+      return arr;
+    },
+    sendParryStart: () => { if (inMatch) socket.emit('combat:parryStart'); },
+    sendMelee: (targetId, weapon, point, dir) => {
+      if (inMatch) socket.emit('combat:melee', { targetId, weapon, point, dir });
+    },
+    sendProjectileFire: (weapon, origin, vel) => {
+      if (inMatch) socket.emit('combat:projectileFire', { weapon, origin, vel });
+    },
+    sendProjectileHit: (targetId, weapon, charge, point, dir) => {
+      if (inMatch) socket.emit('combat:projectileHit', { targetId, weapon, charge, point, dir });
+    },
+    createRoom: (nickname, code) => new Promise((res) => socket.emit('room:create', { nickname, code }, res)),
+    joinRoom: (code, nickname) => new Promise((res) => socket.emit('room:join', { code, nickname }, res)),
+    leaveRoom: () => {
+      inMatch = false; clearRemotes(); arena.setDummiesVisible(true);
+      player.setOnlineMode(false, null); player.setSpectator(false);
+      weapons.setCombatEnabled(true); weapons.setWeaponMode('ALL');
+      return new Promise((res) => socket.emit('room:leave', res));
+    },
+    updateSettings: (patch) => new Promise((res) => socket.emit('room:updateSettings', patch, res)),
+    switchTeam: (team) => new Promise((res) => socket.emit('room:switchTeam', { team }, res)),
+    toggleReady: () => new Promise((res) => socket.emit('room:toggleReady', res)),
+    startMatch: () => new Promise((res) => socket.emit('room:startMatch', res)),
+    rematch: () => new Promise((res) => socket.emit('room:rematch', res)),
+    returnToLobby: () => new Promise((res) => socket.emit('room:returnLobby', res)),
+  };
+}

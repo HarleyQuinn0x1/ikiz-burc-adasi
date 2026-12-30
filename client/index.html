@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>İkiz Burç Adası — Medieval FPS</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="nametags-layer"></div>
+
+    <div id="hud">
+      <div id="fps-counter">FPS: --</div>
+
+      <div id="match-hud" class="hidden">
+        <div class="mh-team mh-blue"><span class="mh-dot"></span><span id="mh-blue-score">0</span></div>
+        <div class="mh-center">
+          <div id="mh-mode">2v2 TDM</div>
+          <div id="mh-round"></div>
+        </div>
+        <div class="mh-team mh-red"><span class="mh-dot"></span><span id="mh-red-score">0</span></div>
+      </div>
+
+      <div id="kill-feed"></div>
+      <div id="respawn-toast" aria-live="polite">Denize düştünüz — Başlangıç noktasına dönüldü</div>
+      <div id="combat-banner" aria-live="polite"></div>
+      <div id="round-banner"></div>
+      <div id="spectator-banner">İZLEYİCİ MODU — Serbest Kamera (WASD / Space / Shift)</div>
+
+      <div id="crosshair" aria-hidden="true">
+        <span class="ch-arm ch-top"></span><span class="ch-arm ch-bottom"></span>
+        <span class="ch-arm ch-left"></span><span class="ch-arm ch-right"></span>
+        <span class="ch-dot"></span>
+      </div>
+      <div id="hitmarker" aria-hidden="true">
+        <span class="hm-line hm-tl"></span><span class="hm-line hm-tr"></span>
+        <span class="hm-line hm-bl"></span><span class="hm-line hm-br"></span>
+      </div>
+      <div id="weapon-meter">
+        <span id="weapon-meter-label"></span>
+        <div class="wm-track"><div id="weapon-meter-fill"></div></div>
+      </div>
+
+      <div id="status-bars">
+        <div class="bar-card health-card">
+          <div class="bar-meta"><span class="bar-label">CAN</span><span id="health-value" class="bar-value">100 / 100</span></div>
+          <div class="bar-track"><div id="health-bar-fill" class="bar-fill health-fill" style="width: 100%"></div></div>
+        </div>
+        <div class="bar-card stamina-card">
+          <div class="bar-meta"><span class="bar-label">STAMINA</span><span id="stamina-value" class="bar-value">100</span></div>
+          <div class="bar-track"><div id="stamina-bar-fill" class="bar-fill stamina-fill" style="width: 100%"></div></div>
+        </div>
+      </div>
+
+      <div id="weapon-bar">
+        <div class="weapon-slot unowned"><kbd>1</kbd><span>Kılıç</span></div>
+        <div class="weapon-slot unowned"><kbd>2</kbd><span>Mızrak</span></div>
+        <div class="weapon-slot unowned"><kbd>3</kbd><span>Yay</span></div>
+        <div class="weapon-slot unowned"><kbd>4</kbd><span>Arbalet</span></div>
+      </div>
+
+      <div id="scoreboard" class="hidden">
+        <div class="sb-header"><span>OYUNCU</span><span>TAKIM</span><span>K</span><span>D</span><span>PING</span></div>
+        <div id="scoreboard-rows"></div>
+      </div>
+    </div>
+
+    <!-- ENTRY SCREEN -->
+    <div id="screen-entry" class="modal-backdrop">
+      <div class="overlay-panel">
+        <div class="team-accent-bar"><span class="accent-blue"></span><span class="accent-red"></span></div>
+        <h1>İKİZ BURÇ ADASI</h1>
+        <p class="subtitle">Low-Poly Ortaçağ Adası — Silahları Topla &amp; Savaş</p>
+        <div id="conn-badge" class="conn-badge offline">Sunucuya bağlanılıyor...</div>
+
+        <div class="form-stack">
+          <input id="nick-input" type="text" maxlength="18" placeholder="Takma Adın (ör. SirKaan)" autocomplete="off" />
+          <div class="btn-row">
+            <button id="btn-create-room" class="btn-gold" type="button">Oda Kur</button>
+            <button id="btn-solo" class="btn-slate" type="button">Tek Kişilik Eğitim</button>
+          </div>
+          <div class="join-row">
+            <input id="room-code-input" type="text" maxlength="4" placeholder="4 Haneli Kod" autocomplete="off" />
+            <button id="btn-join-room" class="btn-blue" type="button">Odaya Katıl</button>
+          </div>
+          <div id="bot-test-bar" class="btn-row hidden">
+            <button id="btn-bot-create" class="btn-gold btn-sm" type="button">TEST Odası Kur (1v1)</button>
+            <button id="btn-bot-join" class="btn-blue btn-sm" type="button">TEST Odasına Katıl</button>
+          </div>
+          <div id="entry-error" class="form-error"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LOBBY SCREEN -->
+    <div id="screen-lobby" class="modal-backdrop hidden">
+      <div class="overlay-panel lobby-panel">
+        <div class="lobby-top">
+          <div>
+            <div class="lobby-label">ODA KODU</div>
+            <div class="lobby-code-row">
+              <span id="lobby-code">----</span>
+              <button id="btn-copy-code" class="btn-mini" type="button">Kopyala</button>
+            </div>
+          </div>
+          <button id="btn-leave-room" class="btn-slate btn-sm" type="button">Odadan Ayrıl</button>
+        </div>
+
+        <div class="settings-grid">
+          <label>
+            <span>Oyun Modu</span>
+            <select id="setting-mode">
+              <option value="FFA">FFA (Serbest)</option>
+              <option value="TDM_2V2">2v2 TDM</option>
+              <option value="TDM_3V3">3v3 TDM</option>
+              <option value="DUEL_1V1">1v1 Düello</option>
+              <option value="DUEL_2V2">2v2 Düello</option>
+              <option value="DUEL_3V3">3v3 Düello</option>
+            </select>
+          </label>
+          <label>
+            <span>Dost Ateşi</span>
+            <select id="setting-ff">
+              <option value="false">Kapalı</option>
+              <option value="true">Açık</option>
+            </select>
+          </label>
+          <label>
+            <span>Silah Modu</span>
+            <select id="setting-weapon">
+              <option value="ALL">Tümü</option>
+              <option value="MELEE_ONLY">Sadece Yakın Dövüş</option>
+              <option value="RANGED_ONLY">Sadece Ok-Arbalet</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="lobby-teams" class="teams-grid">
+          <div class="team-col team-blue">
+            <div class="team-head"><span>MAVİ TAKIM</span><button id="btn-join-blue" class="btn-mini" type="button">Katıl</button></div>
+            <div id="roster-blue" class="roster-list"></div>
+          </div>
+          <div class="team-col team-red">
+            <div class="team-head"><span>KIRMIZI TAKIM</span><button id="btn-join-red" class="btn-mini" type="button">Katıl</button></div>
+            <div id="roster-red" class="roster-list"></div>
+          </div>
+        </div>
+        <div id="lobby-ffa" class="roster-list hidden"></div>
+
+        <div id="lobby-error" class="form-error"></div>
+        <div class="lobby-actions">
+          <button id="btn-ready" class="btn-blue" type="button">Hazır Ver</button>
+          <button id="btn-start-match" class="btn-gold" type="button">Maçı Başlat</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE OVERLAY -->
+    <div id="overlay" class="modal-backdrop hidden">
+      <div class="overlay-panel pause-panel">
+        <h1>DURAKLATILDI</h1>
+        <p class="subtitle">İkiz Burç Adası</p>
+        <div class="controls-grid">
+          <div class="control-item"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Hareket</span></div>
+          <div class="control-item"><kbd>SPACE</kbd><span>Zıpla</span></div>
+          <div class="control-item"><kbd>SHIFT</kbd><span>Koş</span></div>
+          <div class="control-item"><kbd>1-4</kbd><span>Silah</span></div>
+          <div class="control-item"><kbd>TAB</kbd><span>Skor</span></div>
+        </div>
+
+        <div class="btn-row">
+          <button id="play-btn" class="btn-gold" type="button">Devam Et</button>
+          <button id="btn-pause-menu" class="btn-slate" type="button">Menüye Dön</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MATCH OVER SCREEN -->
+    <div id="screen-match-over" class="modal-backdrop hidden">
+      <div class="overlay-panel lobby-panel">
+        <h1 id="mo-winner">MAÇ BİTTİ</h1>
+        <p id="mo-score" class="subtitle"></p>
+        <div id="mo-standings" class="mo-standings"></div>
+        <div class="lobby-actions">
+          <button id="btn-rematch" class="btn-gold" type="button">Tekrar Oyna</button>
+          <button id="btn-return-lobby" class="btn-slate" type="button">Lobiye Dön</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

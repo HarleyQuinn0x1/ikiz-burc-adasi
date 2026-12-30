@@ -1,0 +1,26 @@
+# Proje Kuralları: Low-Poly Medieval FPS (Web Multiplayer)
+
+## Teknoloji ve Klasör Yapısı
+- `/client`: Vite + Vanilla JS + Three.js (modüler yapı).
+- `/server`: Node.js + Express + Socket.io.
+- Dosya başına maksimum ~350-400 satır sınırı koy; mantığı şu dosyalara böl:
+  - Client: `main.js`, `arena.js`, `player.js`, `weapons.js`, `physics.js`, `network.js`, `ui.js`, `audio.js`.
+  - Server: `server.js`, `roomManager.js`, `gameModes.js`, `combat.js`.
+
+## Low-Poly Grafik ve 60+ FPS Optimizasyonu
+- Harici .glb/.fbx 3D model ve büyük görsel texture kullanma. Tüm harita, silahlar ve şövalye karakterler Three.js temel geometrileriyle (`BoxGeometry`, `CylinderGeometry`, `ConeGeometry`) ve `MeshStandardMaterial({ flatShading: true })` ile prosedürel üretilmeli.
+- `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))` kullan.
+- Sahne ışıklandırması: 1 adet `DirectionalLight` (gölge haritası 1024x1024) + 1 adet `HemisphereLight`.
+- Oklar, arbalet cıvataları ve vuruş kıvılcımları için **Object Pooling** kullan; her atışta yeni Mesh/Material yaratma.
+
+## Fizik ve Oynanış
+- Ağır fizik motoru (Ammo/Rapier/Cannon) ekleme.
+- Hareket çarpışması: AABB kutuları + rampa yükseklik kontrolü.
+- Balistik: Sabit zaman adımlı (fixed timestep) yerçekimi düşüşü (yayda belirgin, arbalette hafif). Saplanan oklar 10 sn sonra havuza döner.
+- Yakın dövüş: Raycast + açısal koni (cone) kontrolü. Kılıç parry penceresi 250ms, başarılı parry saldırganı 600ms sersemletir. Mızrak saldırısı güçlü yatay geri itme (knockback) uygular.
+
+## Multiplayer ve Oyun Modları
+- Sunucu 20 Hz tick rate ile çalışır, istemci diğer oyuncuları yumuşatmak için interpolasyon (lerp) yapar.
+- Desteklenen modlar: `FFA`, `TDM_2V2`, `TDM_3V3`, `DUEL_1V1`, `DUEL_2V2`, `DUEL_3V3`.
+- Takım modlarında oyuncular takım rengine göre (Kırmızı `#d93838`, Mavi `#2b6cb0`) pelerin/zırh giyer; FFA'da rastgele ayırt edici renkler alır.
+- Hasar, skor, raund geçişi ve kazanma koşulları tamamen sunucu otoritesinde (server-authoritative) yönetilir.

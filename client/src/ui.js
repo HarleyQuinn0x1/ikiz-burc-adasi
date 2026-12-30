@@ -1,0 +1,200 @@
+const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', bow: '🏹', crossbow: '🎯', pit: '🌊' };
+const MODE_LABELS = {
+  FFA: 'FFA (Serbest)', TDM_2V2: '2v2 TDM', TDM_3V3: '3v3 TDM',
+  DUEL_1V1: '1v1 Düello', DUEL_2V2: '2v2 Düello', DUEL_3V3: '3v3 Düello',
+};
+const esc = (s) =>
+  String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function createUI(callbacks) {
+  const $ = (id) => document.getElementById(id);
+  const hudEl = $('hud'), fpsEl = $('fps-counter');
+  const healthFillEl = $('health-bar-fill'), healthValueEl = $('health-value');
+  const staminaFillEl = $('stamina-bar-fill'), staminaValueEl = $('stamina-value');
+  const crosshairEl = $('crosshair'), hitmarkerEl = $('hitmarker');
+  const weaponMeterEl = $('weapon-meter'), weaponMeterLabelEl = $('weapon-meter-label'), weaponMeterFillEl = $('weapon-meter-fill');
+  const combatBannerEl = $('combat-banner'), roundBannerEl = $('round-banner'), spectatorBannerEl = $('spectator-banner');
+  const respawnToastEl = $('respawn-toast'), killFeedEl = $('kill-feed');
+  const weaponSlots = Array.from(document.querySelectorAll('#weapon-bar .weapon-slot'));
+
+  const matchHudEl = $('match-hud'), mhBlueEl = $('mh-blue-score'), mhRedEl = $('mh-red-score');
+  const mhModeEl = $('mh-mode'), mhRoundEl = $('mh-round');
+  const scoreboardEl = $('scoreboard'), scoreboardRowsEl = $('scoreboard-rows');
+
+  const screenEntry = $('screen-entry'), screenLobby = $('screen-lobby'), overlayEl = $('overlay'), screenMatchOver = $('screen-match-over');
+  const connBadge = $('conn-badge'), nickInput = $('nick-input'), roomCodeInput = $('room-code-input'), entryError = $('entry-error');
+  const lobbyCodeEl = $('lobby-code'), lobbyError = $('lobby-error');
+  const settingMode = $('setting-mode'), settingFF = $('setting-ff'), settingWeapon = $('setting-weapon');
+  const lobbyTeamsEl = $('lobby-teams'), lobbyFfaEl = $('lobby-ffa'), rosterBlue = $('roster-blue'), rosterRed = $('roster-red');
+  const btnReady = $('btn-ready'), btnStart = $('btn-start-match'), btnRematch = $('btn-rematch');
+
+  let frameCount = 0, lastFpsSample = performance.now();
+  let lastHpText = '', lastStText = '', lastExhausted = false, lastSpread = -1, lastSlot = -2, lastMeterMode = '';
+  let activeScreen = 'entry';
+  let toastTimer = null, hitmarkerTimer = null, bannerTimer = null, roundTimer = null;
+
+  const setScreen = (name) => {
+    activeScreen = name;
+    screenEntry.classList.toggle('hidden', name !== 'entry');
+    screenLobby.classList.toggle('hidden', name !== 'lobby');
+    screenMatchOver.classList.toggle('hidden', name !== 'matchOver');
+    matchHudEl.classList.toggle('hidden', name !== 'playing');
+    if (name !== 'playing') {
+      overlayEl.classList.add('hidden');
+      crosshairEl.classList.remove('visible');
+      scoreboardEl.classList.add('hidden');
+      spectatorBannerEl.classList.remove('visible');
+      hudEl?.classList.remove('spectating');
+    }
+  };
+
+  const isBotTest = Boolean(callbacks.isBotTest);
+  const botTestBar = $('bot-test-bar');
+  if (isBotTest && botTestBar) botTestBar.classList.remove('hidden');
+
+  const getNick = () => nickInput.value.trim() || 'Şövalye';
+  $('btn-create-room').addEventListener('click', () => { entryError.textContent = ''; callbacks.onCreateRoom?.(getNick()); });
+  $('btn-join-room').addEventListener('click', () => {
+    const code = roomCodeInput.value.trim().toUpperCase();
+    const valid = isBotTest ? /^(?:\d{4}|TEST)$/.test(code) : /^\d{4}$/.test(code);
+    if (!valid) { entryError.textContent = '4 haneli geçerli oda kodu girin.'; return; }
+    entryError.textContent = ''; callbacks.onJoinRoom?.(code, getNick());
+  });
+  $('btn-bot-create')?.addEventListener('click', () => { entryError.textContent = ''; callbacks.onBotCreateTest?.(getNick()); });
+  $('btn-bot-join')?.addEventListener('click', () => { entryError.textContent = ''; callbacks.onJoinRoom?.('TEST', getNick()); });
+  $('btn-solo').addEventListener('click', () => { setScreen('playing'); matchHudEl.classList.add('hidden'); callbacks.onSoloStart?.(); });
+
+  $('btn-copy-code').addEventListener('click', () => { navigator.clipboard?.writeText(lobbyCodeEl.textContent).catch(() => {}); });
+  $('btn-leave-room').addEventListener('click', () => { callbacks.onLeaveRoom?.(); setScreen('entry'); });
+  settingMode.addEventListener('change', () => callbacks.onUpdateSettings?.({ mode: settingMode.value }));
+  settingFF.addEventListener('change', () => callbacks.onUpdateSettings?.({ friendlyFire: settingFF.value === 'true' }));
+  settingWeapon.addEventListener('change', () => callbacks.onUpdateSettings?.({ weaponMode: settingWeapon.value }));
+  $('btn-join-blue').addEventListener('click', () => callbacks.onSwitchTeam?.('blue'));
+  $('btn-join-red').addEventListener('click', () => callbacks.onSwitchTeam?.('red'));
+  btnReady.addEventListener('click', () => callbacks.onToggleReady?.());
+  btnStart.addEventListener('click', () => { lobbyError.textContent = ''; callbacks.onStartMatch?.(); });
+
+  $('play-btn').addEventListener('click', () => callbacks.onResumeClick?.());
+  $('btn-pause-menu').addEventListener('click', () => callbacks.onReturnMenu?.());
+  btnRematch.addEventListener('click', () => callbacks.onRematch?.());
+  $('btn-return-lobby').addEventListener('click', () => callbacks.onReturnLobby?.());
+
+  function updateFPS(nowMs) {
+    frameCount += 1;
+    const elapsed = nowMs - lastFpsSample;
+    if (elapsed >= 250) {
+      fpsEl.textContent = `FPS: ${Math.round((frameCount * 1000) / elapsed)}`;
+      frameCount = 0; lastFpsSample = nowMs;
+    }
+  }
+
+  function updateVitals(hp, maxHp, st, maxSt, exhausted) {
+    const ch = Math.max(0, Math.min(maxHp, hp));
+    const ht = `${Math.round(ch)} / ${maxHp}`;
+    if (ht !== lastHpText) { healthFillEl.style.width = `${(ch / maxHp) * 100}%`; healthValueEl.textContent = ht; lastHpText = ht; }
+    const cs = Math.max(0, Math.min(maxSt, st)), stt = `${Math.round(cs)}`;
+    if (stt !== lastStText) { staminaFillEl.style.width = `${(cs / maxSt) * 100}%`; staminaValueEl.textContent = stt; lastStText = stt; }
+    if (exhausted !== lastExhausted) { staminaFillEl.classList.toggle('exhausted', exhausted); lastExhausted = exhausted; }
+  }
+
+  function setPointerLocked(locked) {
+    if (activeScreen !== 'playing') return;
+    if (isBotTest) {
+      overlayEl.classList.toggle('hidden', true);
+      crosshairEl.classList.add('visible');
+      return;
+    }
+    overlayEl.classList.toggle('hidden', locked);
+    crosshairEl.classList.toggle('visible', locked);
+  }
+
+  function setPauseVisible(visible) {
+    if (activeScreen !== 'playing') return;
+    overlayEl.classList.toggle('hidden', !visible);
+    crosshairEl.classList.toggle('visible', !visible);
+  }
+
+  function setConnectionStatus(online) {
+    connBadge.textContent = online ? 'Sunucu Bağlı' : 'Sunucu Çevrimdışı';
+    connBadge.className = `conn-badge ${online ? 'online' : 'offline'}`;
+  }
+
+  function showLobby(room, selfId) {
+    setScreen('lobby'); lobbyCodeEl.textContent = room.code; lobbyError.textContent = '';
+    const isHost = room.hostId === selfId, isTeam = room.settings.mode !== 'FFA';
+    settingMode.value = room.settings.mode; settingFF.value = String(Boolean(room.settings.friendlyFire));
+    settingWeapon.value = room.settings.weaponMode;
+    settingMode.disabled = !isHost; settingFF.disabled = !isHost; settingWeapon.disabled = !isHost;
+    lobbyTeamsEl.classList.toggle('hidden', !isTeam); lobbyFfaEl.classList.toggle('hidden', isTeam);
+    const rowHtml = (p) => `<div class="roster-item"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}${p.id === room.hostId ? ' 👑' : ''}</span>${p.ready ? '<span class="badge-ready">Hazır</span>' : '<span class="badge-wait">Bekliyor</span>'}</div>`;
+    if (isTeam) {
+      rosterBlue.innerHTML = room.players.filter((p) => p.team === 'blue').map(rowHtml).join('') || '<div class="badge-wait">Boş</div>';
+      rosterRed.innerHTML = room.players.filter((p) => p.team === 'red').map(rowHtml).join('') || '<div class="badge-wait">Boş</div>';
+    } else lobbyFfaEl.innerHTML = room.players.map(rowHtml).join('');
+    const me = room.players.find((p) => p.id === selfId);
+    btnReady.textContent = me?.ready ? 'Hazır İptal' : 'Hazır Ver';
+    btnReady.classList.toggle('hidden', isHost); btnStart.classList.toggle('hidden', !isHost);
+  }
+
+  function enterMatchUI(room) {
+    killFeedEl.innerHTML = ''; setScreen('playing');
+    if (isBotTest) { overlayEl.classList.add('hidden'); crosshairEl.classList.add('visible'); }
+    mhModeEl.textContent = MODE_LABELS[room.settings.mode] || room.settings.mode;
+    mhBlueEl.textContent = String(room.scores?.blue ?? 0); mhRedEl.textContent = String(room.scores?.red ?? 0);
+    mhRoundEl.textContent = room.settings.mode.startsWith('DUEL_') ? `Raund ${room.round || 1}` : '';
+  }
+
+  function updateMatchHUD(snap) {
+    mhModeEl.textContent = MODE_LABELS[snap.mode] || snap.mode;
+    mhBlueEl.textContent = String(snap.scores?.blue ?? 0); mhRedEl.textContent = String(snap.scores?.red ?? 0);
+    mhRoundEl.textContent = snap.mode?.startsWith('DUEL_') ? `Raund ${snap.round || 1}` : '';
+  }
+
+  function updateScoreboard(players, mode, selfId) {
+    const sorted = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const tl = (p) => mode === 'FFA' ? 'FFA' : p.team === 'blue' ? 'Mavi' : 'Kırmızı';
+    scoreboardRowsEl.innerHTML = sorted.map((p) => `<div class="sb-row ${p.id === selfId ? 'self' : ''}"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${tl(p)}</span><span>${p.kills}</span><span>${p.deaths}</span><span>${p.ping}ms</span></div>`).join('');
+  }
+
+  function addKillFeed(data) {
+    const icon = WEAPON_ICONS[data.weapon] || '⚔️';
+    const kc = data.killerTeam === 'blue' ? 'kf-blue' : data.killerTeam === 'red' ? 'kf-red' : '';
+    const vc = data.victimTeam === 'blue' ? 'kf-blue' : data.victimTeam === 'red' ? 'kf-red' : '';
+    const item = document.createElement('div'); item.className = 'kf-item';
+    item.innerHTML = data.killerName ? `<span class="${kc}">${esc(data.killerName)}</span><span class="kf-icon">${icon}</span><span class="${vc}">${esc(data.victimName)}</span>` : `<span class="kf-icon">🌊</span><span class="${vc}">${esc(data.victimName)}</span>`;
+    killFeedEl.prepend(item);
+    while (killFeedEl.children.length > 5) killFeedEl.lastChild.remove();
+    window.setTimeout(() => item.remove(), 6000);
+  }
+
+  function showMatchOver(data, isHost) {
+    setScreen('matchOver');
+    $('mo-winner').textContent = data.winnerLabel || 'MAÇ BİTTİ';
+    $('mo-score').textContent = data.mode === 'FFA' ? 'Sıralama' : `Mavi ${data.scores?.blue ?? 0} — ${data.scores?.red ?? 0} Kırmızı`;
+    $('mo-standings').innerHTML = '<div class="sb-header"><span>OYUNCU</span><span>TAKIM</span><span>K</span><span>D</span><span>PING</span></div>' +
+      (data.standings || []).map((p) => `<div class="sb-row"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${p.team === 'blue' ? 'Mavi' : p.team === 'red' ? 'Kırmızı' : 'FFA'}</span><span>${p.kills}</span><span>${p.deaths}</span><span>${p.ping}ms</span></div>`).join('');
+    btnRematch.classList.toggle('hidden', !isHost);
+  }
+
+  return {
+    updateFPS, updateVitals, setPointerLocked, setPauseVisible, setConnectionStatus,
+    getActiveScreen: () => activeScreen, showEntry: () => setScreen('entry'),
+    showLobby, enterMatchUI, updateMatchHUD, updateScoreboard, addKillFeed, showMatchOver,
+    setEntryError: (m) => { entryError.textContent = m || ''; }, setLobbyError: (m) => { lobbyError.textContent = m || ''; },
+    setScoreboardVisible: (v) => { if (activeScreen === 'playing') scoreboardEl.classList.toggle('hidden', !v); },
+    setSpectatorBanner: (v) => { const a = Boolean(v); spectatorBannerEl.classList.toggle('visible', a); hudEl?.classList.toggle('spectating', a); },
+    setRoundBanner: (t, ms = 2000) => { if (roundTimer) clearTimeout(roundTimer); if (!t) { roundBannerEl.classList.remove('visible'); return; } roundBannerEl.textContent = t; roundBannerEl.classList.add('visible'); roundTimer = window.setTimeout(() => roundBannerEl.classList.remove('visible'), ms); },
+    setCrosshairSpread: (px) => { if (px !== lastSpread) { crosshairEl.style.setProperty('--spread', `${px}px`); lastSpread = px; } },
+    setActiveWeapon: (idx) => { if (idx === lastSlot) return; lastSlot = idx; weaponSlots.forEach((el, i) => el.classList.toggle('active', i === idx)); },
+    setAllowedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('disabled', !slots.includes(i))); },
+    setOwnedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('unowned', !slots.includes(i))); },
+    setWeaponMeter: (label, ratio, mode) => {
+      if (mode === 'hidden') { if (lastMeterMode !== 'hidden') { weaponMeterEl.classList.remove('visible', 'parry', 'bow', 'reload'); lastMeterMode = 'hidden'; } return; }
+      if (mode !== lastMeterMode) { weaponMeterEl.classList.remove('parry', 'bow', 'reload'); weaponMeterEl.classList.add('visible', mode); lastMeterMode = mode; }
+      weaponMeterLabelEl.textContent = label; weaponMeterFillEl.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+    },
+    flashHitmarker: (isParry = false) => { hitmarkerEl.classList.toggle('parry', isParry); hitmarkerEl.classList.add('visible'); if (hitmarkerTimer) clearTimeout(hitmarkerTimer); hitmarkerTimer = window.setTimeout(() => hitmarkerEl.classList.remove('visible', 'parry'), isParry ? 240 : 120); },
+    showCombatBanner: (text, isParry = false) => { combatBannerEl.textContent = text; combatBannerEl.classList.toggle('parry', isParry); combatBannerEl.classList.add('visible'); if (bannerTimer) clearTimeout(bannerTimer); bannerTimer = window.setTimeout(() => combatBannerEl.classList.remove('visible', 'parry'), 1100); },
+    showRespawnNotice: () => { respawnToastEl.classList.add('visible'); if (toastTimer) clearTimeout(toastTimer); toastTimer = window.setTimeout(() => respawnToastEl.classList.remove('visible'), 2200); },
+  };
+}

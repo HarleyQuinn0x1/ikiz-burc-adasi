@@ -1,0 +1,247 @@
+/**
+ * Procedural Web Audio API synthesizer (zero external audio files).
+ * Safely degrades to no-ops in environments without AudioContext (e.g. Node tests).
+ */
+export function createAudio() {
+  const AudioCtx =
+    typeof window !== 'undefined'
+      ? window.AudioContext || window.webkitAudioContext
+      : null;
+
+  let ctx = null;
+  let master = null;
+  let noiseBuffer = null;
+
+  function ensureContext() {
+    if (!AudioCtx) return null;
+    if (!ctx) {
+      try {
+        ctx = new AudioCtx();
+        master = ctx.createGain();
+        master.gain.value = 0.45;
+        master.connect(ctx.destination);
+
+        // Pre-generate 1s reusable white noise buffer once
+        const length = Math.floor(ctx.sampleRate);
+        noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < length; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+      } catch {
+        ctx = null;
+        return null;
+      }
+    }
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function unlock() {
+    ensureContext();
+  }
+
+  function playTone(type, freqStart, freqEnd, duration, peakGain, delay = 0) {
+    const c = ensureContext();
+    if (!c || !master) return;
+    const t0 = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, t0);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    osc.connect(gain);
+    gain.connect(master);
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.02);
+  }
+
+  function playNoiseSweep(filterType, freqStart, freqEnd, q, duration, peakGain, delay = 0) {
+    const c = ensureContext();
+    if (!c || !master || !noiseBuffer) return;
+    const t0 = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = noiseBuffer;
+
+    const filter = c.createBiquadFilter();
+    filter.type = filterType;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(freqStart, t0);
+    if (freqEnd !== freqStart) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + duration);
+    }
+
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    src.start(t0);
+    src.stop(t0 + duration + 0.02);
+  }
+
+  function playSwordWhoosh(heavy = false) {
+    if (heavy) {
+      playNoiseSweep('bandpass', 620, 190, 2.2, 0.22, 0.42);
+    } else {
+      playNoiseSweep('bandpass', 950, 260, 2.0, 0.16, 0.36);
+    }
+  }
+
+  function playMetalClang(intensity = 1.0) {
+    const vol = Math.min(1.4, Math.max(0.2, intensity));
+    playTone('triangle', 1180, 1140, 0.22, 0.22 * vol);
+    playTone('sine', 2410, 2320, 0.18, 0.16 * vol);
+    playTone('sine', 3890, 3680, 0.14, 0.11 * vol);
+    playNoiseSweep('highpass', 3200, 1800, 1.2, 0.06, 0.22 * vol);
+  }
+
+  function playWoodHit(intensity = 1.0) {
+    const vol = Math.min(1.4, Math.max(0.2, intensity));
+    playTone('triangle', 220, 85, 0.09, 0.34 * vol);
+    playNoiseSweep('bandpass', 750, 420, 4.0, 0.08, 0.32 * vol);
+  }
+
+  function playBowDraw() {
+    const c = ensureContext();
+    if (!c || !master) return;
+    const t0 = c.currentTime;
+    const osc = c.createOscillator();
+    const filter = c.createBiquadFilter();
+    const gain = c.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(135, t0);
+    osc.frequency.linearRampToValueAtTime(215, t0 + 0.18);
+    filter.type = 'bandpass';
+    filter.frequency.value = 520;
+    filter.Q.value = 3.5;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(0.08, t0 + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    osc.start(t0);
+    osc.stop(t0 + 0.22);
+  }
+
+  function playArrowRelease(charge = 1.0) {
+    const k = Math.max(0, Math.min(1, charge));
+    playTone('triangle', 160 + 80 * k, 95, 0.11, 0.26 + 0.1 * k);
+    playNoiseSweep('highpass', 2600, 900, 1.0, 0.12, 0.24 + 0.12 * k);
+  }
+
+  function playCrossbowFire() {
+    playTone('square', 980, 420, 0.025, 0.14);
+    playTone('triangle', 185, 65, 0.12, 0.42);
+    playNoiseSweep('bandpass', 3800, 1400, 1.6, 0.14, 0.36);
+  }
+
+  function playCrossbowReloadTick(isComplete = false) {
+    if (isComplete) {
+      playTone('triangle', 1420, 980, 0.06, 0.2);
+      playTone('sine', 2180, 2050, 0.09, 0.14, 0.03);
+    } else {
+      playTone('square', 680, 340, 0.03, 0.1);
+      playNoiseSweep('highpass', 2400, 1500, 2.0, 0.03, 0.1);
+    }
+  }
+
+  function playParry() {
+    playTone('triangle', 1650, 1580, 0.45, 0.28);
+    playTone('sine', 2940, 2810, 0.38, 0.22);
+    playTone('sine', 4420, 4120, 0.3, 0.16);
+    // Layered shimmering spark crackle bursts
+    playNoiseSweep('bandpass', 5200, 3400, 3.0, 0.06, 0.3, 0.0);
+    playNoiseSweep('bandpass', 6900, 4200, 3.5, 0.05, 0.24, 0.04);
+    playNoiseSweep('bandpass', 7800, 4800, 3.5, 0.06, 0.2, 0.09);
+  }
+
+  function playHitMarker() {
+    playTone('triangle', 1900, 1500, 0.035, 0.16);
+  }
+
+  function playDummyTelegraph() {
+    playNoiseSweep('bandpass', 2800, 4200, 4.0, 0.11, 0.12);
+    playTone('sine', 920, 1240, 0.09, 0.07);
+  }
+
+  function playWeaponEquip(slot) {
+    if (slot === 0) {
+      playNoiseSweep('bandpass', 1800, 4600, 2.8, 0.16, 0.18);
+      playTone('sine', 1680, 2620, 0.14, 0.09);
+    } else if (slot === 1) {
+      playTone('triangle', 145, 72, 0.1, 0.24);
+      playTone('sine', 1320, 1180, 0.07, 0.08, 0.03);
+    } else if (slot === 2) {
+      playTone('triangle', 260, 195, 0.11, 0.16);
+      playNoiseSweep('bandpass', 720, 480, 3.0, 0.12, 0.1);
+    } else {
+      playTone('square', 420, 180, 0.04, 0.12);
+      playTone('triangle', 155, 92, 0.09, 0.2, 0.04);
+      playTone('sine', 1480, 1260, 0.06, 0.09, 0.07);
+    }
+  }
+
+  function playSwordSlash(parity = 0) {
+    if (parity === 0) {
+      playNoiseSweep('bandpass', 1200, 320, 2.2, 0.18, 0.42);
+      playTone('sine', 1450, 920, 0.11, 0.07);
+    } else {
+      playNoiseSweep('bandpass', 920, 240, 2.4, 0.2, 0.44);
+      playTone('sine', 1180, 760, 0.12, 0.08);
+    }
+  }
+
+  function playParryRaise() {
+    playTone('triangle', 1420, 2120, 0.12, 0.14);
+    playNoiseSweep('highpass', 3000, 2200, 1.5, 0.07, 0.16);
+  }
+
+  function playSpearThrust() {
+    playNoiseSweep('bandpass', 720, 190, 2.8, 0.24, 0.46);
+    playTone('sine', 640, 320, 0.14, 0.09);
+  }
+
+  function playSpearHit() {
+    playTone('triangle', 165, 58, 0.14, 0.45);
+    playNoiseSweep('bandpass', 620, 260, 3.2, 0.12, 0.38);
+    playTone('sine', 1850, 1480, 0.06, 0.12, 0.01);
+  }
+
+  function playPickup() {
+    playTone('triangle', 520, 520, 0.11, 0.2, 0.0);
+    playTone('triangle', 780, 780, 0.12, 0.22, 0.07);
+    playTone('sine', 1040, 1080, 0.22, 0.24, 0.14);
+  }
+
+  return {
+    unlock,
+    playSwordWhoosh,
+    playMetalClang,
+    playWoodHit,
+    playBowDraw,
+    playArrowRelease,
+    playCrossbowFire,
+    playCrossbowReloadTick,
+    playParry,
+    playHitMarker,
+    playDummyTelegraph,
+    playWeaponEquip,
+    playSwordSlash,
+    playParryRaise,
+    playSpearThrust,
+    playSpearHit,
+    playPickup,
+  };
+}

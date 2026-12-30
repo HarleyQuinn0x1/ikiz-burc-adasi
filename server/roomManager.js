@@ -1,0 +1,317 @@
+import {
+  FFA_COLORS,
+  TEAM_COLORS,
+  getMode,
+  getWeaponMode,
+  resetPlayersForRound,
+} from './gameModes.js';
+
+const rooms = new Map();
+const socketToRoom = new Map();
+
+function cleanName(name) {
+  const s = String(name || '').trim().slice(0, 18);
+  return s || `Şövalye_${Math.floor(100 + Math.random() * 899)}`;
+}
+
+function generateCode() {
+  for (let i = 0; i < 500; i++) {
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    if (!rooms.has(code)) return code;
+  }
+  return String(Date.now()).slice(-4);
+}
+
+function pickFfaColor(room) {
+  const used = new Set(Array.from(room.players.values()).map((p) => p.color));
+  for (const c of FFA_COLORS) if (!used.has(c)) return c;
+  return FFA_COLORS[room.players.size % FFA_COLORS.length];
+}
+
+function pickTeam(room) {
+  const mode = getMode(room.settings.mode);
+  if (!mode.isTeam) return 'ffa';
+  let blue = 0;
+  let red = 0;
+  for (const p of room.players.values()) {
+    if (p.team === 'blue') blue++;
+    else if (p.team === 'red') red++;
+  }
+  if (blue <= red && blue < mode.teamSize) return 'blue';
+  if (red < mode.teamSize) return 'red';
+  return 'blue';
+}
+
+function makePlayer(socketId, name, room, team, isHost) {
+  const mode = getMode(room.settings.mode);
+  const color = mode.isTeam ? TEAM_COLORS[team] || TEAM_COLORS.blue : pickFfaColor(room);
+  return {
+    id: socketId,
+    name: cleanName(name),
+    team: mode.isTeam ? team : 'ffa',
+    color,
+    ready: isHost,
+    kills: 0,
+    deaths: 0,
+    ping: 0,
+    x: 0, y: 0, z: 0, yaw: 0, pitch: -0.04, onGround: true,
+    hp: 100,
+    alive: true,
+    weaponSlot: -1,
+    ownedSlots: new Set(),
+    swinging: false,
+    parrying: false,
+    bowCharge: 0,
+    parryUntil: 0,
+    parryCooldownUntil: 0,
+    stunUntil: 0,
+    respawnAt: 0,
+    lastAttackAt: 0,
+    lastCrossbowAt: 0,
+    lastAttackerId: null,
+    lastAttackWeapon: null,
+    lastAttackTime: 0,
+  };
+}
+
+export function getRoom(code) {
+  return rooms.get(String(code || '').trim()) || null;
+}
+
+export function getRoomBySocket(socketId) {
+  const code = socketToRoom.get(socketId);
+  return code ? rooms.get(code) || null : null;
+}
+
+export function getAllRooms() {
+  return rooms.values();
+}
+
+export function createRoom(socketId, nickname, requestedCode) {
+  leaveRoom(socketId);
+  const wantTest = String(requestedCode || '').trim().toUpperCase() === 'TEST';
+  let code;
+  if (wantTest && (!rooms.has('TEST') || rooms.get('TEST').players.size === 0)) {
+    code = 'TEST';
+  } else {
+    code = generateCode();
+  }
+  const room = {
+    code,
+    hostId: socketId,
+    status: 'lobby',
+    settings: { mode: 'TDM_2V2', friendlyFire: false, weaponMode: 'ALL' },
+    players: new Map(),
+    scores: { blue: 0, red: 0 },
+    round: 1,
+    roundPhase: 'lobby',
+    nextRoundAt: 0,
+    pickups: [],
+  };
+  const host = makePlayer(socketId, nickname, room, 'blue', true);
+  room.players.set(socketId, host);
+  rooms.set(code, room);
+  socketToRoom.set(socketId, code);
+  return room;
+}
+
+export function joinRoom(code, socketId, nickname) {
+  const cleanCode = String(code || '').trim().toUpperCase();
+  const room = rooms.get(cleanCode);
+  if (!room) return { ok: false, error: 'Oda bulunamadı.' };
+  if (room.status !== 'lobby') return { ok: false, error: 'Bu odada maç zaten başladı.' };
+  const mode = getMode(room.settings.mode);
+  if (room.players.size >= mode.maxPlayers) return { ok: false, error: 'Oda dolu.' };
+
+  leaveRoom(socketId);
+  const team = pickTeam(room);
+  const player = makePlayer(socketId, nickname, room, team, false);
+  room.players.set(socketId, player);
+  socketToRoom.set(socketId, cleanCode);
+  return { ok: true, room };
+}
+
+export function leaveRoom(socketId) {
+  const code = socketToRoom.get(socketId);
+  if (!code) return null;
+  socketToRoom.delete(socketId);
+  const room = rooms.get(code);
+  if (!room) return null;
+  room.players.delete(socketId);
+  if (room.players.size === 0) {
+    rooms.delete(code);
+    return null;
+  }
+  if (room.hostId === socketId) {
+    const nextHost = room.players.values().next().value;
+    room.hostId = nextHost.id;
+    nextHost.ready = true;
+  }
+  return room;
+}
+
+export function updateSettings(room, socketId, patch) {
+  if (!room || room.hostId !== socketId) return { ok: false, error: 'Sadece oda kurucusu değiştirebilir.' };
+  if (room.status !== 'lobby') return { ok: false, error: 'Maç sırasında ayar değiştirilemez.' };
+
+  const modeChanged = patch?.mode && patch.mode !== room.settings.mode;
+  if (patch?.mode && getMode(patch.mode)) {
+    room.settings.mode = patch.mode;
+  }
+  if (typeof patch?.friendlyFire === 'boolean') {
+    room.settings.friendlyFire = patch.friendlyFire;
+  }
+  if (patch?.weaponMode && getWeaponMode(patch.weaponMode)) {
+    room.settings.weaponMode = patch.weaponMode;
+  }
+
+  const mode = getMode(room.settings.mode);
+  if (modeChanged) {
+    let blue = 0;
+    let red = 0;
+    let idx = 0;
+    for (const p of room.players.values()) {
+      if (mode.isTeam) {
+        if (blue <= red && blue < mode.teamSize) { p.team = 'blue'; blue++; }
+        else if (red < mode.teamSize) { p.team = 'red'; red++; }
+        else { p.team = idx % 2 === 0 ? 'blue' : 'red'; }
+        p.color = TEAM_COLORS[p.team];
+      } else {
+        p.team = 'ffa';
+        p.color = FFA_COLORS[idx % FFA_COLORS.length];
+      }
+      if (p.id !== room.hostId) p.ready = false;
+      idx++;
+    }
+  }
+  return { ok: true, room };
+}
+
+export function switchTeam(room, socketId, team) {
+  if (!room || room.status !== 'lobby') return { ok: false, error: 'Şu an takım değiştirilemez.' };
+  const mode = getMode(room.settings.mode);
+  if (!mode.isTeam) return { ok: false, error: 'FFA modunda takım yok.' };
+  if (team !== 'blue' && team !== 'red') return { ok: false, error: 'Geçersiz takım.' };
+  const p = room.players.get(socketId);
+  if (!p) return { ok: false, error: 'Oyuncu bulunamadı.' };
+  if (p.team === team) return { ok: true, room };
+
+  const count = Array.from(room.players.values()).filter((x) => x.team === team).length;
+  if (count >= mode.teamSize) return { ok: false, error: 'Seçilen takım dolu.' };
+
+  p.team = team;
+  p.color = TEAM_COLORS[team];
+  return { ok: true, room };
+}
+
+export function toggleReady(room, socketId) {
+  if (!room || room.status !== 'lobby') return { ok: false };
+  const p = room.players.get(socketId);
+  if (!p) return { ok: false };
+  p.ready = !p.ready;
+  return { ok: true, room };
+}
+
+export function canStartMatch(room, socketId) {
+  if (!room || room.hostId !== socketId) return { ok: false, error: 'Sadece oda kurucusu başlatabilir.' };
+  const mode = getMode(room.settings.mode);
+  const players = Array.from(room.players.values());
+  if (players.some((p) => p.id !== room.hostId && !p.ready)) {
+    return { ok: false, error: 'Tüm oyuncular hazır olmalı.' };
+  }
+  if (mode.isTeam) {
+    const blue = players.filter((p) => p.team === 'blue').length;
+    const red = players.filter((p) => p.team === 'red').length;
+    if (blue < 1 || red < 1) {
+      return { ok: false, error: 'Her iki takımda en az 1 oyuncu olmalı.' };
+    }
+  }
+  return { ok: true };
+}
+
+export function startMatch(room) {
+  room.status = 'playing';
+  room.scores = { blue: 0, red: 0 };
+  room.round = 1;
+  room.roundPhase = 'playing';
+  room.nextRoundAt = 0;
+  for (const p of room.players.values()) {
+    p.kills = 0;
+    p.deaths = 0;
+  }
+  const { spawns, pickups } = resetPlayersForRound(room);
+  return { spawns, pickups };
+}
+
+export function returnToLobby(room) {
+  room.status = 'lobby';
+  room.roundPhase = 'lobby';
+  room.nextRoundAt = 0;
+  room.scores = { blue: 0, red: 0 };
+  room.round = 1;
+  room.pickups = [];
+  for (const p of room.players.values()) {
+    p.ready = p.id === room.hostId;
+    p.alive = true;
+    p.hp = 100;
+    p.weaponSlot = -1;
+    p.ownedSlots = new Set();
+    p.stunUntil = 0;
+    p.parryUntil = 0;
+    p.respawnAt = 0;
+  }
+}
+
+export function serializeRoom(room) {
+  return {
+    code: room.code,
+    hostId: room.hostId,
+    status: room.status,
+    settings: { ...room.settings },
+    scores: { ...room.scores },
+    round: room.round,
+    roundPhase: room.roundPhase,
+    players: Array.from(room.players.values()).map((p) => ({
+      id: p.id,
+      name: p.name,
+      team: p.team,
+      color: p.color,
+      ready: p.ready,
+      kills: p.kills,
+      deaths: p.deaths,
+      ping: p.ping,
+    })),
+  };
+}
+
+export function serializeSnapshot(room, now) {
+  const players = [];
+  for (const p of room.players.values()) {
+    players.push({
+      id: p.id,
+      name: p.name,
+      team: p.team,
+      color: p.color,
+      x: p.x, y: p.y, z: p.z,
+      yaw: p.yaw, pitch: p.pitch,
+      hp: p.hp,
+      alive: p.alive,
+      weaponSlot: p.weaponSlot,
+      ownedSlots: Array.from(p.ownedSlots || []),
+      swinging: p.swinging,
+      parrying: p.parrying || now <= p.parryUntil,
+      stunned: now < p.stunUntil,
+      kills: p.kills,
+      deaths: p.deaths,
+      ping: p.ping,
+    });
+  }
+  return {
+    t: now,
+    mode: room.settings.mode,
+    round: room.round,
+    roundPhase: room.roundPhase,
+    scores: { ...room.scores },
+    players,
+  };
+}

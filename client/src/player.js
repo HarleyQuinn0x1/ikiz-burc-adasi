@@ -1,0 +1,266 @@
+import { EYE_HEIGHT, moveAndCollide } from './physics.js';
+
+const WALK_SPEED = 7.2, SPRINT_SPEED = 11.4, SPECTATOR_SPEED = 13.0;
+const GROUND_ACCEL = 65.0, AIR_ACCEL = 18.0, JUMP_VELOCITY = 8.4;
+const COYOTE_TIME = 0.08, JUMP_BUFFER = 0.08;
+const STAMINA_DRAIN = 26.0, STAMINA_REGEN = 22.0, STAMINA_REGEN_DELAY = 0.65, EXHAUST_RECOVERY = 15.0;
+const MOUSE_SENSITIVITY = 0.0022, MAX_PITCH = Math.PI / 2 - 0.02;
+const BASE_FOV = 75, SPRINT_FOV = 81, DEFAULT_PITCH = -0.04, MAX_MOUSE_DELTA = 250;
+
+export function createPlayer(camera, domElement, arena, ui) {
+  const state = {
+    position: { x: arena.spawnPoint.x, y: arena.spawnPoint.y, z: arena.spawnPoint.z },
+    velocity: { x: 0, y: 0, z: 0 },
+    onGround: false,
+  };
+  let yaw = arena.spawnPoint.yaw, pitch = DEFAULT_PITCH;
+  const maxHealth = 100, maxStamina = 100;
+  let health = maxHealth, stamina = maxStamina, exhausted = false, staminaRegenTimer = 0;
+  let speedMultiplier = 1.0, fovOffset = 0, stunTimer = 0;
+  let shakeIntensity = 0, shakeTime = 0, shakeDuration = 0, shakeSeed = 0;
+  let coyoteTimer = 0, jumpBufferTimer = 0, bobPhase = 0, currentFov = BASE_FOV;
+  let isLocked = false, spectator = false, onlineMode = false, onPitFallCb = null;
+  let botTestMode = false, playable = false;
+  const isActiveInput = () => isLocked || (botTestMode && playable);
+  const keys = new Set();
+  camera.rotation.order = 'YXZ';
+
+  function syncCamera(bobOffset = 0) {
+    let sp = 0, sy = 0, sr = 0;
+    if (shakeTime > 0 && shakeDuration > 0) {
+      const k = shakeTime / shakeDuration, amp = shakeIntensity * k * k;
+      sp = Math.sin(shakeSeed * 1.7 + shakeTime * 55) * amp * 0.045;
+      sy = Math.cos(shakeSeed * 2.3 + shakeTime * 48) * amp * 0.04;
+      sr = Math.sin(shakeSeed * 1.1 + shakeTime * 62) * amp * 0.05;
+    }
+    camera.rotation.y = yaw + sy;
+    camera.rotation.x = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + sp));
+    camera.rotation.z = sr;
+    const eyeY = spectator ? state.position.y : state.position.y + EYE_HEIGHT + bobOffset;
+    camera.position.set(state.position.x, eyeY, state.position.z);
+  }
+
+  function addShake(intensity, duration = 0.14) {
+    shakeIntensity = Math.max(shakeIntensity, intensity);
+    shakeDuration = Math.max(shakeDuration, duration);
+    shakeTime = Math.max(shakeTime, duration);
+    shakeSeed = Math.random() * 100;
+  }
+
+  function getAimRay() {
+    const cosP = Math.cos(pitch);
+    return {
+      origin: { x: state.position.x, y: state.position.y + EYE_HEIGHT, z: state.position.z },
+      forward: { x: -Math.sin(yaw) * cosP, y: Math.sin(pitch), z: -Math.cos(yaw) * cosP },
+    };
+  }
+
+  function requestLock() {
+    try {
+      const res = domElement.requestPointerLock?.();
+      if (res && typeof res.catch === 'function') res.catch(() => {});
+    } catch { /* ignore headless rejection */ }
+  }
+
+  const onPointerLockChange = () => {
+    isLocked = document.pointerLockElement === domElement;
+    keys.clear(); jumpBufferTimer = 0;
+    ui.setPointerLocked(isLocked);
+  };
+  const onWindowBlur = () => { keys.clear(); jumpBufferTimer = 0; };
+  const onMouseMove = (e) => {
+    if (!isLocked || Math.abs(e.movementX) > MAX_MOUSE_DELTA || Math.abs(e.movementY) > MAX_MOUSE_DELTA) return;
+    yaw -= e.movementX * MOUSE_SENSITIVITY;
+    pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - e.movementY * MOUSE_SENSITIVITY));
+  };
+  const onKeyDown = (e) => {
+    if (!isActiveInput()) return;
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jumpBufferTimer = JUMP_BUFFER; }
+    else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+    keys.add(e.code);
+  };
+  const onKeyUp = (e) => { keys.delete(e.code); };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+  }
+
+  function setPositionAndYaw(x, y, z, nextYaw = 0) {
+    state.position.x = x; state.position.y = y; state.position.z = z;
+    state.velocity.x = 0; state.velocity.y = 0; state.velocity.z = 0;
+    state.onGround = false; yaw = nextYaw; pitch = DEFAULT_PITCH;
+    stamina = maxStamina; exhausted = false; staminaRegenTimer = 0;
+    coyoteTimer = 0; jumpBufferTimer = 0; syncCamera(0);
+  }
+
+  function respawn(fromPit = false) {
+    health = maxHealth;
+    setPositionAndYaw(arena.spawnPoint.x, arena.spawnPoint.y, arena.spawnPoint.z, arena.spawnPoint.yaw);
+    if (fromPit) ui.showRespawnNotice();
+  }
+
+  function takeDamage(amount) {
+    if (onlineMode) return;
+    health = Math.max(0, health - amount);
+    if (health <= 0) { respawn(false); ui.showCombatBanner?.('Yeniden Doğdunuz!', false); }
+  }
+
+  function setSpectator(enabled) {
+    spectator = Boolean(enabled);
+    if (spectator) {
+      state.position.x = 0; state.position.y = 12; state.position.z = 0;
+      state.velocity.x = 0; state.velocity.y = 0; state.velocity.z = 0;
+      pitch = -0.55; syncCamera(0);
+    }
+  }
+
+  function updateStamina(dt, wantsSprint, isMoving) {
+    if (wantsSprint && isMoving && !exhausted && stamina > 0 && speedMultiplier >= 1.0 && stunTimer <= 0) {
+      stamina = Math.max(0, stamina - STAMINA_DRAIN * dt);
+      staminaRegenTimer = STAMINA_REGEN_DELAY;
+      if (stamina <= 0) { exhausted = true; return false; }
+      return true;
+    }
+    if (staminaRegenTimer > 0) staminaRegenTimer = Math.max(0, staminaRegenTimer - dt);
+    else if (stamina < maxStamina) {
+      stamina = Math.min(maxStamina, stamina + STAMINA_REGEN * dt);
+      if (exhausted && stamina >= EXHAUST_RECOVERY) exhausted = false;
+    }
+    return false;
+  }
+
+  function update(dt) {
+    if (stunTimer > 0) stunTimer = Math.max(0, stunTimer - dt);
+    if (shakeTime > 0) { shakeTime = Math.max(0, shakeTime - dt); if (shakeTime === 0) shakeIntensity = 0; }
+
+    let moveForward = 0, moveRight = 0;
+    const active = isActiveInput();
+    if (active) {
+      if (botTestMode) {
+        if (keys.has('ArrowLeft')) yaw += 2.2 * dt;
+        if (keys.has('ArrowRight')) yaw -= 2.2 * dt;
+        if (keys.has('ArrowUp')) pitch = Math.min(MAX_PITCH, pitch + 1.4 * dt);
+        if (keys.has('ArrowDown')) pitch = Math.max(-MAX_PITCH, pitch - 1.4 * dt);
+        if (keys.has('KeyW')) moveForward += 1;
+        if (keys.has('KeyS')) moveForward -= 1;
+        if (keys.has('KeyD')) moveRight += 1;
+        if (keys.has('KeyA')) moveRight -= 1;
+      } else {
+        if (keys.has('KeyW') || keys.has('ArrowUp')) moveForward += 1;
+        if (keys.has('KeyS') || keys.has('ArrowDown')) moveForward -= 1;
+        if (keys.has('KeyD') || keys.has('ArrowRight')) moveRight += 1;
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) moveRight -= 1;
+      }
+    }
+    const inputLen = Math.hypot(moveForward, moveRight);
+    const isMoving = inputLen > 0;
+    if (isMoving) { moveForward /= inputLen; moveRight /= inputLen; }
+
+    // Free-fly Spectator camera in Duel modes after death
+    if (spectator) {
+      const cosP = Math.cos(pitch), sinP = Math.sin(pitch), sinY = Math.sin(yaw), cosY = Math.cos(yaw);
+      let mx = (-sinY * cosP) * moveForward + cosY * moveRight;
+      let my = sinP * moveForward;
+      let mz = (-cosY * cosP) * moveForward - sinY * moveRight;
+      if (active && keys.has('Space')) my += 1;
+      if (active && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) my -= 1;
+      const mLen = Math.hypot(mx, my, mz);
+      if (mLen > 0) {
+        const spd = SPECTATOR_SPEED * dt;
+        state.position.x = Math.max(-28, Math.min(28, state.position.x + (mx / mLen) * spd));
+        state.position.y = Math.max(2, Math.min(26, state.position.y + (my / mLen) * spd));
+        state.position.z = Math.max(-34, Math.min(34, state.position.z + (mz / mLen) * spd));
+      }
+      syncCamera(0);
+      ui.updateVitals(0, maxHealth, 0, maxStamina, false);
+      return;
+    }
+
+    const wantsSprint = active && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+    const isSprinting = updateStamina(dt, wantsSprint, isMoving);
+    const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
+    const wishX = -sinY * moveForward + cosY * moveRight;
+    const wishZ = -cosY * moveForward - sinY * moveRight;
+    const stunFactor = stunTimer > 0 ? 0.35 : 1.0;
+    const targetSpeed = (isSprinting ? SPRINT_SPEED : WALK_SPEED) * speedMultiplier * stunFactor;
+    const blend = Math.min(1, (state.onGround ? GROUND_ACCEL : AIR_ACCEL) * dt);
+    state.velocity.x += (wishX * targetSpeed - state.velocity.x) * blend;
+    state.velocity.z += (wishZ * targetSpeed - state.velocity.z) * blend;
+    if (!isMoving && state.onGround && Math.hypot(state.velocity.x, state.velocity.z) < 0.02) {
+      state.velocity.x = 0; state.velocity.z = 0;
+    }
+
+    coyoteTimer = state.onGround ? COYOTE_TIME : Math.max(0, coyoteTimer - dt);
+    if (jumpBufferTimer > 0) {
+      jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+      if (coyoteTimer > 0 && stunTimer <= 0) {
+        state.velocity.y = JUMP_VELOCITY;
+        state.onGround = false; coyoteTimer = 0; jumpBufferTimer = 0;
+      }
+    }
+
+    const result = moveAndCollide(state, state.velocity.x * dt, state.velocity.z * dt, dt, arena);
+    if (result.fellInPit) {
+      if (onlineMode) onPitFallCb?.();
+      else respawn(true);
+    }
+
+    const horizSpeed = Math.hypot(state.velocity.x, state.velocity.z);
+    let bobOffset = 0;
+    if (state.onGround && horizSpeed > 0.5) {
+      bobPhase += dt * (isSprinting ? 13.5 : 9.2);
+      bobOffset = Math.sin(bobPhase) * (isSprinting ? 0.055 : 0.032);
+    } else bobPhase = 0;
+
+    const targetFov = (isSprinting ? SPRINT_FOV : BASE_FOV) + fovOffset;
+    if (Math.abs(targetFov - currentFov) > 0.02) {
+      currentFov += (targetFov - currentFov) * Math.min(1, dt * 10);
+      camera.fov = currentFov; camera.updateProjectionMatrix();
+    }
+    syncCamera(bobOffset);
+    ui.updateVitals(health, maxHealth, stamina, maxStamina, exhausted);
+    ui.setCrosshairSpread(isSprinting ? 10 : isMoving ? 6 : 4);
+  }
+
+  function dispose() {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    }
+  }
+
+  syncCamera(0);
+  ui.updateVitals(health, maxHealth, stamina, maxStamina, exhausted);
+
+  return {
+    state, requestLock, respawn, takeDamage, addShake, getAimRay, update, dispose,
+    isLocked: () => isLocked,
+    isActiveInput,
+    isBotTestMode: () => botTestMode,
+    setBotTestMode: (v) => { botTestMode = Boolean(v); },
+    setPlayable: (v) => { playable = Boolean(v); if (!playable) keys.clear(); },
+    isSpectator: () => spectator,
+    isStunned: () => stunTimer > 0,
+    setSpectator,
+    setStunned: (sec) => { stunTimer = Math.max(0, sec); },
+    setPositionAndYaw,
+    setHealth: (hp) => { health = Math.max(0, Math.min(maxHealth, hp)); },
+    getHealth: () => health,
+    applyImpulse: (vx, vy, vz) => {
+      state.velocity.x += vx; state.velocity.y += vy; state.velocity.z += vz;
+      if (vy > 0.1) state.onGround = false;
+    },
+    setOnlineMode: (enabled, cb) => { onlineMode = Boolean(enabled); onPitFallCb = cb || null; },
+    setSpeedMultiplier: (m) => { speedMultiplier = m; },
+    getSpeedMultiplier: () => speedMultiplier,
+    setFovOffset: (deg) => { fovOffset = deg; },
+    getTransform: () => ({ x: state.position.x, y: state.position.y, z: state.position.z, yaw, pitch, onGround: state.onGround }),
+  };
+}
