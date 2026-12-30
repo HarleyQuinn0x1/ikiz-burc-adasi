@@ -31,7 +31,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-30-v2';
+const MAP_VERSION = '2026-12-30-v3';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -165,11 +165,11 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       if (!room || room.status !== 'playing') return;
       const p = room.players.get(socket.id);
       if (!p || !p.alive) return;
-      if (typeof state?.x === 'number') p.x = state.x;
-      if (typeof state?.y === 'number') p.y = state.y;
-      if (typeof state?.z === 'number') p.z = state.z;
-      if (typeof state?.yaw === 'number') p.yaw = state.yaw;
-      if (typeof state?.pitch === 'number') p.pitch = state.pitch;
+      if (Number.isFinite(state?.x)) p.x = state.x;
+      if (Number.isFinite(state?.y)) p.y = state.y;
+      if (Number.isFinite(state?.z)) p.z = state.z;
+      if (Number.isFinite(state?.yaw)) p.yaw = state.yaw;
+      if (Number.isFinite(state?.pitch)) p.pitch = state.pitch;
       if (typeof state?.weaponSlot === 'number') {
         const s = state.weaponSlot;
         if (s === -1 || p.ownedSlots?.has(s)) {
@@ -246,7 +246,7 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       if (room.status !== 'playing') continue;
       evaluateMatchProgress(room, now, io);
       if (room.status === 'playing') {
-        io.to(room.code).emit('game:snapshot', serializeSnapshot(room, now));
+        io.to(room.code).volatile.emit('game:snapshot', serializeSnapshot(room, now));
       }
     }
   }, TICK_RATE_MS);

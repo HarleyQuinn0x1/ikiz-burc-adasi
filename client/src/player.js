@@ -57,15 +57,28 @@ export function createPlayer(camera, domElement, arena, ui) {
 
   function requestLock() {
     try {
+      document.activeElement?.blur?.();
       const res = domElement.requestPointerLock?.();
-      if (res && typeof res.catch === 'function') res.catch(() => {});
-    } catch { /* ignore headless rejection */ }
+      if (res && typeof res.catch === 'function') {
+        res.catch(() => { if (playable && !isLocked && !botTestMode) ui.setPointerLocked(false); });
+      }
+    } catch {
+      if (playable && !isLocked && !botTestMode) ui.setPointerLocked(false);
+    }
   }
 
   const onPointerLockChange = () => {
     isLocked = document.pointerLockElement === domElement;
+    if (isLocked) document.activeElement?.blur?.();
     keys.clear(); jumpBufferTimer = 0;
     ui.setPointerLocked(isLocked);
+  };
+  const onPointerLockError = () => {
+    isLocked = false; keys.clear(); jumpBufferTimer = 0;
+    if (playable && !botTestMode) ui.setPointerLocked(false);
+  };
+  const onCanvasClick = () => {
+    if (playable && !isLocked && !botTestMode) requestLock();
   };
   const onWindowBlur = () => { keys.clear(); jumpBufferTimer = 0; };
   const onMouseMove = (e) => {
@@ -83,6 +96,8 @@ export function createPlayer(camera, domElement, arena, ui) {
 
   if (typeof document !== 'undefined') {
     document.addEventListener('pointerlockchange', onPointerLockChange);
+    document.addEventListener('pointerlockerror', onPointerLockError);
+    domElement.addEventListener?.('click', onCanvasClick);
     window.addEventListener('blur', onWindowBlur);
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('keydown', onKeyDown);
@@ -238,6 +253,8 @@ export function createPlayer(camera, domElement, arena, ui) {
   function dispose() {
     if (typeof document !== 'undefined') {
       document.removeEventListener('pointerlockchange', onPointerLockChange);
+      document.removeEventListener('pointerlockerror', onPointerLockError);
+      domElement.removeEventListener?.('click', onCanvasClick);
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('keydown', onKeyDown);

@@ -90,6 +90,7 @@ export function createUI(callbacks) {
   btnStart.addEventListener('click', () => { lobbyError.textContent = ''; callbacks.onStartMatch?.(); });
 
   $('play-btn').addEventListener('click', () => callbacks.onResumeClick?.());
+  overlayEl.addEventListener('click', (e) => { if (e.target === overlayEl) callbacks.onResumeClick?.(); });
   $('btn-pause-menu').addEventListener('click', () => callbacks.onReturnMenu?.());
   btnRematch.addEventListener('click', () => callbacks.onRematch?.());
   $('btn-return-lobby').addEventListener('click', () => callbacks.onReturnLobby?.());
@@ -210,7 +211,13 @@ export function createUI(callbacks) {
 
   function enterMatchUI(room) {
     killFeedEl.innerHTML = ''; setScreen('playing');
+    document.activeElement?.blur?.();
     if (isBotTest) { overlayEl.classList.add('hidden'); crosshairEl.classList.add('visible'); }
+    else {
+      const locked = Boolean(document.pointerLockElement);
+      overlayEl.classList.toggle('hidden', locked);
+      crosshairEl.classList.toggle('visible', locked);
+    }
     mhModeEl.textContent = MODE_LABELS[room.settings.mode] || room.settings.mode;
     mhBlueEl.textContent = String(room.scores?.blue ?? 0); mhRedEl.textContent = String(room.scores?.red ?? 0);
     mhRoundEl.textContent = room.settings.mode.startsWith('DUEL_') ? `Raund ${room.round || 1}` : '';

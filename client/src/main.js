@@ -97,9 +97,8 @@ ui = createUI({
   },
   onResumeClick: () => {
     audio.unlock();
-    pauseOpen = false;
-    ui.setPauseVisible(false);
-    if (!isBotTest) player.requestLock();
+    if (isBotTest) { pauseOpen = false; ui.setPauseVisible(false); return; }
+    player.requestLock();
   },
   onReturnMenu: async () => {
     pauseOpen = false;
