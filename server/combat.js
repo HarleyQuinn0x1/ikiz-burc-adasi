@@ -45,6 +45,8 @@ function applyDamageAndKill(room, attacker, victim, damage, weapon, knockback, p
     victim.deaths += 1;
     victim.parryUntil = 0;
     victim.stunUntil = 0;
+    victim.ownedSlots = new Set();
+    victim.weaponSlot = -1;
 
     const isTeamKill =
       attacker && mode.isTeam && attacker.id !== victim.id && attacker.team === victim.team;

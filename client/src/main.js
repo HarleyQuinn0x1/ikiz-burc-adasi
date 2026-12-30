@@ -118,6 +118,7 @@ player.setBotTestMode(isBotTest);
 weapons = createWeapons(scene, camera, arena, player, ui, audio);
 weapons.setCombatEnabled(false);
 weapons.resetInventory?.();
+player.setLocalDeathHandler?.(() => { weapons.resetInventory?.(); arena.spawnSoloPickups?.(); });
 network = createNetwork(scene, camera, arena, player, weapons, ui, audio);
 weapons.setNetworkBridge(network);
 

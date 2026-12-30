@@ -141,6 +141,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio) {
   }
   function resetInventory() {
     baseOwnedSlots.clear(); cancelActions(); activeSlot = -1;
+    crossbowLoaded = true; crossbowReloadTimer = 0; reloadTickStage = 0;
     ui?.setOwnedWeapons?.(getOwnedSlots()); applyVis();
   }
   function setWeaponMode(modeKey) {

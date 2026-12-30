@@ -19,7 +19,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   let speedMultiplier = 1.0, fovOffset = 0, stunTimer = 0;
   let shakeIntensity = 0, shakeTime = 0, shakeDuration = 0, shakeSeed = 0;
   let coyoteTimer = 0, jumpBufferTimer = 0, bobPhase = 0, currentFov = BASE_FOV;
-  let isLocked = false, spectator = false, onlineMode = false, onPitFallCb = null;
+  let isLocked = false, spectator = false, onlineMode = false, onPitFallCb = null, onLocalDeathCb = null;
   let botTestMode = false, playable = false;
   const isActiveInput = () => isLocked || (botTestMode && playable);
   const keys = new Set();
@@ -107,7 +107,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     if (onlineMode) return;
     health = Math.max(0, health - amount);
     ui.triggerSelfDamage?.(amount, health);
-    if (health <= 0) { respawn(false); ui.showCombatBanner?.('Yeniden Doğdunuz!', false); }
+    if (health <= 0) { onLocalDeathCb?.(); respawn(false); ui.showCombatBanner?.('Yeniden Doğdunuz!', false); }
   }
 
   function heal(amount) {
@@ -215,7 +215,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     const result = moveAndCollide(state, state.velocity.x * dt, state.velocity.z * dt, dt, arena);
     if (result.fellInPit) {
       if (onlineMode) onPitFallCb?.();
-      else respawn(true);
+      else { onLocalDeathCb?.(); respawn(true); }
     }
 
     const horizSpeed = Math.hypot(state.velocity.x, state.velocity.z);
@@ -267,6 +267,7 @@ export function createPlayer(camera, domElement, arena, ui) {
       if (vy > 0.1) state.onGround = false;
     },
     setOnlineMode: (enabled, cb) => { onlineMode = Boolean(enabled); onPitFallCb = cb || null; },
+    setLocalDeathHandler: (cb) => { onLocalDeathCb = cb || null; },
     setSpeedMultiplier: (m) => { speedMultiplier = m; },
     getSpeedMultiplier: () => speedMultiplier,
     setFovOffset: (deg) => { fovOffset = deg; },

@@ -102,7 +102,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
         hitbox: { id: p.id, alive: p.alive !== false, position: null, isRemote: true },
         renderYaw: p.yaw || 0, targetYaw: p.yaw || 0, stride: 0,
         hp: p.hp ?? 100, trailHp: p.hp ?? 100, hitFlash: 0, dmgTimer: 0, lastDmg: 0,
-        alive: p.alive !== false, weaponSlot: p.weaponSlot || 0,
+        alive: p.alive !== false, weaponSlot: p.weaponSlot ?? -1,
         swinging: false, parrying: false, stunned: false,
       };
       r.hitbox.position = r.renderPos;
@@ -118,7 +118,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     r.targetPos.x = p.x; r.targetPos.y = p.y; r.targetPos.z = p.z;
     r.targetYaw = p.yaw || 0;
     r.hp = p.hp ?? 100; r.alive = p.alive !== false; r.hitbox.alive = r.alive;
-    r.weaponSlot = p.weaponSlot || 0;
+    r.weaponSlot = p.weaponSlot ?? -1;
     r.swinging = Boolean(p.swinging); r.parrying = Boolean(p.parrying); r.stunned = Boolean(p.stunned);
   }
 
@@ -207,44 +207,29 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     ui.showMatchOver(data, roomState?.hostId === selfId);
   });
   socket.on('player:respawn', (data) => {
-    if (data.playerId === selfId) {
-      applySpawn(data.spawn);
-      ui.setSpectatorBanner(false);
-    }
+    if (data.playerId === selfId) { weapons.resetInventory(); applySpawn(data.spawn); ui.setSpectatorBanner(false); }
   });
-
   socket.on('game:snapshot', (snap) => {
     lastSnapshot = snap;
     if (!inMatch) return;
     const isDuel = snap.mode?.startsWith('DUEL_');
     const seen = new Set();
-
     for (const p of snap.players) {
       if (p.id === selfId) {
         player.setHealth(p.hp);
         if (!p.alive) {
+          if (weapons.getState().activeSlot !== -1 || weapons.getOwnedSlots().length > 0) weapons.resetInventory();
           weapons.setCombatEnabled(false);
-          if (isDuel && !player.isSpectator()) {
-            player.setSpectator(true);
-            ui.setSpectatorBanner(true);
-          }
+          if (isDuel && !player.isSpectator()) { player.setSpectator(true); ui.setSpectatorBanner(true); }
         } else if (player.isSpectator()) {
-          player.setSpectator(false);
-          weapons.setCombatEnabled(true);
-          ui.setSpectatorBanner(false);
+          player.setSpectator(false); weapons.setCombatEnabled(true); ui.setSpectatorBanner(false);
         }
         continue;
       }
-      seen.add(p.id);
-      upsertRemote(p);
+      seen.add(p.id); upsertRemote(p);
     }
-
-    for (const [id, r] of remotes.entries()) {
-      if (!seen.has(id)) { disposeRemote(r); remotes.delete(id); }
-    }
-
-    ui.updateMatchHUD(snap);
-    ui.updateScoreboard(snap.players, snap.mode, selfId);
+    for (const [id, r] of remotes.entries()) { if (!seen.has(id)) { disposeRemote(r); remotes.delete(id); } }
+    ui.updateMatchHUD(snap); ui.updateScoreboard(snap.players, snap.mode, selfId);
   });
 
   socket.on('combat:hit', (data) => {
@@ -282,7 +267,10 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     if (data.weapon === 'crossbow') audio?.playCrossbowFire();
     else audio?.playArrowRelease(0.8);
   });
-  socket.on('combat:kill', (data) => { ui.addKillFeed(data); });
+  socket.on('combat:kill', (data) => {
+    if (data.victimId === selfId) { weapons.resetInventory(); weapons.setCombatEnabled(false); }
+    ui.addKillFeed(data);
+  });
 
   function update(dt) {
     if (!inMatch) return;
