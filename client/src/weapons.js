@@ -139,9 +139,14 @@ export function createWeapons(scene, camera, arena, player, ui, audio) {
     if (autoEquip && activeSlot === -1 && allowedSlots.includes(slot)) { activeSlot = slot; equipAnim = 0.22; audio?.playWeaponEquip?.(slot); }
     ui?.setOwnedWeapons?.(getOwnedSlots()); applyVis();
   }
-  function resetInventory() {
-    baseOwnedSlots.clear(); cancelActions(); activeSlot = -1;
+  function resetInventory(grantSword = false) {
+    baseOwnedSlots.clear(); cancelActions();
     crossbowLoaded = true; crossbowReloadTimer = 0; reloadTickStage = 0;
+    if (grantSword && allowedSlots.includes(0)) {
+      baseOwnedSlots.add(0); activeSlot = 0; equipAnim = 0.16;
+    } else {
+      activeSlot = -1;
+    }
     ui?.setOwnedWeapons?.(getOwnedSlots()); applyVis();
   }
   function setWeaponMode(modeKey) {
@@ -372,7 +377,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio) {
   }
   ui?.setOwnedWeapons?.(getOwnedSlots()); applyVis();
   return {
-    names: WEAPON_NAMES, update, selectWeapon, setWeaponMode, setCombatEnabled, spawnVisualProjectile,
+    names: WEAPON_NAMES, update, selectWeapon, setWeaponMode, setCombatEnabled, spawnVisualProjectile, spawnSparks,
     grantWeapon, resetInventory, getOwnedSlots,
     setNetworkBridge: (n) => { net = n; }, startPrimary, releasePrimary, triggerSecondary,
     isParrying: () => combatEnabled && activeSlot === 0 && isSlotOwned(0) && parryTimer > 0, onParrySuccess,

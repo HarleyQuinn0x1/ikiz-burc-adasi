@@ -1,4 +1,4 @@
-const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', bow: '🏹', crossbow: '🎯', pit: '🌊' };
+const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', bow: '🏹', crossbow: '🎯', cannon: '💣', pit: '🌊' };
 const MODE_LABELS = {
   FFA: 'FFA (Serbest)', TDM_2V2: '2v2 TDM', TDM_3V3: '3v3 TDM',
   DUEL_1V1: '1v1 Düello', DUEL_2V2: '2v2 Düello', DUEL_3V3: '3v3 Düello',
@@ -12,6 +12,8 @@ export function createUI(callbacks) {
   const dmgVignetteEl = $('damage-vignette'), dmgLayerEl = $('damage-numbers-layer');
   const healthCardEl = document.querySelector('.health-card'), hpDeltaPopEl = $('hp-delta-pop');
   const healthTrailEl = $('health-bar-trail'), healthFillEl = $('health-bar-fill'), healthValueEl = $('health-value');
+  const shieldCardEl = document.querySelector('.shield-card'), shieldFillEl = $('shield-bar-fill'), shieldValueEl = $('shield-value');
+  const spawnProtectPillEl = $('spawn-protect-pill'), cannonPromptEl = $('cannon-prompt');
   const staminaFillEl = $('stamina-bar-fill'), staminaValueEl = $('stamina-value');
   const crosshairEl = $('crosshair'), hitmarkerEl = $('hitmarker');
   const weaponMeterEl = $('weapon-meter'), weaponMeterLabelEl = $('weapon-meter-label'), weaponMeterFillEl = $('weapon-meter-fill');
@@ -31,10 +33,10 @@ export function createUI(callbacks) {
   const btnReady = $('btn-ready'), btnStart = $('btn-start-match'), btnRematch = $('btn-rematch');
 
   let frameCount = 0, lastFpsSample = performance.now();
-  let lastHpText = '', lastStText = '', lastExhausted = false, lastSpread = -1, lastSlot = -2, lastMeterMode = '';
+  let lastHpText = '', lastShieldText = '', lastStText = '', lastExhausted = false, lastSpread = -1, lastSlot = -2, lastMeterMode = '';
   let activeScreen = 'entry';
   let toastTimer = null, hitmarkerTimer = null, bannerTimer = null, roundTimer = null;
-  let dmgHitTimer = null, hpCardTimer = null, hpDeltaTimer = null, dmgPoolIdx = 0;
+  let dmgHitTimer = null, hpCardTimer = null, shieldCardTimer = null, hpDeltaTimer = null, dmgPoolIdx = 0;
 
   // Pre-allocated pool of 12 RPG floating damage number DOM nodes
   const dmgPool = [];
@@ -60,6 +62,11 @@ export function createUI(callbacks) {
       spectatorBannerEl.classList.remove('visible');
       hudEl?.classList.remove('spectating');
       dmgVignetteEl?.classList.remove('hit', 'low-hp');
+      spawnProtectPillEl?.classList.add('hidden');
+      spawnProtectPillEl?.classList.remove('visible');
+      healthCardEl?.classList.remove('protected');
+      cannonPromptEl?.classList.add('hidden');
+      cannonPromptEl?.classList.remove('visible', 'cooling');
     }
   };
 
@@ -118,6 +125,55 @@ export function createUI(callbacks) {
     const cs = Math.max(0, Math.min(maxSt, st)), stt = `${Math.round(cs)}`;
     if (stt !== lastStText) { staminaFillEl.style.width = `${(cs / maxSt) * 100}%`; staminaValueEl.textContent = stt; lastStText = stt; }
     if (exhausted !== lastExhausted) { staminaFillEl.classList.toggle('exhausted', exhausted); lastExhausted = exhausted; }
+  }
+
+  function updateShield(shield, maxShield = 50) {
+    const c = Math.max(0, Math.min(maxShield, shield));
+    const t = `${Math.round(c)} / ${maxShield}`;
+    if (t !== lastShieldText) {
+      if (shieldFillEl) shieldFillEl.style.width = `${(c / maxShield) * 100}%`;
+      if (shieldValueEl) shieldValueEl.textContent = t;
+      lastShieldText = t;
+    }
+  }
+
+  function triggerShieldGain(amount) {
+    if (shieldCardEl) {
+      shieldCardEl.classList.remove('gained');
+      void shieldCardEl.offsetWidth;
+      shieldCardEl.classList.add('gained');
+      if (shieldCardTimer) clearTimeout(shieldCardTimer);
+      shieldCardTimer = window.setTimeout(() => shieldCardEl.classList.remove('gained'), 420);
+    }
+    if (hpDeltaPopEl) {
+      hpDeltaPopEl.textContent = `+${Math.round(amount)}`;
+      hpDeltaPopEl.className = 'heal';
+      if (hpDeltaTimer) clearTimeout(hpDeltaTimer);
+      hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950);
+    }
+  }
+
+  function setSpawnProtect(active, sec = 0) {
+    const on = Boolean(active) && activeScreen === 'playing';
+    if (spawnProtectPillEl) {
+      spawnProtectPillEl.classList.toggle('hidden', !on);
+      spawnProtectPillEl.classList.toggle('visible', on);
+      if (on) spawnProtectPillEl.textContent = `DOĞUŞ KORUMASI ${sec > 0 ? sec.toFixed(1) + 's' : ''}`.trim();
+    }
+    healthCardEl?.classList.toggle('protected', on);
+  }
+
+  function setCannonPrompt(text, ready = true) {
+    if (!cannonPromptEl) return;
+    if (!text || activeScreen !== 'playing') {
+      cannonPromptEl.classList.add('hidden');
+      cannonPromptEl.classList.remove('visible', 'cooling');
+      return;
+    }
+    cannonPromptEl.textContent = text;
+    cannonPromptEl.classList.remove('hidden');
+    cannonPromptEl.classList.add('visible');
+    cannonPromptEl.classList.toggle('cooling', !ready);
   }
 
   function spawnDamageNumber(x, y, amount, variant = 'normal') {
@@ -231,7 +287,7 @@ export function createUI(callbacks) {
 
   function updateScoreboard(players, mode, selfId) {
     const sorted = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-    const tl = (p) => mode === 'FFA' ? 'FFA' : p.team === 'blue' ? 'Mavi' : 'Kırmızı';
+    const tl = (p) => mode === 'FFA' ? 'FFA' : p.team === 'blue' ? 'Jandarma' : 'TSK Kara';
     scoreboardRowsEl.innerHTML = sorted.map((p) => `<div class="sb-row ${p.id === selfId ? 'self' : ''}"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${tl(p)}</span><span>${p.kills}</span><span>${p.deaths}</span><span>${p.ping}ms</span></div>`).join('');
   }
 
@@ -249,14 +305,15 @@ export function createUI(callbacks) {
   function showMatchOver(data, isHost) {
     setScreen('matchOver');
     $('mo-winner').textContent = data.winnerLabel || 'MAÇ BİTTİ';
-    $('mo-score').textContent = data.mode === 'FFA' ? 'Sıralama' : `Mavi ${data.scores?.blue ?? 0} — ${data.scores?.red ?? 0} Kırmızı`;
+    $('mo-score').textContent = data.mode === 'FFA' ? 'Sıralama' : `Jandarma ${data.scores?.blue ?? 0} — ${data.scores?.red ?? 0} TSK Kara`;
     $('mo-standings').innerHTML = '<div class="sb-header"><span>OYUNCU</span><span>TAKIM</span><span>K</span><span>D</span><span>PING</span></div>' +
-      (data.standings || []).map((p) => `<div class="sb-row"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${p.team === 'blue' ? 'Mavi' : p.team === 'red' ? 'Kırmızı' : 'FFA'}</span><span>${p.kills}</span><span>${p.deaths}</span><span>${p.ping}ms</span></div>`).join('');
+      (data.standings || []).map((p) => `<div class="sb-row"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${p.team === 'blue' ? 'Jandarma' : p.team === 'red' ? 'TSK Kara' : 'FFA'}</span><span>${p.kills}</span><span>${p.deaths}</span><span>${p.ping}ms</span></div>`).join('');
     btnRematch.classList.toggle('hidden', !isHost);
   }
 
   return {
-    updateFPS, updateVitals, setPointerLocked, setPauseVisible, setConnectionStatus,
+    updateFPS, updateVitals, updateShield, triggerShieldGain, setSpawnProtect, setCannonPrompt,
+    setPointerLocked, setPauseVisible, setConnectionStatus,
     getActiveScreen: () => activeScreen, showEntry: () => setScreen('entry'),
     showLobby, enterMatchUI, updateMatchHUD, updateScoreboard, addKillFeed, showMatchOver,
     spawnDamageNumber, triggerSelfDamage, triggerSelfHeal,

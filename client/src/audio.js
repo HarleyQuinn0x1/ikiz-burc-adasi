@@ -242,6 +242,24 @@ export function createAudio() {
     playNoiseSweep('bandpass', 520, 260, 3.0, 0.06, 0.12);
   }
 
+  function playCannonFire() {
+    playTone('triangle', 120, 32, 0.34, 0.65);
+    playNoiseSweep('lowpass', 1400, 180, 1.2, 0.32, 0.55);
+  }
+
+  function playExplosion() {
+    playTone('sawtooth', 95, 24, 0.48, 0.46);
+    playTone('triangle', 82, 26, 0.42, 0.5);
+    playNoiseSweep('bandpass', 900, 140, 1.4, 0.45, 0.58);
+  }
+
+  function playShieldPickup() {
+    playTone('triangle', 784, 784, 0.12, 0.19, 0.0);
+    playTone('sine', 1047, 1047, 0.14, 0.2, 0.06);
+    playTone('triangle', 1319, 1319, 0.16, 0.2, 0.12);
+    playTone('sine', 1568, 1590, 0.28, 0.22, 0.18);
+  }
+
   return {
     unlock,
     playSwordWhoosh,
@@ -263,5 +281,8 @@ export function createAudio() {
     playDamageTaken,
     playHeal,
     playBowCancel,
+    playCannonFire,
+    playExplosion,
+    playShieldPickup,
   };
 }

@@ -32,20 +32,20 @@ export const WEAPON_MODES = {
 export const WEAPON_NAME_BY_SLOT = ['sword', 'spear', 'bow', 'crossbow'];
 
 const BLUE_SPAWNS = [
-  { x: -4.5, y: 3.4, z: -27.8, yaw: Math.PI },
-  { x: 0, y: 3.4, z: -27.8, yaw: Math.PI },
-  { x: 4.5, y: 3.4, z: -27.8, yaw: Math.PI },
+  { x: -4.5, y: 3.4, z: -29.6, yaw: Math.PI },
+  { x: 0, y: 3.4, z: -29.6, yaw: Math.PI },
+  { x: 4.5, y: 3.4, z: -29.6, yaw: Math.PI },
 ];
 
 const RED_SPAWNS = [
-  { x: -4.5, y: 3.4, z: 27.8, yaw: 0 },
-  { x: 0, y: 3.4, z: 27.8, yaw: 0 },
-  { x: 4.5, y: 3.4, z: 27.8, yaw: 0 },
+  { x: -4.5, y: 3.4, z: 29.6, yaw: 0 },
+  { x: 0, y: 3.4, z: 29.6, yaw: 0 },
+  { x: 4.5, y: 3.4, z: 29.6, yaw: 0 },
 ];
 
 const FFA_SPAWNS = [
-  { x: 0, y: 3.4, z: -27.8, yaw: Math.PI },
-  { x: 0, y: 3.4, z: 27.8, yaw: 0 },
+  { x: 0, y: 3.4, z: -29.6, yaw: Math.PI },
+  { x: 0, y: 3.4, z: 29.6, yaw: 0 },
   { x: -19, y: 0, z: -14, yaw: -Math.PI * 0.7 },
   { x: 19, y: 0, z: -14, yaw: Math.PI * 0.7 },
   { x: -19, y: 0, z: 14, yaw: -Math.PI * 0.3 },
@@ -61,15 +61,21 @@ export const LOOT_SPOTS = [
   [-16.5, 0, -6.5], [16.5, 0, 6.5], [1.2, 0, 3.2], [-1.2, 0, -3.2],
 ];
 
-export const HEART_SPOTS = [
-  [0, 0, 0],
-  [-18.2, 0, 0],
-  [18.2, 0, 0],
+export const HEART_SPOTS = [[-18.2, 0, 0], [18.2, 0, 0]];
+export const SHIELD_SPOT = [0, 0, 0];
+export const SHIELD_RESPAWN_MS = 180000;
+export const SHIELD_AMOUNT = 50;
+export const MAX_SHIELD = 50;
+export const SPAWN_PROTECT_MS = 3000;
+export const CANNON_SPOTS = [
+  { id: 0, x: 0, y: 3.4, z: -27.2, baseYaw: Math.PI },
+  { id: 1, x: 0, y: 3.4, z: 27.2, baseYaw: 0 },
 ];
+export const CANNON_COOLDOWN_MS = 3000;
 
 const LOOT_COUNT = 10;
 const LOOT_RESPAWN_MS = 15000;
-export const HEART_RESPAWN_MS = 90000;
+export const HEART_RESPAWN_MS = 120000;
 export const HEART_HEAL = 45;
 const PICKUP_RADIUS = 1.85;
 const PICKUP_HEIGHT = 1.6;
@@ -110,20 +116,28 @@ export function spawnRoomPickups(room) {
 }
 
 export function spawnRoomHearts(room) {
-  room.hearts = HEART_SPOTS.map(([x, y, z], i) => ({
-    id: `ht_${i}`,
-    x,
-    y,
-    z,
-    active: true,
-    respawnAt: 0,
-  }));
+  room.hearts = HEART_SPOTS.map(([x, y, z], i) => ({ id: `ht_${i}`, x, y, z, active: true, respawnAt: 0 }));
   return room.hearts;
 }
 
-function resetPlayerLoadout(player) {
-  player.ownedSlots = new Set();
-  player.weaponSlot = -1;
+export function spawnRoomShield(room) {
+  room.shield = { id: 'sh_0', x: SHIELD_SPOT[0], y: SHIELD_SPOT[1], z: SHIELD_SPOT[2], active: true, respawnAt: 0 };
+  return room.shield;
+}
+
+export function initRoomCannons(room) {
+  room.cannons = CANNON_SPOTS.map((c) => ({ ...c, cooldownUntil: 0 }));
+  return room.cannons;
+}
+
+function resetPlayerLoadout(player, weaponModeKey) {
+  if (getWeaponMode(weaponModeKey).slots.includes(0)) {
+    player.ownedSlots = new Set([0]);
+    player.weaponSlot = 0;
+  } else {
+    player.ownedSlots = new Set();
+    player.weaponSlot = -1;
+  }
 }
 
 export function getMode(modeKey) {
@@ -149,38 +163,29 @@ export function getSpawnPoint(modeKey, team, slotIndex = 0) {
 }
 
 export function resetPlayersForRound(room) {
-  let blueIdx = 0;
-  let redIdx = 0;
-  let ffaIdx = 0;
+  let blueIdx = 0, redIdx = 0, ffaIdx = 0;
   const spawns = {};
+  const now = Date.now();
+  const isTeam = getMode(room.settings.mode).isTeam;
 
   for (const p of room.players.values()) {
-    const idx = getMode(room.settings.mode).isTeam
-      ? p.team === 'blue' ? blueIdx++ : redIdx++
-      : ffaIdx++;
+    const idx = isTeam ? (p.team === 'blue' ? blueIdx++ : redIdx++) : ffaIdx++;
     const sp = getSpawnPoint(room.settings.mode, p.team, idx);
     p.x = sp.x; p.y = sp.y; p.z = sp.z; p.yaw = sp.yaw; p.pitch = -0.04;
-    p.onGround = true;
-    p.hp = 100;
-    p.alive = true;
-    resetPlayerLoadout(p);
-    p.swinging = false;
-    p.parrying = false;
-    p.bowCharge = 0;
-    p.parryUntil = 0;
-    p.stunUntil = 0;
-    p.respawnAt = 0;
-    p.lastAttackAt = 0;
-    p.lastBowAt = 0;
-    p.lastCrossbowAt = 0;
-    p.lastAttackerId = null;
-    p.lastAttackWeapon = null;
-    p.lastAttackTime = 0;
+    p.onGround = true; p.hp = 100; p.shield = 0; p.alive = true;
+    p.spawnProtectUntil = now + SPAWN_PROTECT_MS;
+    resetPlayerLoadout(p, room.settings.weaponMode);
+    p.swinging = false; p.parrying = false; p.bowCharge = 0;
+    p.parryUntil = 0; p.stunUntil = 0; p.respawnAt = 0;
+    p.lastAttackAt = 0; p.lastBowAt = 0; p.lastCrossbowAt = 0;
+    p.lastAttackerId = null; p.lastAttackWeapon = null; p.lastAttackTime = 0;
     spawns[p.id] = sp;
   }
   const pickups = spawnRoomPickups(room);
   const hearts = spawnRoomHearts(room);
-  return { spawns, pickups, hearts };
+  const shield = spawnRoomShield(room);
+  const cannons = initRoomCannons(room);
+  return { spawns, pickups, hearts, shield, cannons };
 }
 
 export function buildStandings(room) {
@@ -205,8 +210,8 @@ export function endMatch(room, winner, io) {
   const mode = getMode(room.settings.mode);
   let winnerLabel = 'Berabere!';
   if (mode.isTeam) {
-    if (winner === 'blue') winnerLabel = 'Mavi Takım Kazandı!';
-    else if (winner === 'red') winnerLabel = 'Kırmızı Takım Kazandı!';
+    if (winner === 'blue') winnerLabel = 'Jandarma Asayiş Kazandı!';
+    else if (winner === 'red') winnerLabel = 'TSK Kara Kuvvetleri Kazandı!';
   } else if (winner && typeof winner === 'object') {
     winnerLabel = `${winner.name} Kazandı!`;
   }
@@ -259,36 +264,41 @@ export function evaluateMatchProgress(room, now, io) {
     }
   }
 
-  // Health heart respawn (90s) & walk-over healing checks
+  // Health heart respawn (120s) & walk-over healing checks
   if (room.roundPhase === 'playing' && Array.isArray(room.hearts) && room.hearts.length > 0) {
     let heartRevived = false;
     for (const h of room.hearts) {
       if (!h.active && h.respawnAt > 0 && now >= h.respawnAt) {
-        h.active = true;
-        h.respawnAt = 0;
-        heartRevived = true;
+        h.active = true; h.respawnAt = 0; heartRevived = true;
       }
     }
-    if (heartRevived) {
-      io.to(room.code).emit('hearts:sync', { hearts: room.hearts });
-    }
+    if (heartRevived) io.to(room.code).emit('hearts:sync', { hearts: room.hearts });
     for (const p of players) {
       if (!p.alive || p.hp >= 100) continue;
       for (const h of room.hearts) {
-        if (!h.active) continue;
-        if (Math.abs(p.y - h.y) > PICKUP_HEIGHT) continue;
-        if (Math.hypot(p.x - h.x, p.z - h.z) > PICKUP_RADIUS) continue;
+        if (!h.active || Math.abs(p.y - h.y) > PICKUP_HEIGHT || Math.hypot(p.x - h.x, p.z - h.z) > PICKUP_RADIUS) continue;
         const healed = Math.min(100 - p.hp, HEART_HEAL);
-        p.hp += healed;
-        h.active = false;
-        h.respawnAt = now + HEART_RESPAWN_MS;
-        io.to(room.code).emit('heart:picked', {
-          heartId: h.id,
-          playerId: p.id,
-          healed,
-          hp: p.hp,
-          hearts: room.hearts,
-        });
+        p.hp += healed; h.active = false; h.respawnAt = now + HEART_RESPAWN_MS;
+        io.to(room.code).emit('heart:picked', { heartId: h.id, playerId: p.id, healed, hp: p.hp, hearts: room.hearts });
+      }
+    }
+  }
+
+  // Center bridge shield respawn (180s) & walk-over pickup checks
+  if (room.roundPhase === 'playing' && room.shield) {
+    if (!room.shield.active && room.shield.respawnAt > 0 && now >= room.shield.respawnAt) {
+      room.shield.active = true; room.shield.respawnAt = 0;
+      io.to(room.code).emit('shield:sync', { shield: room.shield });
+    }
+    if (room.shield.active) {
+      for (const p of players) {
+        if (!p.alive || (p.shield || 0) >= MAX_SHIELD) continue;
+        if (Math.abs(p.y - room.shield.y) > PICKUP_HEIGHT || Math.hypot(p.x - room.shield.x, p.z - room.shield.z) > PICKUP_RADIUS) continue;
+        const gained = Math.min(MAX_SHIELD - (p.shield || 0), SHIELD_AMOUNT);
+        p.shield = (p.shield || 0) + gained;
+        room.shield.active = false; room.shield.respawnAt = now + SHIELD_RESPAWN_MS;
+        io.to(room.code).emit('shield:picked', { playerId: p.id, gained, shield: p.shield, pickup: room.shield });
+        break;
       }
     }
   }
@@ -325,12 +335,14 @@ export function evaluateMatchProgress(room, now, io) {
       room.round += 1;
       room.roundPhase = 'playing';
       room.nextRoundAt = 0;
-      const { spawns, pickups, hearts } = resetPlayersForRound(room);
+      const { spawns, pickups, hearts, shield, cannons } = resetPlayersForRound(room);
       io.to(room.code).emit('match:roundStart', {
         round: room.round,
         spawns,
         pickups,
         hearts,
+        shield,
+        cannons,
         scores: { ...room.scores },
       });
     }
@@ -343,12 +355,15 @@ export function evaluateMatchProgress(room, now, io) {
     if (!p.alive && p.respawnAt > 0 && now >= p.respawnAt) {
       const sp = getSpawnPoint(room.settings.mode, p.team, i);
       p.x = sp.x; p.y = sp.y; p.z = sp.z; p.yaw = sp.yaw; p.pitch = -0.04;
-      p.hp = 100; p.alive = true; p.respawnAt = 0; p.stunUntil = 0; p.parryUntil = 0;
+      p.hp = 100; p.shield = 0; p.alive = true; p.respawnAt = 0; p.stunUntil = 0; p.parryUntil = 0;
+      p.spawnProtectUntil = now + SPAWN_PROTECT_MS;
       p.lastAttackerId = null;
-      resetPlayerLoadout(p);
+      resetPlayerLoadout(p, room.settings.weaponMode);
       io.to(room.code).emit('player:respawn', {
         playerId: p.id,
         spawn: sp,
+        shield: 0,
+        protected: true,
         weaponSlot: p.weaponSlot,
         ownedSlots: Array.from(p.ownedSlots),
       });

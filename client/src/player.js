@@ -14,8 +14,8 @@ export function createPlayer(camera, domElement, arena, ui) {
     onGround: false,
   };
   let yaw = arena.spawnPoint.yaw, pitch = DEFAULT_PITCH;
-  const maxHealth = 100, maxStamina = 100;
-  let health = maxHealth, stamina = maxStamina, exhausted = false, staminaRegenTimer = 0;
+  const maxHealth = 100, maxShield = 50, maxStamina = 100;
+  let health = maxHealth, shield = 0, spawnProtectTimer = 0, stamina = maxStamina, exhausted = false, staminaRegenTimer = 0;
   let speedMultiplier = 1.0, fovOffset = 0, stunTimer = 0;
   let shakeIntensity = 0, shakeTime = 0, shakeDuration = 0, shakeSeed = 0;
   let coyoteTimer = 0, jumpBufferTimer = 0, bobPhase = 0, currentFov = BASE_FOV;
@@ -113,16 +113,40 @@ export function createPlayer(camera, domElement, arena, ui) {
   }
 
   function respawn(fromPit = false) {
-    health = maxHealth;
+    health = maxHealth; shield = 0; spawnProtectTimer = 3.0;
+    ui.updateShield?.(shield, maxShield);
+    ui.setSpawnProtect?.(true, spawnProtectTimer);
     setPositionAndYaw(arena.spawnPoint.x, arena.spawnPoint.y, arena.spawnPoint.z, arena.spawnPoint.yaw);
     if (fromPit) ui.showRespawnNotice();
   }
 
   function takeDamage(amount) {
-    if (onlineMode) return;
-    health = Math.max(0, health - amount);
+    if (onlineMode || spawnProtectTimer > 0) return;
+    const absorbed = Math.min(shield, amount);
+    shield -= absorbed;
+    health = Math.max(0, health - (amount - absorbed));
+    ui.updateShield?.(shield, maxShield);
     ui.triggerSelfDamage?.(amount, health);
     if (health <= 0) { onLocalDeathCb?.(); respawn(false); ui.showCombatBanner?.('Yeniden Doğdunuz!', false); }
+  }
+
+  function addShield(amount) {
+    const gained = Math.min(maxShield - shield, Math.max(0, amount));
+    if (gained <= 0) return 0;
+    shield += gained;
+    ui.updateShield?.(shield, maxShield);
+    ui.triggerShieldGain?.(gained);
+    return gained;
+  }
+
+  function setShield(v) {
+    shield = Math.max(0, Math.min(maxShield, v || 0));
+    ui.updateShield?.(shield, maxShield);
+  }
+
+  function setSpawnProtect(sec) {
+    spawnProtectTimer = Math.max(0, sec || 0);
+    ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer);
   }
 
   function heal(amount) {
@@ -201,6 +225,7 @@ export function createPlayer(camera, domElement, arena, ui) {
       }
       syncCamera(0);
       ui.updateVitals(0, maxHealth, 0, maxStamina, false);
+      ui.updateShield?.(0, maxShield);
       return;
     }
 
@@ -245,8 +270,13 @@ export function createPlayer(camera, domElement, arena, ui) {
       currentFov += (targetFov - currentFov) * Math.min(1, dt * 10);
       camera.fov = currentFov; camera.updateProjectionMatrix();
     }
+    if (spawnProtectTimer > 0) {
+      spawnProtectTimer = Math.max(0, spawnProtectTimer - dt);
+      ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer);
+    }
     syncCamera(bobOffset);
     ui.updateVitals(health, maxHealth, stamina, maxStamina, exhausted);
+    ui.updateShield?.(shield, maxShield);
     ui.setCrosshairSpread(isSprinting ? 10 : isMoving ? 6 : 4);
   }
 
@@ -264,9 +294,12 @@ export function createPlayer(camera, domElement, arena, ui) {
 
   syncCamera(0);
   ui.updateVitals(health, maxHealth, stamina, maxStamina, exhausted);
+  ui.updateShield?.(shield, maxShield);
 
   return {
-    state, requestLock, respawn, takeDamage, heal, addShake, getAimRay, update, dispose,
+    state, requestLock, respawn, takeDamage, heal, addShield, setShield, getShield: () => shield,
+    setSpawnProtect, isSpawnProtected: () => spawnProtectTimer > 0,
+    addShake, getAimRay, update, dispose,
     isLocked: () => isLocked,
     isActiveInput,
     isBotTestMode: () => botTestMode,

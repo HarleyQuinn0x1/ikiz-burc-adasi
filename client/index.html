@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>İkiz Burç Adası — Medieval FPS</title>
+    <title>101 Wars — Low-Poly FPS</title>
   </head>
   <body>
     <div id="app"></div>
@@ -28,6 +28,8 @@
       <div id="combat-banner" aria-live="polite"></div>
       <div id="round-banner"></div>
       <div id="spectator-banner">İZLEYİCİ MODU — Serbest Kamera (WASD / Space / Shift)</div>
+      <div id="spawn-protect-pill" class="hidden">DOĞUŞ KORUMASI</div>
+      <div id="cannon-prompt" class="hidden"></div>
 
       <div id="crosshair" aria-hidden="true">
         <span class="ch-arm ch-top"></span><span class="ch-arm ch-bottom"></span>
@@ -44,6 +46,10 @@
       </div>
 
       <div id="status-bars">
+        <div class="bar-card shield-card">
+          <div class="bar-meta"><span class="bar-label">KALKAN</span><span id="shield-value" class="bar-value">0 / 50</span></div>
+          <div class="bar-track"><div id="shield-bar-fill" class="bar-fill shield-fill" style="width: 0%"></div></div>
+        </div>
         <div class="bar-card health-card">
           <span id="hp-delta-pop" aria-hidden="true"></span>
           <div class="bar-meta"><span class="bar-label">CAN</span><span id="health-value" class="bar-value">100 / 100</span></div>
@@ -72,8 +78,8 @@
     <div id="screen-entry" class="modal-backdrop">
       <div class="overlay-panel">
         <div class="team-accent-bar"><span class="accent-blue"></span><span class="accent-red"></span></div>
-        <h1>İKİZ BURÇ ADASI</h1>
-        <p class="subtitle">Low-Poly Ortaçağ Adası — Silahları Topla &amp; Savaş</p>
+        <h1>101 WARS</h1>
+        <p class="subtitle">Jandarma Asayiş vs TSK Kara Kuvvetleri — Ada Savaşı</p>
         <div id="conn-badge" class="conn-badge offline">Sunucuya bağlanılıyor...</div>
 
         <div class="form-stack">
@@ -140,11 +146,11 @@
 
         <div id="lobby-teams" class="teams-grid">
           <div class="team-col team-blue">
-            <div class="team-head"><span>MAVİ TAKIM</span><button id="btn-join-blue" class="btn-mini" type="button">Katıl</button></div>
+            <div class="team-head"><span>JANDARMA ASAYİŞ</span><button id="btn-join-blue" class="btn-mini" type="button">Katıl</button></div>
             <div id="roster-blue" class="roster-list"></div>
           </div>
           <div class="team-col team-red">
-            <div class="team-head"><span>KIRMIZI TAKIM</span><button id="btn-join-red" class="btn-mini" type="button">Katıl</button></div>
+            <div class="team-head"><span>TSK KARA KUVVETLERİ</span><button id="btn-join-red" class="btn-mini" type="button">Katıl</button></div>
             <div id="roster-red" class="roster-list"></div>
           </div>
         </div>
@@ -162,12 +168,13 @@
     <div id="overlay" class="modal-backdrop hidden">
       <div class="overlay-panel pause-panel">
         <h1>DURAKLATILDI</h1>
-        <p class="subtitle">İkiz Burç Adası</p>
+        <p class="subtitle">101 Wars</p>
         <div class="controls-grid">
           <div class="control-item"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Hareket</span></div>
           <div class="control-item"><kbd>SPACE</kbd><span>Zıpla</span></div>
           <div class="control-item"><kbd>SHIFT</kbd><span>Koş</span></div>
           <div class="control-item"><kbd>1-4</kbd><span>Silah</span></div>
+          <div class="control-item"><kbd>E</kbd><span>Top Ateşle</span></div>
           <div class="control-item"><kbd>TAB</kbd><span>Skor</span></div>
         </div>
 

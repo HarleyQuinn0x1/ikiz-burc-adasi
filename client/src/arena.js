@@ -8,16 +8,18 @@ const LOOT_SPOTS = [
   [-19, 0, -21], [19, 0, -21], [-19, 0, 21], [19, 0, 21],
   [-16.5, 0, -6.5], [16.5, 0, 6.5], [1.2, 0, 3.2], [-1.2, 0, -3.2],
 ];
-const HEART_SPOTS = [[0, 0, 0], [-18.2, 0, 0], [18.2, 0, 0]];
-const HEART_RESPAWN_SEC = 90, HEART_HEAL = 45;
+const HEART_SPOTS = [[-18.2, 0, 0], [18.2, 0, 0]];
+const HEART_RESPAWN_SEC = 120, HEART_HEAL = 45;
+const SHIELD_SPOT = [0, 0, 0], SHIELD_RESPAWN_SEC = 180, SHIELD_AMOUNT = 50;
+const CANNON_SPOTS = [{ id: 0, x: 0, y: 3.4, z: -27.2, baseYaw: Math.PI }, { id: 1, x: 0, y: 3.4, z: 27.2, baseYaw: 0 }];
 
-/** Builds the expanded sunlit fortress island "İkiz Burç Adası", pooled pickups, hearts & 3 dummies. */
+/** Builds the 101 Wars sunlit fortress island, pooled pickups, hearts, center shield, cannons & 3 dummies. */
 export function createArena() {
   const group = new THREE.Group();
-  const colliders = [], ramps = [], dummies = [], pickups = [], hearts = [];
+  const colliders = [], ramps = [], dummies = [], pickups = [], hearts = [], cannons = [];
   const spawnPoint = { x: 0, y: 0, z: 17.5, yaw: 0 };
   const killY = -4.5;
-  let pickupTime = 0, dummiesVisible = true;
+  let pickupTime = 0, dummiesVisible = true, shieldItem = null;
 
   const M = (color, r = 0.9, m = 0.05, ex = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, flatShading: true, ...ex });
@@ -40,6 +42,9 @@ export function createArena() {
     beaconNorm: M(0xffe46b, 0.25, 0, { emissive: 0xffb300, emissiveIntensity: 1.15, transparent: true, opacity: 0.3, depthWrite: false }),
     heartRed: M(0xff2a55, 0.25, 0.15, { emissive: 0xd90429, emissiveIntensity: 0.78 }),
     heartBeam: M(0xff6b8b, 0.25, 0, { emissive: 0xff2a55, emissiveIntensity: 1.0, transparent: true, opacity: 0.26, depthWrite: false }),
+    shieldWhite: M(0xf5f8ff, 0.25, 0.35, { emissive: 0xcfe0ff, emissiveIntensity: 0.65 }),
+    shieldBeam: M(0xffffff, 0.2, 0, { emissive: 0xdceeff, emissiveIntensity: 1.15, transparent: true, opacity: 0.28, depthWrite: false }),
+    cannonIron: M(0x2e3540, 0.38, 0.78),
     hitBox: M(0xff3b3b, 0.2, 0, { emissive: 0xff2200, emissiveIntensity: 1.4, transparent: true, opacity: 0.38, depthWrite: false }),
     cloud: M(0xffffff, 0.95, 0, { emissive: 0xdff4ff, emissiveIntensity: 0.35 }),
   };
@@ -185,21 +190,10 @@ export function createArena() {
     // Coastal pier, pine trees, boulders, sea stacks & stylized low-poly sky clouds
     addBox(24, 30.8, -0.5, -0.15, -18, -14.2, mats.wood, { collide: false, castShadow: false });
     for (const px of [25.2, 28, 30.4]) for (const pz of [-17.7, -14.5]) addCyl(px, -2.5, pz, 0.2, 0.24, 5.2, 6, mats.woodPost, { castShadow: false });
-    for (const [x, z, k] of [[-21.8, -33.5, 1.18], [21.8, -33.5, 1.1], [-21.8, 33.5, 1.15], [21.8, 33.5, 1.2], [-21.8, -13.5, 0.96], [21.8, -13.5, 1.02], [-21.8, 13.5, 1.04], [21.8, 13.5, 0.95], [-17.8, -34, 0.94], [17.8, -34, 0.98], [-17.8, 34, 0.95], [17.8, 34, 0.92]]) {
-      addCyl(x, 0.75 * k, z, 0.18 * k, 0.28 * k, 1.5 * k, 6, mats.woodPost); addCone(x, 2.0 * k, z, 1.15 * k, 2.1 * k, 7, mats.pine); addCone(x, 3.2 * k, z, 0.85 * k, 1.8 * k, 7, mats.pineTop);
-    }
-    for (const [x, z, r, h] of [[-21, -26, 0.9, 0.95], [21, -26, 0.85, 0.85], [-21, 26, 0.88, 0.9], [21, 26, 0.95, 1.05]]) {
-      addCyl(x, h * 0.45, z, r * 0.68, r, h, 6, mats.cliff, { castShadow: false });
-      addCyl(x + r * 0.35, h * 0.28, z - r * 0.2, r * 0.45, r * 0.62, h * 0.56, 5, mats.moss, { castShadow: false });
-    }
-    for (const [sx, sz, r, h] of [[-52, -26, 4.8, 12], [54, -22, 5.4, 15], [-48, 38, 4.2, 10], [52, 36, 5, 13], [-18, -62, 5.8, 14], [24, -60, 4.4, 11], [-26, 62, 5.2, 13], [20, 64, 4, 9]]) {
-      addCyl(sx, -5.2 + h * 0.5, sz, r * 0.52, r, h, 7, mats.cliff, { castShadow: false });
-      addCone(sx, -5.2 + h + 0.9, sz, r * 0.55, 2, 7, mats.grassDark, { castShadow: false });
-    }
-    for (const [cx, cy, cz, sx, sz] of [[-32, 30, -38, 9, 5], [30, 33, -28, 10, 5], [-38, 32, 20, 8, 4.5], [36, 29, 30, 9, 4.5], [0, 35, -52, 11, 5.5], [5, 34, 50, 10, 5]]) {
-      addBox(cx - sx * 0.5, cx + sx * 0.5, cy, cy + 1.5, cz - sz * 0.5, cz + sz * 0.5, mats.cloud, { collide: false, castShadow: false, receiveShadow: false });
-      addBox(cx - sx * 0.3, cx + sx * 0.3, cy + 1.4, cy + 2.6, cz - sz * 0.35, cz + sz * 0.35, mats.cloud, { collide: false, castShadow: false, receiveShadow: false });
-    }
+    for (const [x, z, k] of [[-21.8, -33.5, 1.18], [21.8, -33.5, 1.1], [-21.8, 33.5, 1.15], [21.8, 33.5, 1.2], [-21.8, -13.5, 0.96], [21.8, -13.5, 1.02], [-21.8, 13.5, 1.04], [21.8, 13.5, 0.95], [-17.8, -34, 0.94], [17.8, -34, 0.98], [-17.8, 34, 0.95], [17.8, 34, 0.92]]) { addCyl(x, 0.75 * k, z, 0.18 * k, 0.28 * k, 1.5 * k, 6, mats.woodPost); addCone(x, 2.0 * k, z, 1.15 * k, 2.1 * k, 7, mats.pine); addCone(x, 3.2 * k, z, 0.85 * k, 1.8 * k, 7, mats.pineTop); }
+    for (const [x, z, r, h] of [[-21, -26, 0.9, 0.95], [21, -26, 0.85, 0.85], [-21, 26, 0.88, 0.9], [21, 26, 0.95, 1.05]]) { addCyl(x, h * 0.45, z, r * 0.68, r, h, 6, mats.cliff, { castShadow: false }); addCyl(x + r * 0.35, h * 0.28, z - r * 0.2, r * 0.45, r * 0.62, h * 0.56, 5, mats.moss, { castShadow: false }); }
+    for (const [sx, sz, r, h] of [[-52, -26, 4.8, 12], [54, -22, 5.4, 15], [-48, 38, 4.2, 10], [52, 36, 5, 13], [-18, -62, 5.8, 14], [24, -60, 4.4, 11], [-26, 62, 5.2, 13], [20, 64, 4, 9]]) { addCyl(sx, -5.2 + h * 0.5, sz, r * 0.52, r, h, 7, mats.cliff, { castShadow: false }); addCone(sx, -5.2 + h + 0.9, sz, r * 0.55, 2, 7, mats.grassDark, { castShadow: false }); }
+    for (const [cx, cy, cz, sx, sz] of [[-32, 30, -38, 9, 5], [30, 33, -28, 10, 5], [-38, 32, 20, 8, 4.5], [36, 29, 30, 9, 4.5], [0, 35, -52, 11, 5.5], [5, 34, 50, 10, 5]]) { addBox(cx - sx * 0.5, cx + sx * 0.5, cy, cy + 1.5, cz - sz * 0.5, cz + sz * 0.5, mats.cloud, { collide: false, castShadow: false, receiveShadow: false }); addBox(cx - sx * 0.3, cx + sx * 0.3, cy + 1.4, cy + 2.6, cz - sz * 0.35, cz + sz * 0.35, mats.cloud, { collide: false, castShadow: false, receiveShadow: false }); }
   }
 
   function buildPickupPool() {
@@ -224,47 +218,73 @@ export function createArena() {
       addCyl(0, 0.05, 0, 0.45, 0.52, 0.1, 8, mats.white, { parent: root, castShadow: false });
       addPart(root, new THREE.BoxGeometry(0.14, 2.4, 0.14), mats.heartBeam, 0, 1.25, 0, false);
       const spin = new THREE.Group(); spin.position.set(0, 0.92, 0); root.add(spin);
-      for (const [hx, hy, hw, hh] of [[0, -0.22, 0.22, 0.2], [0, -0.02, 0.46, 0.24], [0, 0.14, 0.62, 0.22], [-0.16, 0.3, 0.26, 0.18], [0.16, 0.3, 0.26, 0.18]]) {
-        addPart(spin, new THREE.BoxGeometry(hw, hh, 0.22), mats.heartRed, hx, hy, 0, false);
-      }
+      for (const [hx, hy, hw, hh] of [[0, -0.22, 0.22, 0.2], [0, -0.02, 0.46, 0.24], [0, 0.14, 0.62, 0.22], [-0.16, 0.3, 0.26, 0.18], [0.16, 0.3, 0.26, 0.18]]) addPart(spin, new THREE.BoxGeometry(hw, hh, 0.22), mats.heartRed, hx, hy, 0, false);
       hearts.push({ id: `ht_${i}`, x, y, z, active: false, respawnTimer: 0, root, spin });
+    }
+  }
+
+  function buildShieldPickup() {
+    const [x, y, z] = SHIELD_SPOT;
+    const root = new THREE.Group(); root.position.set(x, y, z); root.visible = false; group.add(root);
+    addCyl(0, 0.055, 0, 0.56, 0.64, 0.11, 8, mats.white, { parent: root, castShadow: false });
+    addPart(root, new THREE.BoxGeometry(0.18, 3.0, 0.18), mats.shieldBeam, 0, 1.55, 0, false);
+    const spin = new THREE.Group(); spin.position.set(0, 1.0, 0); root.add(spin);
+    addPart(spin, new THREE.BoxGeometry(0.68, 0.86, 0.09), mats.goldDisc, 0, 0.04, 0, false); addPart(spin, new THREE.BoxGeometry(0.56, 0.74, 0.12), mats.shieldWhite, 0, 0.06, 0, false);
+    addPart(spin, new THREE.BoxGeometry(0.42, 0.18, 0.09), mats.goldDisc, 0, -0.34, 0, false); addPart(spin, new THREE.BoxGeometry(0.32, 0.14, 0.12), mats.shieldWhite, 0, -0.3, 0, false);
+    addPart(spin, new THREE.BoxGeometry(0.1, 0.56, 0.15), mats.goldDisc, 0, 0.02, 0, false); addPart(spin, new THREE.BoxGeometry(0.38, 0.1, 0.15), mats.goldDisc, 0, 0.12, 0, false);
+    shieldItem = { id: 'sh_0', x, y, z, active: false, respawnTimer: 0, root, spin };
+  }
+
+  function buildCannons() {
+    for (const spec of CANNON_SPOTS) {
+      const root = new THREE.Group(); root.position.set(spec.x, spec.y, spec.z); group.add(root);
+      for (const xs of [-0.46, 0.46]) addPart(root, new THREE.BoxGeometry(0.18, 0.46, 1.24), mats.woodPost, xs, 0.38, 0);
+      addPart(root, new THREE.BoxGeometry(1.18, 0.16, 0.24), mats.wood, 0, 0.22, -0.32); addPart(root, new THREE.BoxGeometry(1.18, 0.16, 0.24), mats.wood, 0, 0.22, 0.32);
+      for (const wz of [-0.32, 0.32]) for (const wx of [-0.62, 0.62]) { addCyl(wx, 0.22, wz, 0.22, 0.22, 0.1, 8, mats.cannonIron, { parent: root }).rotation.z = Math.PI * 0.5; addCyl(wx, 0.22, wz, 0.14, 0.14, 0.12, 8, mats.wood, { parent: root }).rotation.z = Math.PI * 0.5; }
+      const yawGroup = new THREE.Group(); yawGroup.rotation.y = spec.baseYaw; root.add(yawGroup);
+      const pitchGroup = new THREE.Group(); pitchGroup.position.set(0, 0.62, 0); yawGroup.add(pitchGroup);
+      addCyl(0, 0, -0.32, 0.26, 0.17, 1.85, 8, mats.cannonIron, { parent: pitchGroup }).rotation.x = Math.PI * 0.5;
+      addCyl(0, 0, -1.22, 0.21, 0.21, 0.12, 8, mats.goldDisc, { parent: pitchGroup }).rotation.x = Math.PI * 0.5;
+      addCyl(0, 0, 0.64, 0.11, 0.13, 0.22, 7, mats.cannonIron, { parent: pitchGroup }).rotation.x = Math.PI * 0.5;
+      colliders.push({ minX: spec.x - 0.95, maxX: spec.x + 0.95, minY: 3.4, maxY: 4.5, minZ: spec.z - 0.95, maxZ: spec.z + 0.95, material: 'iron' });
+      cannons.push({ id: spec.id, x: spec.x, y: spec.y, z: spec.z, baseYaw: spec.baseYaw, yawGroup, pitchGroup, cooldown: 0 });
     }
   }
 
   function setPickups(list = []) {
     for (let i = 0; i < pickups.length; i++) {
-      const pk = pickups[i], item = list[i];
-      if (!item || !item.active) { pk.active = false; pk.root.visible = false; continue; }
-      pk.id = item.id ?? i; pk.slot = item.slot ?? 0; pk.x = item.x; pk.y = item.y; pk.z = item.z;
-      pk.active = true; pk.root.position.set(pk.x, pk.y, pk.z); pk.root.visible = true;
+      const pk = pickups[i], item = list[i]; if (!item || !item.active) { pk.active = false; pk.root.visible = false; continue; }
+      pk.id = item.id ?? i; pk.slot = item.slot ?? 0; pk.x = item.x; pk.y = item.y; pk.z = item.z; pk.active = true; pk.root.position.set(pk.x, pk.y, pk.z); pk.root.visible = true;
       for (let m = 0; m < 4; m++) pk.models[m].visible = m === pk.slot;
     }
   }
   function setHearts(list = []) {
     for (let i = 0; i < hearts.length; i++) {
-      const h = hearts[i], item = list[i];
-      if (!item || !item.active) { h.active = false; h.root.visible = false; continue; }
-      h.id = item.id ?? `ht_${i}`; h.x = item.x; h.y = item.y; h.z = item.z;
-      h.active = true; h.respawnTimer = 0; h.root.position.set(h.x, h.y, h.z); h.root.visible = true;
+      const h = hearts[i], item = list[i]; if (!item || !item.active) { h.active = false; h.root.visible = false; continue; }
+      h.id = item.id ?? `ht_${i}`; h.x = item.x; h.y = item.y; h.z = item.z; h.active = true; h.respawnTimer = 0; h.root.position.set(h.x, h.y, h.z); h.root.visible = true;
     }
+  }
+  function setShield(item) {
+    if (!shieldItem) return; if (!item || !item.active) { shieldItem.active = false; shieldItem.root.visible = false; return; }
+    shieldItem.id = item.id ?? 'sh_0'; shieldItem.x = item.x ?? SHIELD_SPOT[0]; shieldItem.y = item.y ?? SHIELD_SPOT[1]; shieldItem.z = item.z ?? SHIELD_SPOT[2];
+    shieldItem.active = true; shieldItem.respawnTimer = 0; shieldItem.root.position.set(shieldItem.x, shieldItem.y, shieldItem.z); shieldItem.root.visible = true;
   }
   function spawnSoloPickups() {
     const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const spots = shuffle(LOOT_SPOTS.slice());
-    const slots = shuffle([0, 0, 1, 1, 2, 2, 3, 3, Math.floor(Math.random() * 4), Math.floor(Math.random() * 4)]);
+    const spots = shuffle(LOOT_SPOTS.slice()), slots = shuffle([0, 0, 1, 1, 2, 2, 3, 3, Math.floor(Math.random() * 4), Math.floor(Math.random() * 4)]);
     setPickups(slots.map((slot, i) => ({ id: i, slot, x: spots[i][0], y: spots[i][1], z: spots[i][2], active: true })));
   }
   const spawnSoloHearts = () => setHearts(HEART_SPOTS.map(([x, y, z], i) => ({ id: `ht_${i}`, x, y, z, active: true })));
+  const spawnSoloShield = () => setShield({ id: 'sh_0', x: SHIELD_SPOT[0], y: SHIELD_SPOT[1], z: SHIELD_SPOT[2], active: true });
+  const getNearbyCannon = (pos) => (pos ? cannons.find((c) => Math.hypot(pos.x - c.x, pos.z - c.z) <= 3.2 && Math.abs(pos.y - c.y) <= 1.6) || null : null);
+  const aimCannon = (id, yaw, pitch) => { const c = cannons.find((x) => x.id === id); if (c) { c.yawGroup.rotation.y = yaw; c.pitchGroup.rotation.x = pitch; } };
 
   function collectNearbyPickup(pos, ownedSlots) {
     if (!pos) return null;
     const has = (s) => (ownedSlots instanceof Set ? ownedSlots.has(s) : Array.isArray(ownedSlots) && ownedSlots.includes(s));
     for (let i = 0; i < pickups.length; i++) {
       const pk = pickups[i];
-      if (pk.active && !has(pk.slot) && Math.hypot(pos.x - pk.x, pos.z - pk.z) <= 1.85 && Math.abs(pos.y - pk.y) <= 1.6) {
-        pk.active = false; pk.root.visible = false;
-        return { id: pk.id, slot: pk.slot, weapon: WEAPON_NAMES[pk.slot] };
-      }
+      if (pk.active && !has(pk.slot) && Math.hypot(pos.x - pk.x, pos.z - pk.z) <= 1.85 && Math.abs(pos.y - pk.y) <= 1.6) { pk.active = false; pk.root.visible = false; return { id: pk.id, slot: pk.slot, weapon: WEAPON_NAMES[pk.slot] }; }
     }
     return null;
   }
@@ -272,57 +292,46 @@ export function createArena() {
     if (!pos || currentHp >= 100) return null;
     for (let i = 0; i < hearts.length; i++) {
       const h = hearts[i];
-      if (h.active && Math.hypot(pos.x - h.x, pos.z - h.z) <= 1.85 && Math.abs(pos.y - h.y) <= 1.6) {
-        h.active = false; h.respawnTimer = HEART_RESPAWN_SEC; h.root.visible = false;
-        return { id: h.id, heal: HEART_HEAL };
-      }
+      if (h.active && Math.hypot(pos.x - h.x, pos.z - h.z) <= 1.85 && Math.abs(pos.y - h.y) <= 1.6) { h.active = false; h.respawnTimer = HEART_RESPAWN_SEC; h.root.visible = false; return { id: h.id, heal: HEART_HEAL }; }
+    }
+    return null;
+  }
+  function collectNearbyShield(pos, currentShield) {
+    if (!pos || !shieldItem || !shieldItem.active || currentShield >= SHIELD_AMOUNT) return null;
+    if (Math.hypot(pos.x - shieldItem.x, pos.z - shieldItem.z) <= 1.85 && Math.abs(pos.y - shieldItem.y) <= 1.6) {
+      shieldItem.active = false; shieldItem.respawnTimer = SHIELD_RESPAWN_SEC; shieldItem.root.visible = false;
+      return { id: shieldItem.id, amount: SHIELD_AMOUNT };
     }
     return null;
   }
   function updatePickups(dt) {
     pickupTime += dt;
-    for (let i = 0; i < pickups.length; i++) {
-      const pk = pickups[i]; if (!pk.active) continue;
-      pk.spinGroup.rotation.y = pickupTime * 1.9 + i * 0.7; pk.spinGroup.position.y = 0.85 + Math.sin(pickupTime * 3 + i) * 0.12;
-    }
-    for (let i = 0; i < hearts.length; i++) {
-      const h = hearts[i];
-      if (!h.active) { if (h.respawnTimer > 0 && (h.respawnTimer -= dt) <= 0) { h.active = true; h.root.visible = true; } continue; }
-      h.spin.rotation.y = pickupTime * 2.2 + i; h.spin.position.y = 0.92 + Math.sin(pickupTime * 3.4 + i) * 0.14;
-    }
+    for (let i = 0; i < pickups.length; i++) { const pk = pickups[i]; if (pk.active) { pk.spinGroup.rotation.y = pickupTime * 1.9 + i * 0.7; pk.spinGroup.position.y = 0.85 + Math.sin(pickupTime * 3 + i) * 0.12; } }
+    for (let i = 0; i < hearts.length; i++) { const h = hearts[i]; if (!h.active) { if (h.respawnTimer > 0 && (h.respawnTimer -= dt) <= 0) { h.active = true; h.root.visible = true; } continue; } h.spin.rotation.y = pickupTime * 2.2 + i; h.spin.position.y = 0.92 + Math.sin(pickupTime * 3.4 + i) * 0.14; }
+    if (shieldItem) { if (!shieldItem.active) { if (shieldItem.respawnTimer > 0 && (shieldItem.respawnTimer -= dt) <= 0) { shieldItem.active = true; shieldItem.root.visible = true; } } else { shieldItem.spin.rotation.y = pickupTime * 1.75; shieldItem.spin.position.y = 1.0 + Math.sin(pickupTime * 2.8) * 0.14; } }
   }
 
   function buildTrainingDummies() {
     for (const spec of [{ id: 0, x: 0, z: 5.2, canSwing: true }, { id: 1, x: -1.1, z: -2.5, canSwing: false }, { id: 2, x: 1.1, z: -6.8, canSwing: false }]) {
       const root = new THREE.Group(); root.position.set(spec.x, 0, spec.z); group.add(root);
       const bodyGroup = new THREE.Group(); root.add(bodyGroup);
-      addPart(bodyGroup, new THREE.BoxGeometry(0.9, 0.1, 0.16), mats.woodPost, 0, 0.05, 0);
-      addPart(bodyGroup, new THREE.BoxGeometry(0.16, 0.1, 0.9), mats.woodPost, 0, 0.05, 0);
+      addPart(bodyGroup, new THREE.BoxGeometry(0.9, 0.1, 0.16), mats.woodPost, 0, 0.05, 0); addPart(bodyGroup, new THREE.BoxGeometry(0.16, 0.1, 0.9), mats.woodPost, 0, 0.05, 0);
       addCyl(0, 0.72, 0, 0.09, 0.11, 1.35, 6, mats.woodPost, { parent: bodyGroup });
       const torso = addCyl(0, 1.05, 0, 0.34, 0.3, 0.72, 8, mats.dummyWood, { parent: bodyGroup });
       addPart(bodyGroup, new THREE.BoxGeometry(1.08, 0.15, 0.15), mats.woodPost, 0, 1.32, 0);
-      addPart(bodyGroup, new THREE.BoxGeometry(0.46, 0.46, 0.06), mats.white, 0, 1.08, 0.33, false);
-      addPart(bodyGroup, new THREE.BoxGeometry(0.24, 0.24, 0.08), mats.red, 0, 1.08, 0.34, false);
-      addCyl(0, 1.62, 0, 0.21, 0.22, 0.36, 7, mats.dummyWood, { parent: bodyGroup });
-      addCone(0, 1.9, 0, 0.26, 0.26, 7, spec.canSwing ? mats.red : mats.blue, { parent: bodyGroup });
+      addPart(bodyGroup, new THREE.BoxGeometry(0.46, 0.46, 0.06), mats.white, 0, 1.08, 0.33, false); addPart(bodyGroup, new THREE.BoxGeometry(0.24, 0.24, 0.08), mats.red, 0, 1.08, 0.34, false);
+      addCyl(0, 1.62, 0, 0.21, 0.22, 0.36, 7, mats.dummyWood, { parent: bodyGroup }); addCone(0, 1.9, 0, 0.26, 0.26, 7, spec.canSwing ? mats.red : mats.blue, { parent: bodyGroup });
       const hitBox = addPart(root, new THREE.BoxGeometry(0.96, 1.95, 0.96), mats.hitBox, 0, 0.98, 0, false); hitBox.visible = false;
       let swordPivot = null, bladeMesh = null;
       if (spec.canSwing) {
         swordPivot = new THREE.Group(); swordPivot.position.set(0.48, 1.32, 0.05); bodyGroup.add(swordPivot);
-        addPart(swordPivot, new THREE.BoxGeometry(0.12, 0.12, 0.45), mats.wood, 0, 0, 0.2);
-        addPart(swordPivot, new THREE.BoxGeometry(0.32, 0.06, 0.07), mats.iron, 0, 0, 0.46);
-        bladeMesh = addPart(swordPivot, new THREE.BoxGeometry(0.05, 0.08, 1.15), mats.steel, 0, 0, 1.04);
+        addPart(swordPivot, new THREE.BoxGeometry(0.12, 0.12, 0.45), mats.wood, 0, 0, 0.2); addPart(swordPivot, new THREE.BoxGeometry(0.32, 0.06, 0.07), mats.iron, 0, 0, 0.46); bladeMesh = addPart(swordPivot, new THREE.BoxGeometry(0.05, 0.08, 1.15), mats.steel, 0, 0, 1.04);
       }
       const hpGroup = new THREE.Group(); hpGroup.position.set(0, 2.32, 0); root.add(hpGroup);
       addPart(hpGroup, new THREE.BoxGeometry(1.12, 0.14, 0.04), mats.hpBack, 0, 0, 0, false);
       const hpFill = addPart(hpGroup, new THREE.BoxGeometry(1.04, 0.09, 0.05), mats.hpFill, 0, 0, 0.01, false);
       const stunBar = addPart(hpGroup, new THREE.BoxGeometry(0.92, 0.07, 0.05), mats.stunGold, 0, 0.14, 0.01, false); stunBar.visible = false;
-      dummies.push({
-        id: spec.id, group: root, bodyGroup, torso, hitBox, swordPivot, bladeMesh, hpGroup, hpFill, stunBar,
-        spawnPos: { x: spec.x, y: 0, z: spec.z }, position: { x: spec.x, y: 0, z: spec.z }, velocity: { x: 0, y: 0, z: 0 },
-        onGround: true, health: 100, maxHealth: 100, alive: true, respawnTimer: 0, stunTimer: 0, hitFlash: 0, wobble: 0,
-        canSwing: spec.canSwing, swingCycle: 0, swingDidHit: false, telegraphed: false,
-      });
+      dummies.push({ id: spec.id, group: root, bodyGroup, torso, hitBox, swordPivot, bladeMesh, hpGroup, hpFill, stunBar, spawnPos: { x: spec.x, y: 0, z: spec.z }, position: { x: spec.x, y: 0, z: spec.z }, velocity: { x: 0, y: 0, z: 0 }, onGround: true, health: 100, maxHealth: 100, alive: true, respawnTimer: 0, stunTimer: 0, hitFlash: 0, wobble: 0, canSwing: spec.canSwing, swingCycle: 0, swingDidHit: false, telegraphed: false });
     }
   }
 
@@ -353,12 +362,9 @@ export function createArena() {
       if (Math.hypot(d.velocity.x, d.velocity.z) > 0.02 || !d.onGround || Math.abs(d.velocity.y) > 0.02) {
         if (moveAndCollide(d, d.velocity.x * dt, d.velocity.z * dt, dt, world).fellInPit) { d.alive = false; d.group.visible = false; d.respawnTimer = 2.5; continue; }
       }
-      d.group.position.set(d.position.x, d.position.y, d.position.z);
-      d.hitFlash = Math.max(0, d.hitFlash - dt); d.wobble = Math.max(0, d.wobble - dt * 1.4);
-      d.torso.material = d.hitFlash > 0 ? mats.white : mats.dummyWood;
-      d.hitBox.visible = d.hitFlash > 0;
-      d.bodyGroup.rotation.x = d.stunTimer > 0 ? -0.26 : Math.sin(d.wobble * 28) * d.wobble * 0.45;
-      d.stunBar.visible = d.stunTimer > 0; if (camera) d.hpGroup.lookAt(camera.position);
+      d.group.position.set(d.position.x, d.position.y, d.position.z); d.hitFlash = Math.max(0, d.hitFlash - dt); d.wobble = Math.max(0, d.wobble - dt * 1.4);
+      d.torso.material = d.hitFlash > 0 ? mats.white : mats.dummyWood; d.hitBox.visible = d.hitFlash > 0;
+      d.bodyGroup.rotation.x = d.stunTimer > 0 ? -0.26 : Math.sin(d.wobble * 28) * d.wobble * 0.45; d.stunBar.visible = d.stunTimer > 0; if (camera) d.hpGroup.lookAt(camera.position);
       if (!d.canSwing) continue;
       if (d.stunTimer > 0) { d.stunTimer = Math.max(0, d.stunTimer - dt); d.bladeMesh.material = mats.steel; d.swordPivot.rotation.set(-0.65, -0.5, 0); continue; }
       d.swingCycle = (d.swingCycle + dt) % 2.4;
@@ -377,11 +383,12 @@ export function createArena() {
     }
   }
 
-  buildGeometry(); buildPickupPool(); buildHeartPool(); buildTrainingDummies();
+  buildGeometry(); buildPickupPool(); buildHeartPool(); buildShieldPickup(); buildCannons(); buildTrainingDummies();
   return {
-    group, colliders, ramps, dummies, damageDummy, updateDummies,
+    group, colliders, ramps, dummies, cannons, damageDummy, updateDummies,
     setDummiesVisible, isDummiesVisible: () => dummiesVisible,
-    setPickups, spawnSoloPickups, collectNearbyPickup, setHearts, spawnSoloHearts, collectNearbyHeart, updatePickups,
+    setPickups, spawnSoloPickups, collectNearbyPickup, setHearts, spawnSoloHearts, collectNearbyHeart,
+    setShield, spawnSoloShield, collectNearbyShield, updatePickups, getNearbyCannon, aimCannon,
     spawnPoint, killY,
   };
 }

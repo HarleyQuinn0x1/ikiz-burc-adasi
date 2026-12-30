@@ -1,4 +1,11 @@
-import { WEAPON_NAME_BY_SLOT, evaluateMatchProgress, getMode, isWeaponAllowed } from './gameModes.js';
+import {
+  CANNON_COOLDOWN_MS,
+  CANNON_SPOTS,
+  WEAPON_NAME_BY_SLOT,
+  evaluateMatchProgress,
+  getMode,
+  isWeaponAllowed,
+} from './gameModes.js';
 
 export const PARRY_WINDOW_MS = 250;
 export const PARRY_STUN_MS = 600;
@@ -22,8 +29,16 @@ function dist3(a, b) {
 
 function applyDamageAndKill(room, attacker, victim, damage, weapon, knockback, point, now, io) {
   if (!victim) return;
+  if (weapon !== 'pit' && now < (victim.spawnProtectUntil || 0)) return;
   const mode = getMode(room.settings.mode);
-  victim.hp = Math.max(0, victim.hp - damage);
+  if (weapon === 'pit') {
+    victim.shield = 0;
+    victim.hp = 0;
+  } else {
+    const absorbed = Math.min(victim.shield || 0, damage);
+    victim.shield = (victim.shield || 0) - absorbed;
+    victim.hp = Math.max(0, victim.hp - (damage - absorbed));
+  }
   if (attacker && attacker.id !== victim.id) {
     victim.lastAttackerId = attacker.id;
     victim.lastAttackWeapon = weapon;
@@ -35,6 +50,7 @@ function applyDamageAndKill(room, attacker, victim, damage, weapon, knockback, p
     victimId: victim.id,
     damage,
     hp: victim.hp,
+    shield: victim.shield || 0,
     weapon,
     knockback: knockback || { x: 0, y: 0, z: 0 },
     point: point || { x: victim.x, y: victim.y + 1.1, z: victim.z },
@@ -43,6 +59,8 @@ function applyDamageAndKill(room, attacker, victim, damage, weapon, knockback, p
   if (victim.hp <= 0 && victim.alive) {
     victim.alive = false;
     victim.deaths += 1;
+    victim.shield = 0;
+    victim.spawnProtectUntil = 0;
     victim.parryUntil = 0;
     victim.stunUntil = 0;
     victim.ownedSlots = new Set();
@@ -100,6 +118,7 @@ export function handleMeleeAttack(room, attacker, payload, now, io) {
 
   const victim = room.players.get(payload?.targetId);
   if (!victim || !victim.alive || victim.id === attacker.id) return { ok: false };
+  if (now < (victim.spawnProtectUntil || 0)) return { ok: false, reason: 'spawn_protected' };
 
   const maxRange = weapon === 'spear' ? 5.8 : 4.0;
   if (dist3(attacker, victim) > maxRange) return { ok: false, reason: 'out_of_range' };
@@ -180,6 +199,7 @@ export function handleProjectileHit(room, attacker, payload, now, io) {
 
   const victim = room.players.get(payload?.targetId);
   if (!victim || !victim.alive || victim.id === attacker.id) return { ok: false };
+  if (now < (victim.spawnProtectUntil || 0)) return { ok: false, reason: 'spawn_protected' };
 
   const mode = getMode(room.settings.mode);
   if (mode.isTeam && attacker.team === victim.team && !room.settings.friendlyFire) {
@@ -202,6 +222,61 @@ export function handleProjectileHit(room, attacker, payload, now, io) {
   return { ok: true, damage };
 }
 
+export function handleCannonFire(room, attacker, payload, now, io) {
+  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
+  const list = Array.isArray(room.cannons) && room.cannons.length ? room.cannons : CANNON_SPOTS;
+  const cannon = list.find((c) => c.id === payload?.cannonId);
+  if (!cannon) return { ok: false, reason: 'invalid_cannon' };
+  if (Math.hypot(attacker.x - cannon.x, attacker.z - cannon.z) > 4.2 || Math.abs(attacker.y - cannon.y) > 2.5) {
+    return { ok: false, reason: 'out_of_range' };
+  }
+  if (now < (cannon.cooldownUntil || 0)) {
+    return { ok: false, reason: 'cooldown', cooldownMs: cannon.cooldownUntil - now };
+  }
+  cannon.cooldownUntil = now + CANNON_COOLDOWN_MS;
+  io.to(room.code).emit('combat:cannonSpawn', {
+    ownerId: attacker.id,
+    cannonId: cannon.id,
+    origin: payload?.origin,
+    vel: payload?.vel,
+    yaw: payload?.yaw,
+    pitch: payload?.pitch,
+    cooldownMs: CANNON_COOLDOWN_MS,
+  });
+  return { ok: true, cooldownMs: CANNON_COOLDOWN_MS };
+}
+
+export function handleCannonExplode(room, attacker, payload, now, io) {
+  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  const pt = payload?.point;
+  if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y) || !Number.isFinite(pt.z)) {
+    return { ok: false, reason: 'invalid_point' };
+  }
+  const point = { x: pt.x, y: pt.y, z: pt.z };
+  io.to(room.code).emit('combat:explosion', { ownerId: attacker?.id || null, point });
+  const mode = getMode(room.settings.mode);
+  const radius = 4.2;
+  for (const p of Array.from(room.players.values())) {
+    if (!p.alive) continue;
+    const dx = p.x - point.x;
+    const dy = (p.y + 0.9) - point.y;
+    const dz = p.z - point.z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d > radius) continue;
+    if (now < (p.spawnProtectUntil || 0)) continue;
+    if (attacker && p.id === attacker.id) continue;
+    if (attacker && mode.isTeam && p.team === attacker.team && !room.settings.friendlyFire) continue;
+    const ratio = 1 - d / radius;
+    const damage = Math.round(20 + 45 * ratio);
+    const hLen = Math.hypot(dx, dz) || 1;
+    const kbH = 10 + 2 * ratio;
+    const knockback = { x: (dx / hLen) * kbH, y: 4.2, z: (dz / hLen) * kbH };
+    applyDamageAndKill(room, attacker, p, damage, 'cannon', knockback, point, now, io);
+  }
+  return { ok: true };
+}
+
 export function handlePitFall(room, victim, now, io) {
   if (!room || room.status !== 'playing' || !victim || !victim.alive) return;
   let killer = null;
@@ -210,5 +285,7 @@ export function handlePitFall(room, victim, now, io) {
     killer = room.players.get(victim.lastAttackerId) || null;
     if (killer && victim.lastAttackWeapon) weapon = victim.lastAttackWeapon;
   }
+  victim.shield = 0;
+  victim.spawnProtectUntil = 0;
   applyDamageAndKill(room, killer, victim, victim.hp, weapon, null, { x: victim.x, y: KILL_Y, z: victim.z }, now, io);
 }

@@ -56,6 +56,8 @@ function makePlayer(socketId, name, room, team, isHost) {
     ping: 0,
     x: 0, y: 0, z: 0, yaw: 0, pitch: -0.04, onGround: true,
     hp: 100,
+    shield: 0,
+    spawnProtectUntil: 0,
     alive: true,
     weaponSlot: -1,
     ownedSlots: new Set(),
@@ -109,6 +111,8 @@ export function createRoom(socketId, nickname, requestedCode) {
     nextRoundAt: 0,
     pickups: [],
     hearts: [],
+    shield: null,
+    cannons: [],
   };
   const host = makePlayer(socketId, nickname, room, 'blue', true);
   room.players.set(socketId, host);
@@ -241,8 +245,8 @@ export function startMatch(room) {
     p.kills = 0;
     p.deaths = 0;
   }
-  const { spawns, pickups, hearts } = resetPlayersForRound(room);
-  return { spawns, pickups, hearts };
+  const { spawns, pickups, hearts, shield, cannons } = resetPlayersForRound(room);
+  return { spawns, pickups, hearts, shield, cannons };
 }
 
 export function returnToLobby(room) {
@@ -253,10 +257,14 @@ export function returnToLobby(room) {
   room.round = 1;
   room.pickups = [];
   room.hearts = [];
+  room.shield = null;
+  room.cannons = [];
   for (const p of room.players.values()) {
     p.ready = p.id === room.hostId;
     p.alive = true;
     p.hp = 100;
+    p.shield = 0;
+    p.spawnProtectUntil = 0;
     p.weaponSlot = -1;
     p.ownedSlots = new Set();
     p.stunUntil = 0;
@@ -298,6 +306,8 @@ export function serializeSnapshot(room, now) {
       x: p.x, y: p.y, z: p.z,
       yaw: p.yaw, pitch: p.pitch,
       hp: p.hp,
+      shield: p.shield || 0,
+      protected: now < (p.spawnProtectUntil || 0),
       alive: p.alive,
       weaponSlot: p.weaponSlot,
       ownedSlots: Array.from(p.ownedSlots || []),

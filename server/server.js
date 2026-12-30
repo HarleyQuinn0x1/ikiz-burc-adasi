@@ -7,6 +7,8 @@ import cors from 'cors';
 import { Server } from 'socket.io';
 import {
   KILL_Y,
+  handleCannonExplode,
+  handleCannonFire,
   handleMeleeAttack,
   handleParryStart,
   handlePitFall,
@@ -31,7 +33,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-30-v3';
+const MAP_VERSION = '2026-12-30-v4';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -121,13 +123,15 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
         ack?.(check);
         return;
       }
-      const { spawns, pickups, hearts } = startMatch(room);
+      const { spawns, pickups, hearts, shield, cannons } = startMatch(room);
       broadcastRoom(room);
       io.to(room.code).emit('match:start', {
         room: serializeRoom(room),
         spawns,
         pickups,
         hearts,
+        shield,
+        cannons,
       });
       ack?.({ ok: true });
     });
@@ -138,13 +142,15 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
         ack?.({ ok: false, error: 'Sadece oda kurucusu yeniden başlatabilir.' });
         return;
       }
-      const { spawns, pickups, hearts } = startMatch(room);
+      const { spawns, pickups, hearts, shield, cannons } = startMatch(room);
       broadcastRoom(room);
       io.to(room.code).emit('match:start', {
         room: serializeRoom(room),
         spawns,
         pickups,
         hearts,
+        shield,
+        cannons,
       });
       ack?.({ ok: true });
     });
@@ -216,6 +222,20 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
       const res = handleProjectileHit(room, room.players.get(socket.id), payload, Date.now(), io);
+      ack?.(res);
+    });
+
+    socket.on('combat:cannonFire', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      const res = handleCannonFire(room, room.players.get(socket.id), payload, Date.now(), io);
+      ack?.(res);
+    });
+
+    socket.on('combat:cannonExplode', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      const res = handleCannonExplode(room, room.players.get(socket.id), payload, Date.now(), io);
       ack?.(res);
     });
 
