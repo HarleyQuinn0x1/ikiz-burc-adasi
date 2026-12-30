@@ -118,12 +118,13 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
         ack?.(check);
         return;
       }
-      const { spawns, pickups } = startMatch(room);
+      const { spawns, pickups, hearts } = startMatch(room);
       broadcastRoom(room);
       io.to(room.code).emit('match:start', {
         room: serializeRoom(room),
         spawns,
         pickups,
+        hearts,
       });
       ack?.({ ok: true });
     });
@@ -134,12 +135,13 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
         ack?.({ ok: false, error: 'Sadece oda kurucusu yeniden başlatabilir.' });
         return;
       }
-      const { spawns, pickups } = startMatch(room);
+      const { spawns, pickups, hearts } = startMatch(room);
       broadcastRoom(room);
       io.to(room.code).emit('match:start', {
         room: serializeRoom(room),
         spawns,
         pickups,
+        hearts,
       });
       ack?.({ ok: true });
     });

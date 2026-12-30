@@ -5,6 +5,8 @@ export const PARRY_STUN_MS = 600;
 export const RESPAWN_DELAY_MS = 3000;
 export const PIT_CREDIT_MS = 4000;
 export const KILL_Y = -4.5;
+const BOW_MIN_CHARGE = 0.4;
+const BOW_MIN_INTERVAL_MS = 360;
 
 function ownsWeapon(player, weapon) {
   const slot = WEAPON_NAME_BY_SLOT.indexOf(weapon);
@@ -150,6 +152,11 @@ export function handleProjectileFire(room, attacker, payload, socket, now) {
   if (weapon === 'crossbow') {
     if (now - attacker.lastCrossbowAt < 2200) return { ok: false, reason: 'reloading' };
     attacker.lastCrossbowAt = now;
+  } else {
+    const charge = clamp(Number(payload?.charge) || 0, 0, 1);
+    if (charge < BOW_MIN_CHARGE) return { ok: false, reason: 'undercharged' };
+    if (now - (attacker.lastBowAt || 0) < BOW_MIN_INTERVAL_MS) return { ok: false, reason: 'cooldown' };
+    attacker.lastBowAt = now;
   }
 
   socket.to(room.code).emit('combat:projectileSpawn', {
@@ -178,6 +185,7 @@ export function handleProjectileHit(room, attacker, payload, now, io) {
   }
 
   const charge = clamp(Number(payload?.charge) || 0, 0, 1);
+  if (weapon === 'bow' && charge < BOW_MIN_CHARGE) return { ok: false, reason: 'undercharged' };
   const damage = weapon === 'crossbow' ? 75 : Math.round(20 + 35 * charge);
   const dir = payload?.dir || {};
   const dLen = Math.hypot(dir.x || 0, dir.z || 0) || 1;

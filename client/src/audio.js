@@ -225,6 +225,23 @@ export function createAudio() {
     playTone('sine', 1040, 1080, 0.22, 0.24, 0.14);
   }
 
+  function playDamageTaken() {
+    playTone('triangle', 145, 48, 0.18, 0.5);
+    playNoiseSweep('lowpass', 920, 220, 1.5, 0.15, 0.42);
+  }
+
+  function playHeal() {
+    playTone('sine', 523, 523, 0.12, 0.18, 0.0);
+    playTone('sine', 698, 698, 0.12, 0.19, 0.06);
+    playTone('sine', 880, 880, 0.14, 0.2, 0.12);
+    playTone('triangle', 1047, 1060, 0.24, 0.22, 0.18);
+  }
+
+  function playBowCancel() {
+    playTone('triangle', 160, 92, 0.08, 0.18);
+    playNoiseSweep('bandpass', 520, 260, 3.0, 0.06, 0.12);
+  }
+
   return {
     unlock,
     playSwordWhoosh,
@@ -243,5 +260,8 @@ export function createAudio() {
     playSpearThrust,
     playSpearHit,
     playPickup,
+    playDamageTaken,
+    playHeal,
+    playBowCancel,
   };
 }

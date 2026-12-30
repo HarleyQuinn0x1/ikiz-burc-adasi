@@ -37,9 +37,11 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const cyl = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s);
   const cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
+  const hitBoxGeo = box(0.92, 1.9, 0.92);
 
   function buildKnightMesh(hexColor) {
     const teamMat = mkMat(hexColor, 0.56, 0.12, { emissive: hexColor, emissiveIntensity: 0.18 });
+    const hitBoxMat = mkMat(0xff3b3b, 0.2, 0, { emissive: 0xff2200, emissiveIntensity: 1.4, transparent: true, opacity: 0.44, depthWrite: false });
     const root = new THREE.Group(); scene.add(root);
     const leftLeg = new THREE.Group(); leftLeg.position.set(-0.16, 0.72, 0); root.add(leftLeg);
     part(leftLeg, box(0.2, 0.68, 0.22), shared.darkSteel, 0, -0.36, 0);
@@ -67,24 +69,26 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     const wXbow = new THREE.Group(); wXbow.position.set(0, -0.36, -0.42); armPivot.add(wXbow);
     part(wXbow, box(0.08, 0.09, 0.62), shared.wood, 0, 0, -0.05); part(wXbow, box(0.56, 0.04, 0.06), shared.darkSteel, 0, 0.02, -0.32);
     const stunRing = part(root, box(0.7, 0.07, 0.07), shared.stunGold, 0, 2.08, 0); stunRing.visible = false;
-    return { root, leftLeg, rightLeg, cape, armPivot, teamMat, stunRing, heldWeapons: [wSword, wSpear, wBow, wXbow] };
+    const hitBox = new THREE.Mesh(hitBoxGeo, hitBoxMat); hitBox.position.set(0, 0.96, 0);
+    hitBox.castShadow = false; hitBox.receiveShadow = false; hitBox.visible = false; root.add(hitBox);
+    return { root, leftLeg, rightLeg, cape, armPivot, teamMat, hitBox, hitBoxMat, stunRing, heldWeapons: [wSword, wSpear, wBow, wXbow] };
   }
 
   function createNameTag(name, color) {
     if (!nametagsLayer) return null;
     const el = document.createElement('div');
     el.className = 'remote-nametag';
-    el.innerHTML = `<span class="nt-dot" style="background:${color}"></span><span class="nt-name"></span><div class="nt-hp"><div class="nt-hp-fill"></div></div>`;
+    el.innerHTML = `<span class="nt-dot" style="background:${color}"></span><span class="nt-name"></span><div class="nt-hp-row"><div class="nt-hp"><div class="nt-hp-trail"></div><div class="nt-hp-fill"></div></div><span class="nt-hp-num">100</span></div><span class="nt-dmg"></span>`;
     el.querySelector('.nt-name').textContent = name;
     nametagsLayer.appendChild(el);
-    return { el, dot: el.querySelector('.nt-dot'), nameEl: el.querySelector('.nt-name'), hpFill: el.querySelector('.nt-hp-fill') };
+    return { el, dot: el.querySelector('.nt-dot'), nameEl: el.querySelector('.nt-name'), hpFill: el.querySelector('.nt-hp-fill'), hpTrail: el.querySelector('.nt-hp-trail'), hpNum: el.querySelector('.nt-hp-num'), dmgEl: el.querySelector('.nt-dmg') };
   }
 
   const remotes = new Map();
   let selfId = null, roomState = null, inMatch = false;
   let sendAccum = 0, pingAccum = 0, currentPing = 0, lastSnapshot = null;
 
-  const disposeRemote = (r) => { scene.remove(r.mesh.root); r.mesh.teamMat.dispose(); r.tag?.el.remove(); };
+  const disposeRemote = (r) => { scene.remove(r.mesh.root); r.mesh.teamMat.dispose(); r.mesh.hitBoxMat.dispose(); r.tag?.el.remove(); };
   function clearRemotes() { for (const r of remotes.values()) disposeRemote(r); remotes.clear(); }
 
   function upsertRemote(p) {
@@ -97,7 +101,8 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
         renderPos: { x: p.x, y: p.y, z: p.z }, targetPos: { x: p.x, y: p.y, z: p.z },
         hitbox: { id: p.id, alive: p.alive !== false, position: null, isRemote: true },
         renderYaw: p.yaw || 0, targetYaw: p.yaw || 0, stride: 0,
-        hp: p.hp ?? 100, alive: p.alive !== false, weaponSlot: p.weaponSlot || 0,
+        hp: p.hp ?? 100, trailHp: p.hp ?? 100, hitFlash: 0, dmgTimer: 0, lastDmg: 0,
+        alive: p.alive !== false, weaponSlot: p.weaponSlot || 0,
         swinging: false, parrying: false, stunned: false,
       };
       r.hitbox.position = r.renderPos;
@@ -132,6 +137,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     weapons.setWeaponMode(data.room.settings.weaponMode);
     weapons.resetInventory();
     arena.setPickups?.(data.pickups || []);
+    arena.setHearts?.(data.hearts || []);
     weapons.setCombatEnabled(true);
     player.setOnlineMode(true, () => socket.emit('player:pitFall'));
     player.setPlayable?.(true);
@@ -165,11 +171,19 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
   socket.on('match:roundStart', (data) => {
     if (!roomState) return;
     roomState.round = data.round; roomState.scores = data.scores;
-    weapons.resetInventory(); arena.setPickups?.(data.pickups || []);
+    weapons.resetInventory(); arena.setPickups?.(data.pickups || []); arena.setHearts?.(data.hearts || []);
     applySpawn(data.spawns?.[selfId]);
     ui.setSpectatorBanner(false); ui.setRoundBanner(`Raund ${data.round} Başladı!`, 1200);
   });
   socket.on('loot:sync', (data) => { arena.setPickups?.(data.pickups || []); });
+  socket.on('hearts:sync', (data) => { arena.setHearts?.(data.hearts || []); });
+  socket.on('heart:picked', (data) => {
+    arena.setHearts?.(data.hearts || []);
+    if (data.playerId === selfId) {
+      player.setHealth(data.hp); ui.triggerSelfHeal?.(data.healed, data.hp);
+      audio?.playHeal?.(); ui.showCombatBanner?.(`+${data.healed} CAN!`, false);
+    }
+  });
   socket.on('loot:picked', (data) => {
     arena.setPickups?.(data.pickups || []);
     if (data.playerId === selfId) {
@@ -235,12 +249,20 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
 
   socket.on('combat:hit', (data) => {
     if (data.victimId === selfId) {
+      player.setHealth(data.hp); ui.triggerSelfDamage?.(data.damage, data.hp);
       player.applyImpulse(data.knockback?.x || 0, data.knockback?.y || 0, data.knockback?.z || 0);
-      player.addShake(0.22, 0.14);
-      audio?.playWoodHit(1.0);
-    } else if (data.attackerId === selfId) {
-      ui.flashHitmarker(false);
-      audio?.playHitMarker();
+      player.addShake(0.26, 0.16); audio?.playDamageTaken?.();
+    } else {
+      const rv = remotes.get(data.victimId);
+      if (rv) { rv.hitFlash = 0.22; rv.lastDmg = data.damage; rv.dmgTimer = 0.95; rv.hp = data.hp; }
+      if (data.attackerId === selfId) {
+        ui.flashHitmarker(false); audio?.playHitMarker();
+        const pt = data.point || (rv ? { x: rv.renderPos.x, y: rv.renderPos.y + 1.5, z: rv.renderPos.z } : null);
+        if (pt) {
+          projVec.set(pt.x, pt.y + 0.35, pt.z).project(camera);
+          if (projVec.z >= -1 && projVec.z <= 1) ui.spawnDamageNumber?.((projVec.x * 0.5 + 0.5) * window.innerWidth, (-projVec.y * 0.5 + 0.5) * window.innerHeight, data.damage, data.damage >= 55 ? 'crit' : 'normal');
+        }
+      }
     }
   });
   socket.on('combat:parry', (data) => {
@@ -306,6 +328,11 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
       r.mesh.leftLeg.rotation.x = legSwing; r.mesh.rightLeg.rotation.x = -legSwing;
       r.mesh.cape.rotation.x = 0.14 + Math.min(0.45, horizStep * 3.5);
       r.mesh.stunRing.visible = r.stunned;
+      if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt);
+      r.mesh.hitBox.visible = r.hitFlash > 0;
+      if (r.hitFlash > 0) r.mesh.hitBoxMat.opacity = Math.min(0.46, r.hitFlash * 2.1);
+      r.trailHp = r.hp > r.trailHp ? r.hp : r.trailHp + (r.hp - r.trailHp) * Math.min(1, dt * 4.5);
+      if (r.dmgTimer > 0) r.dmgTimer = Math.max(0, r.dmgTimer - dt);
 
       if (r.stunned) r.mesh.armPivot.rotation.set(-0.75, -0.5, 0);
       else if (r.parrying) r.mesh.armPivot.rotation.set(0.95, 0.4, 0.85);
@@ -323,6 +350,11 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
           r.tag.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
           r.tag.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
           r.tag.hpFill.style.width = `${Math.max(0, Math.min(100, r.hp))}%`;
+          r.tag.hpTrail.style.width = `${Math.max(0, Math.min(100, r.trailHp))}%`;
+          const hpTxt = String(Math.max(0, Math.round(r.hp)));
+          if (r.tag.hpNum.textContent !== hpTxt) r.tag.hpNum.textContent = hpTxt;
+          r.tag.dmgEl.classList.toggle('visible', r.dmgTimer > 0);
+          if (r.dmgTimer > 0) r.tag.dmgEl.textContent = `-${Math.round(r.lastDmg)}`;
         }
       }
     }
@@ -343,8 +375,8 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     sendMelee: (targetId, weapon, point, dir) => {
       if (inMatch) socket.emit('combat:melee', { targetId, weapon, point, dir });
     },
-    sendProjectileFire: (weapon, origin, vel) => {
-      if (inMatch) socket.emit('combat:projectileFire', { weapon, origin, vel });
+    sendProjectileFire: (weapon, origin, vel, charge = 1) => {
+      if (inMatch) socket.emit('combat:projectileFire', { weapon, origin, vel, charge });
     },
     sendProjectileHit: (targetId, weapon, charge, point, dir) => {
       if (inMatch) socket.emit('combat:projectileHit', { targetId, weapon, charge, point, dir });

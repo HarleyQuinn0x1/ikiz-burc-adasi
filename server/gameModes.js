@@ -32,37 +32,45 @@ export const WEAPON_MODES = {
 export const WEAPON_NAME_BY_SLOT = ['sword', 'spear', 'bow', 'crossbow'];
 
 const BLUE_SPAWNS = [
-  { x: -4, y: 3.2, z: -24, yaw: Math.PI },
-  { x: 0, y: 3.2, z: -24, yaw: Math.PI },
-  { x: 4, y: 3.2, z: -24, yaw: Math.PI },
+  { x: -4.5, y: 3.4, z: -29.8, yaw: Math.PI },
+  { x: 0, y: 3.4, z: -29.8, yaw: Math.PI },
+  { x: 4.5, y: 3.4, z: -29.8, yaw: Math.PI },
 ];
 
 const RED_SPAWNS = [
-  { x: -4, y: 3.2, z: 24, yaw: 0 },
-  { x: 0, y: 3.2, z: 24, yaw: 0 },
-  { x: 4, y: 3.2, z: 24, yaw: 0 },
+  { x: -4.5, y: 3.4, z: 29.8, yaw: 0 },
+  { x: 0, y: 3.4, z: 29.8, yaw: 0 },
+  { x: 4.5, y: 3.4, z: 29.8, yaw: 0 },
 ];
 
 const FFA_SPAWNS = [
-  { x: 0, y: 3.2, z: -24, yaw: Math.PI },
-  { x: 0, y: 3.2, z: 24, yaw: 0 },
-  { x: -17, y: 0, z: -11, yaw: -Math.PI * 0.7 },
-  { x: 17, y: 0, z: -11, yaw: Math.PI * 0.7 },
-  { x: -17, y: 0, z: 11, yaw: -Math.PI * 0.3 },
-  { x: 17, y: 0, z: 11, yaw: Math.PI * 0.3 },
-  { x: 0, y: 0, z: -13, yaw: Math.PI },
-  { x: 0, y: 0, z: 13, yaw: 0 },
+  { x: 0, y: 3.4, z: -29.8, yaw: Math.PI },
+  { x: 0, y: 3.4, z: 29.8, yaw: 0 },
+  { x: -19, y: 0, z: -14, yaw: -Math.PI * 0.7 },
+  { x: 19, y: 0, z: -14, yaw: Math.PI * 0.7 },
+  { x: -19, y: 0, z: 14, yaw: -Math.PI * 0.3 },
+  { x: 19, y: 0, z: 14, yaw: Math.PI * 0.3 },
+  { x: 0, y: 0, z: -16, yaw: Math.PI },
+  { x: 0, y: 0, z: 16, yaw: 0 },
 ];
 
 export const LOOT_SPOTS = [
-  [-6, 3.2, -22.5], [6, 3.2, -22.5], [-6, 3.2, 22.5], [6, 3.2, 22.5],
-  [-6, 0, -13], [6, 0, -13], [-6, 0, 13], [6, 0, 13],
-  [-16.5, 0, -17], [16.5, 0, -17], [-16.5, 0, 17], [16.5, 0, 17],
-  [-15, 0, -4.5], [15, 0, 4.5], [1.1, 0, 1.5], [-1.1, 0, -4.2],
+  [-7.5, 3.4, -28.8], [7.5, 3.4, -28.8], [-7.5, 3.4, 28.8], [7.5, 3.4, 28.8],
+  [-6.5, 0, -16], [6.5, 0, -16], [-6.5, 0, 16], [6.5, 0, 16],
+  [-19, 0, -21], [19, 0, -21], [-19, 0, 21], [19, 0, 21],
+  [-16.5, 0, -6.5], [16.5, 0, 6.5], [1.2, 0, 3.2], [-1.2, 0, -3.2],
+];
+
+export const HEART_SPOTS = [
+  [0, 0, 0],
+  [-18.2, 0, 0],
+  [18.2, 0, 0],
 ];
 
 const LOOT_COUNT = 10;
 const LOOT_RESPAWN_MS = 15000;
+export const HEART_RESPAWN_MS = 90000;
+export const HEART_HEAL = 45;
 const PICKUP_RADIUS = 1.85;
 const PICKUP_HEIGHT = 1.6;
 
@@ -99,6 +107,18 @@ export function spawnRoomPickups(room) {
     };
   });
   return room.pickups;
+}
+
+export function spawnRoomHearts(room) {
+  room.hearts = HEART_SPOTS.map(([x, y, z], i) => ({
+    id: `ht_${i}`,
+    x,
+    y,
+    z,
+    active: true,
+    respawnAt: 0,
+  }));
+  return room.hearts;
 }
 
 function resetPlayerLoadout(player) {
@@ -151,6 +171,7 @@ export function resetPlayersForRound(room) {
     p.stunUntil = 0;
     p.respawnAt = 0;
     p.lastAttackAt = 0;
+    p.lastBowAt = 0;
     p.lastCrossbowAt = 0;
     p.lastAttackerId = null;
     p.lastAttackWeapon = null;
@@ -158,7 +179,8 @@ export function resetPlayersForRound(room) {
     spawns[p.id] = sp;
   }
   const pickups = spawnRoomPickups(room);
-  return { spawns, pickups };
+  const hearts = spawnRoomHearts(room);
+  return { spawns, pickups, hearts };
 }
 
 export function buildStandings(room) {
@@ -237,6 +259,40 @@ export function evaluateMatchProgress(room, now, io) {
     }
   }
 
+  // Health heart respawn (90s) & walk-over healing checks
+  if (room.roundPhase === 'playing' && Array.isArray(room.hearts) && room.hearts.length > 0) {
+    let heartRevived = false;
+    for (const h of room.hearts) {
+      if (!h.active && h.respawnAt > 0 && now >= h.respawnAt) {
+        h.active = true;
+        h.respawnAt = 0;
+        heartRevived = true;
+      }
+    }
+    if (heartRevived) {
+      io.to(room.code).emit('hearts:sync', { hearts: room.hearts });
+    }
+    for (const p of players) {
+      if (!p.alive || p.hp >= 100) continue;
+      for (const h of room.hearts) {
+        if (!h.active) continue;
+        if (Math.abs(p.y - h.y) > PICKUP_HEIGHT) continue;
+        if (Math.hypot(p.x - h.x, p.z - h.z) > PICKUP_RADIUS) continue;
+        const healed = Math.min(100 - p.hp, HEART_HEAL);
+        p.hp += healed;
+        h.active = false;
+        h.respawnAt = now + HEART_RESPAWN_MS;
+        io.to(room.code).emit('heart:picked', {
+          heartId: h.id,
+          playerId: p.id,
+          healed,
+          hp: p.hp,
+          hearts: room.hearts,
+        });
+      }
+    }
+  }
+
   if (mode.isDuel) {
     if (room.roundPhase === 'playing') {
       const hasBlue = players.some((p) => p.team === 'blue');
@@ -269,11 +325,12 @@ export function evaluateMatchProgress(room, now, io) {
       room.round += 1;
       room.roundPhase = 'playing';
       room.nextRoundAt = 0;
-      const { spawns, pickups } = resetPlayersForRound(room);
+      const { spawns, pickups, hearts } = resetPlayersForRound(room);
       io.to(room.code).emit('match:roundStart', {
         round: room.round,
         spawns,
         pickups,
+        hearts,
         scores: { ...room.scores },
       });
     }

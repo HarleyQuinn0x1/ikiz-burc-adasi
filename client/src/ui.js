@@ -9,7 +9,9 @@ const esc = (s) =>
 export function createUI(callbacks) {
   const $ = (id) => document.getElementById(id);
   const hudEl = $('hud'), fpsEl = $('fps-counter');
-  const healthFillEl = $('health-bar-fill'), healthValueEl = $('health-value');
+  const dmgVignetteEl = $('damage-vignette'), dmgLayerEl = $('damage-numbers-layer');
+  const healthCardEl = document.querySelector('.health-card'), hpDeltaPopEl = $('hp-delta-pop');
+  const healthTrailEl = $('health-bar-trail'), healthFillEl = $('health-bar-fill'), healthValueEl = $('health-value');
   const staminaFillEl = $('stamina-bar-fill'), staminaValueEl = $('stamina-value');
   const crosshairEl = $('crosshair'), hitmarkerEl = $('hitmarker');
   const weaponMeterEl = $('weapon-meter'), weaponMeterLabelEl = $('weapon-meter-label'), weaponMeterFillEl = $('weapon-meter-fill');
@@ -32,6 +34,18 @@ export function createUI(callbacks) {
   let lastHpText = '', lastStText = '', lastExhausted = false, lastSpread = -1, lastSlot = -2, lastMeterMode = '';
   let activeScreen = 'entry';
   let toastTimer = null, hitmarkerTimer = null, bannerTimer = null, roundTimer = null;
+  let dmgHitTimer = null, hpCardTimer = null, hpDeltaTimer = null, dmgPoolIdx = 0;
+
+  // Pre-allocated pool of 12 RPG floating damage number DOM nodes
+  const dmgPool = [];
+  if (dmgLayerEl) {
+    for (let i = 0; i < 12; i++) {
+      const el = document.createElement('div');
+      el.className = 'dmg-float';
+      dmgLayerEl.appendChild(el);
+      dmgPool.push(el);
+    }
+  }
 
   const setScreen = (name) => {
     activeScreen = name;
@@ -45,6 +59,7 @@ export function createUI(callbacks) {
       scoreboardEl.classList.add('hidden');
       spectatorBannerEl.classList.remove('visible');
       hudEl?.classList.remove('spectating');
+      dmgVignetteEl?.classList.remove('hit', 'low-hp');
     }
   };
 
@@ -91,10 +106,67 @@ export function createUI(callbacks) {
   function updateVitals(hp, maxHp, st, maxSt, exhausted) {
     const ch = Math.max(0, Math.min(maxHp, hp));
     const ht = `${Math.round(ch)} / ${maxHp}`;
-    if (ht !== lastHpText) { healthFillEl.style.width = `${(ch / maxHp) * 100}%`; healthValueEl.textContent = ht; lastHpText = ht; }
+    if (ht !== lastHpText) {
+      const pct = `${(ch / maxHp) * 100}%`;
+      healthFillEl.style.width = pct;
+      if (healthTrailEl) healthTrailEl.style.width = pct;
+      healthValueEl.textContent = ht;
+      lastHpText = ht;
+    }
+    if (dmgVignetteEl) dmgVignetteEl.classList.toggle('low-hp', activeScreen === 'playing' && ch > 0 && ch <= 35);
     const cs = Math.max(0, Math.min(maxSt, st)), stt = `${Math.round(cs)}`;
     if (stt !== lastStText) { staminaFillEl.style.width = `${(cs / maxSt) * 100}%`; staminaValueEl.textContent = stt; lastStText = stt; }
     if (exhausted !== lastExhausted) { staminaFillEl.classList.toggle('exhausted', exhausted); lastExhausted = exhausted; }
+  }
+
+  function spawnDamageNumber(x, y, amount, variant = 'normal') {
+    if (!dmgPool.length) return;
+    const el = dmgPool[dmgPoolIdx++ % dmgPool.length];
+    const jx = (Math.random() - 0.5) * 18, jy = (Math.random() - 0.5) * 10;
+    el.className = `dmg-float ${variant}`;
+    el.textContent = variant === 'heal' ? `+${Math.round(amount)}` : `-${Math.round(amount)}${variant === 'crit' ? '!' : ''}`;
+    el.style.left = `${x + jx}px`; el.style.top = `${y + jy}px`;
+    void el.offsetWidth;
+    el.classList.add('active');
+  }
+
+  function triggerSelfDamage(amount, newHp) {
+    if (dmgVignetteEl) {
+      dmgVignetteEl.classList.add('hit');
+      if (dmgHitTimer) clearTimeout(dmgHitTimer);
+      dmgHitTimer = window.setTimeout(() => dmgVignetteEl.classList.remove('hit'), 260);
+      dmgVignetteEl.classList.toggle('low-hp', newHp > 0 && newHp <= 35);
+    }
+    if (healthCardEl) {
+      healthCardEl.classList.remove('damaged', 'healed');
+      void healthCardEl.offsetWidth;
+      healthCardEl.classList.add('damaged');
+      if (hpCardTimer) clearTimeout(hpCardTimer);
+      hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('damaged'), 280);
+    }
+    if (hpDeltaPopEl) {
+      hpDeltaPopEl.textContent = `-${Math.round(amount)}`;
+      hpDeltaPopEl.className = 'dmg';
+      if (hpDeltaTimer) clearTimeout(hpDeltaTimer);
+      hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 900);
+    }
+  }
+
+  function triggerSelfHeal(amount, newHp) {
+    if (dmgVignetteEl) dmgVignetteEl.classList.toggle('low-hp', newHp > 0 && newHp <= 35);
+    if (healthCardEl) {
+      healthCardEl.classList.remove('damaged', 'healed');
+      void healthCardEl.offsetWidth;
+      healthCardEl.classList.add('healed');
+      if (hpCardTimer) clearTimeout(hpCardTimer);
+      hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('healed'), 420);
+    }
+    if (hpDeltaPopEl) {
+      hpDeltaPopEl.textContent = `+${Math.round(amount)}`;
+      hpDeltaPopEl.className = 'heal';
+      if (hpDeltaTimer) clearTimeout(hpDeltaTimer);
+      hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950);
+    }
   }
 
   function setPointerLocked(locked) {
@@ -180,17 +252,18 @@ export function createUI(callbacks) {
     updateFPS, updateVitals, setPointerLocked, setPauseVisible, setConnectionStatus,
     getActiveScreen: () => activeScreen, showEntry: () => setScreen('entry'),
     showLobby, enterMatchUI, updateMatchHUD, updateScoreboard, addKillFeed, showMatchOver,
+    spawnDamageNumber, triggerSelfDamage, triggerSelfHeal,
     setEntryError: (m) => { entryError.textContent = m || ''; }, setLobbyError: (m) => { lobbyError.textContent = m || ''; },
     setScoreboardVisible: (v) => { if (activeScreen === 'playing') scoreboardEl.classList.toggle('hidden', !v); },
-    setSpectatorBanner: (v) => { const a = Boolean(v); spectatorBannerEl.classList.toggle('visible', a); hudEl?.classList.toggle('spectating', a); },
+    setSpectatorBanner: (v) => { const a = Boolean(v); spectatorBannerEl.classList.toggle('visible', a); hudEl?.classList.toggle('spectating', a); if (a) dmgVignetteEl?.classList.remove('hit', 'low-hp'); },
     setRoundBanner: (t, ms = 2000) => { if (roundTimer) clearTimeout(roundTimer); if (!t) { roundBannerEl.classList.remove('visible'); return; } roundBannerEl.textContent = t; roundBannerEl.classList.add('visible'); roundTimer = window.setTimeout(() => roundBannerEl.classList.remove('visible'), ms); },
     setCrosshairSpread: (px) => { if (px !== lastSpread) { crosshairEl.style.setProperty('--spread', `${px}px`); lastSpread = px; } },
     setActiveWeapon: (idx) => { if (idx === lastSlot) return; lastSlot = idx; weaponSlots.forEach((el, i) => el.classList.toggle('active', i === idx)); },
     setAllowedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('disabled', !slots.includes(i))); },
     setOwnedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('unowned', !slots.includes(i))); },
     setWeaponMeter: (label, ratio, mode) => {
-      if (mode === 'hidden') { if (lastMeterMode !== 'hidden') { weaponMeterEl.classList.remove('visible', 'parry', 'bow', 'reload'); lastMeterMode = 'hidden'; } return; }
-      if (mode !== lastMeterMode) { weaponMeterEl.classList.remove('parry', 'bow', 'reload'); weaponMeterEl.classList.add('visible', mode); lastMeterMode = mode; }
+      if (mode === 'hidden') { if (lastMeterMode !== 'hidden') { weaponMeterEl.classList.remove('visible', 'parry', 'bow', 'bow-low', 'reload'); lastMeterMode = 'hidden'; } return; }
+      if (mode !== lastMeterMode) { weaponMeterEl.classList.remove('parry', 'bow', 'bow-low', 'reload'); weaponMeterEl.classList.add('visible', mode); lastMeterMode = mode; }
       weaponMeterLabelEl.textContent = label; weaponMeterFillEl.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
     },
     flashHitmarker: (isParry = false) => { hitmarkerEl.classList.toggle('parry', isParry); hitmarkerEl.classList.add('visible'); if (hitmarkerTimer) clearTimeout(hitmarkerTimer); hitmarkerTimer = window.setTimeout(() => hitmarkerEl.classList.remove('visible', 'parry'), isParry ? 240 : 120); },

@@ -106,7 +106,16 @@ export function createPlayer(camera, domElement, arena, ui) {
   function takeDamage(amount) {
     if (onlineMode) return;
     health = Math.max(0, health - amount);
+    ui.triggerSelfDamage?.(amount, health);
     if (health <= 0) { respawn(false); ui.showCombatBanner?.('Yeniden Doğdunuz!', false); }
+  }
+
+  function heal(amount) {
+    const gained = Math.min(maxHealth - health, Math.max(0, amount));
+    if (gained <= 0) return 0;
+    health += gained;
+    ui.triggerSelfHeal?.(gained, health);
+    return gained;
   }
 
   function setSpectator(enabled) {
@@ -171,9 +180,9 @@ export function createPlayer(camera, domElement, arena, ui) {
       const mLen = Math.hypot(mx, my, mz);
       if (mLen > 0) {
         const spd = SPECTATOR_SPEED * dt;
-        state.position.x = Math.max(-28, Math.min(28, state.position.x + (mx / mLen) * spd));
+        state.position.x = Math.max(-32, Math.min(32, state.position.x + (mx / mLen) * spd));
         state.position.y = Math.max(2, Math.min(26, state.position.y + (my / mLen) * spd));
-        state.position.z = Math.max(-34, Math.min(34, state.position.z + (mz / mLen) * spd));
+        state.position.z = Math.max(-42, Math.min(42, state.position.z + (mz / mLen) * spd));
       }
       syncCamera(0);
       ui.updateVitals(0, maxHealth, 0, maxStamina, false);
@@ -240,7 +249,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   ui.updateVitals(health, maxHealth, stamina, maxStamina, exhausted);
 
   return {
-    state, requestLock, respawn, takeDamage, addShake, getAimRay, update, dispose,
+    state, requestLock, respawn, takeDamage, heal, addShake, getAimRay, update, dispose,
     isLocked: () => isLocked,
     isActiveInput,
     isBotTestMode: () => botTestMode,

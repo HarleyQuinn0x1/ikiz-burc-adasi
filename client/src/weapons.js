@@ -4,7 +4,7 @@ import { BALLISTIC_FIXED_DT, checkMeleeHit, raycastSegmentWorld } from './physic
 const WEAPON_NAMES = ['Kılıç', 'Mızrak', 'Yay', 'Arbalet'];
 const MODE_SLOTS = { ALL: [0, 1, 2, 3], MELEE_ONLY: [0, 1], RANGED_ONLY: [2, 3] };
 const ARROW_POOL_SIZE = 28, BOLT_POOL_SIZE = 16, SPARK_POOL_SIZE = 48;
-const STUCK_LIFETIME = 10.0, BOW_MAX_DRAW = 0.95;
+const STUCK_LIFETIME = 10.0, BOW_MAX_DRAW = 0.95, BOW_MIN_CHARGE = 0.4;
 const BOW_GRAVITY = 18.0, CROSSBOW_GRAVITY = 3.5, CROSSBOW_RELOAD_TIME = 2.5;
 const PARRY_WINDOW = 0.25, PARRY_COOLDOWN = 0.4;
 
@@ -104,7 +104,12 @@ export function createWeapons(scene, camera, arena, player, ui, audio) {
   };
 
   let net = null, allowedSlots = MODE_SLOTS.ALL, combatEnabled = true;
-  const baseOwnedSlots = new Set();
+  const baseOwnedSlots = new Set(), projVec = new THREE.Vector3();
+  const popDmg = (pt, dmg) => {
+    if (!pt || !ui?.spawnDamageNumber) return;
+    projVec.set(pt.x, pt.y + 0.35, pt.z).project(camera);
+    if (projVec.z >= -1 && projVec.z <= 1) ui.spawnDamageNumber((projVec.x * 0.5 + 0.5) * window.innerWidth, (-projVec.y * 0.5 + 0.5) * window.innerHeight, dmg, dmg >= 55 ? 'crit' : 'normal');
+  };
   let activeSlot = -1, attackCooldown = 0, swingAnimTimer = 0, swingAnimDuration = 0.34, swingParity = 0;
   let equipAnim = 0, pendingMelee = null, parryTimer = 0, parryCooldown = 0, bowDrawing = false, bowCharge = 0;
   let crossbowLoaded = true, crossbowReloadTimer = 0, reloadTickStage = 0, lastWheelTime = 0, ballisticAccum = 0, swayPhase = 0;
@@ -165,7 +170,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio) {
     p.pos.x = ox; p.pos.y = oy; p.pos.z = oz; p.vel.x = dx * speed; p.vel.y = dy * speed; p.vel.z = dz * speed;
     p.gravity = gravity; p.damage = damage; p.trail.visible = true;
     p.mesh.position.set(ox, oy, oz); p.mesh.lookAt(ox + dx, oy + dy, oz + dz); p.mesh.visible = true;
-    if (net?.isInMatch()) net.sendProjectileFire(isBolt ? 'crossbow' : 'bow', { x: ox, y: oy, z: oz }, { x: p.vel.x, y: p.vel.y, z: p.vel.z });
+    if (net?.isInMatch()) net.sendProjectileFire(isBolt ? 'crossbow' : 'bow', { x: ox, y: oy, z: oz }, { x: p.vel.x, y: p.vel.y, z: p.vel.z }, charge);
     return p;
   }
 
@@ -196,7 +201,11 @@ export function createWeapons(scene, camera, arena, player, ui, audio) {
   function releasePrimary() {
     if (!combatEnabled || activeSlot !== 2 || !isSlotOwned(2) || !bowDrawing) return;
     const c = Math.max(0, Math.min(1, bowCharge));
-    bowDrawing = false; bowCharge = 0; attackCooldown = 0.28; player.setFovOffset?.(0);
+    bowDrawing = false; bowCharge = 0; player.setFovOffset?.(0);
+    if (c < BOW_MIN_CHARGE) {
+      audio?.playBowCancel?.(); ui?.showCombatBanner?.('Yayı en az %40 ger!', false); return;
+    }
+    attackCooldown = 0.28;
     fireProjectile(false, 18 + 26 * c, BOW_GRAVITY, Math.round(20 + 35 * c), c);
     audio?.playArrowRelease(c); player.addShake?.(0.08 + 0.06 * c, 0.09);
   }
@@ -227,7 +236,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio) {
         m.isSpear ? (audio?.playSpearHit ? audio.playSpearHit() : audio?.playWoodHit(1.2)) : audio?.playWoodHit(1.0);
         audio?.playHitMarker(); spawnSparks(hit.point, m.isSpear ? 10 : 7, true);
         player.addShake?.(m.isSpear ? 0.22 : 0.14, m.isSpear ? 0.14 : 0.1);
-        ui?.flashHitmarker?.(false); if (killed) ui?.showCombatBanner?.('Kukla Devrildi!', false);
+        ui?.flashHitmarker?.(false); popDmg(hit.point, m.damage); if (killed) ui?.showCombatBanner?.('Kukla Devrildi!', false);
       }
     } else if (hit.type === 'wood') { audio?.playWoodHit(0.8); spawnSparks(hit.point, 5, true); }
     else { audio?.playMetalClang(0.6); spawnSparks(hit.point, 7, false); }
@@ -261,7 +270,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio) {
             const kbM = p.isBolt ? 6.5 : 3.2;
             const killed = arena.damageDummy(hit.dummy, p.damage, { x: (p.vel.x / vLen) * kbM, y: 0.4, z: (p.vel.z / vLen) * kbM });
             audio?.playWoodHit(p.isBolt ? 1.3 : 1.0); audio?.playHitMarker(); spawnSparks(hit.point, p.isBolt ? 12 : 8, true);
-            ui?.flashHitmarker?.(false); if (killed) ui?.showCombatBanner?.('Kukla Devrildi!', false);
+            ui?.flashHitmarker?.(false); popDmg(hit.point, p.damage); if (killed) ui?.showCombatBanner?.('Kukla Devrildi!', false);
           }
         } else if (hit.type === 'wood') { audio?.playWoodHit(0.9); spawnSparks(hit.point, 5, true); }
         else { audio?.playMetalClang(0.55); spawnSparks(hit.point, 8, false); }
@@ -337,7 +346,10 @@ export function createWeapons(scene, camera, arena, player, ui, audio) {
     }
 
     if (combatEnabled && activeSlot === 0 && parryTimer > 0) ui?.setWeaponMeter?.('PARRY', parryTimer / PARRY_WINDOW, 'parry');
-    else if (combatEnabled && activeSlot === 2 && bowDrawing) ui?.setWeaponMeter?.(`YAY GERİLİMİ (${Math.round(20 + 35 * bowCharge)})`, bowCharge, 'bow');
+    else if (combatEnabled && activeSlot === 2 && bowDrawing) {
+      if (bowCharge < BOW_MIN_CHARGE) ui?.setWeaponMeter?.(`YAY GERİLİMİ %${Math.round(bowCharge * 100)} (Min %40)`, bowCharge, 'bow-low');
+      else ui?.setWeaponMeter?.(`YAY HAZIR (${Math.round(20 + 35 * bowCharge)} Hasar)`, bowCharge, 'bow');
+    }
     else if (combatEnabled && activeSlot === 3 && !crossbowLoaded) ui?.setWeaponMeter?.(`KURULUYOR ${crossbowReloadTimer.toFixed(1)}s`, 1 - crossbowReloadTimer / CROSSBOW_RELOAD_TIME, 'reload');
     else ui?.setWeaponMeter?.('', 0, 'hidden');
   }

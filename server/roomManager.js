@@ -67,6 +67,7 @@ function makePlayer(socketId, name, room, team, isHost) {
     stunUntil: 0,
     respawnAt: 0,
     lastAttackAt: 0,
+    lastBowAt: 0,
     lastCrossbowAt: 0,
     lastAttackerId: null,
     lastAttackWeapon: null,
@@ -107,6 +108,7 @@ export function createRoom(socketId, nickname, requestedCode) {
     roundPhase: 'lobby',
     nextRoundAt: 0,
     pickups: [],
+    hearts: [],
   };
   const host = makePlayer(socketId, nickname, room, 'blue', true);
   room.players.set(socketId, host);
@@ -239,8 +241,8 @@ export function startMatch(room) {
     p.kills = 0;
     p.deaths = 0;
   }
-  const { spawns, pickups } = resetPlayersForRound(room);
-  return { spawns, pickups };
+  const { spawns, pickups, hearts } = resetPlayersForRound(room);
+  return { spawns, pickups, hearts };
 }
 
 export function returnToLobby(room) {
@@ -250,6 +252,7 @@ export function returnToLobby(room) {
   room.scores = { blue: 0, red: 0 };
   room.round = 1;
   room.pickups = [];
+  room.hearts = [];
   for (const p of room.players.values()) {
     p.ready = p.id === room.hostId;
     p.alive = true;

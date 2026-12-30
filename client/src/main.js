@@ -30,12 +30,12 @@ container.appendChild(renderer.domElement);
 // Strict 2-light setup: 1 HemisphereLight + 1 DirectionalLight (1024x1024 shadows)
 scene.add(new THREE.HemisphereLight(0xa6e7ff, 0x4bb85b, 1.2));
 const sunLight = new THREE.DirectionalLight(0xfff4d4, 2.4);
-sunLight.position.set(32, 46, 24);
+sunLight.position.set(34, 52, 26);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(1024, 1024);
-sunLight.shadow.camera.left = -38; sunLight.shadow.camera.right = 38;
-sunLight.shadow.camera.top = 38; sunLight.shadow.camera.bottom = -38;
-sunLight.shadow.camera.near = 5; sunLight.shadow.camera.far = 120;
+sunLight.shadow.camera.left = -46; sunLight.shadow.camera.right = 46;
+sunLight.shadow.camera.top = 46; sunLight.shadow.camera.bottom = -46;
+sunLight.shadow.camera.near = 5; sunLight.shadow.camera.far = 140;
 sunLight.shadow.bias = -0.0006; sunLight.shadow.normalBias = 0.03;
 scene.add(sunLight);
 
@@ -73,6 +73,7 @@ ui = createUI({
     weapons.setCombatEnabled(true);
     weapons.resetInventory?.();
     arena.spawnSoloPickups?.();
+    arena.spawnSoloHearts?.();
     player.setOnlineMode(false, null);
     player.setSpectator(false);
     player.setPlayable(true);
@@ -159,6 +160,12 @@ function animate(now) {
       weapons.grantWeapon?.(picked.slot, true);
       audio.playPickup?.();
       ui.showCombatBanner(`+ ${weapons.names[picked.slot]} Alındı!`, false);
+    }
+    const heart = arena.collectNearbyHeart?.(player.state.position, player.getHealth());
+    if (heart) {
+      const healed = player.heal(heart.heal);
+      audio.playHeal?.();
+      ui.showCombatBanner(`+${healed} CAN!`, false);
     }
   }
   network.update(dt);
