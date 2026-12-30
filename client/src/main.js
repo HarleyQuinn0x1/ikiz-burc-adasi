@@ -6,6 +6,7 @@ import { createUI } from './ui.js';
 import { createAudio } from './audio.js';
 import { createWeapons } from './weapons.js';
 import { createNetwork } from './network.js';
+import { createLogs } from './logs.js';
 import { BALLISTIC_FIXED_DT, raycastSegmentWorld } from './physics.js';
 
 const container = document.getElementById('app');
@@ -45,7 +46,7 @@ scene.add(arena.group);
 
 const isBotTest = new URLSearchParams(window.location.search).get('botTest') === '1';
 const audio = createAudio();
-let player, weapons, network, ui;
+let player, weapons, network, ui, logs;
 let pauseOpen = false;
 
 ui = createUI({
@@ -76,6 +77,7 @@ ui = createUI({
     arena.spawnSoloPickups?.();
     arena.spawnSoloHearts?.();
     arena.spawnSoloShield?.();
+    logs?.resetAll?.();
     player.setOnlineMode(false, null);
     player.setSpectator(false);
     player.setPlayable(true);
@@ -130,6 +132,8 @@ player.setLocalDeathHandler?.(() => {
 });
 network = createNetwork(scene, camera, arena, player, weapons, ui, audio);
 weapons.setNetworkBridge(network);
+logs = createLogs(scene, audio, weapons.spawnSparks);
+network.setLogHandlers({ onSpawn: (d) => logs.spawnFromServer(d), onReset: () => logs.resetAll() });
 
 // Pooled low-poly parabolic cannonballs & explosion bursts (zero runtime allocation)
 const CANNON_GRAVITY = 19.5, CANNON_SPEED = 35, BLAST_RADIUS = 4.2;
@@ -275,7 +279,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat && ui.getActiveScreen() === 'playing' && player.isActiveInput() && !player.isSpectator()) {
     if (player.isMountedCannon()) { exitCannon(); return; }
     const c = arena.getNearbyCannon?.(player.state.position);
-    if (c && (cannonCooldowns[c.id] || 0) <= 0) enterCannon(c);
+    if (c && (cannonCooldowns[c.id] || 0) <= 0) { enterCannon(c); return; }
+    const lb = logs.getNearbyButton(player.state.position);
+    if (lb && lb.cooldown <= 0) { audio.unlock(); if (network.isInMatch()) network.sendLogTrigger(lb.id); else logs.triggerLocal(lb.id); }
     return;
   }
   if (isBotTest && e.code === 'Escape' && ui.getActiveScreen() === 'playing') {
@@ -321,6 +327,7 @@ function animate(now) {
   player.update(dt);
   arena.updateDummies(dt, camera, player, weapons, audio);
   arena.updatePickups?.(dt);
+  logs.update(dt, player, arena, ui, network.isInMatch());
   if (ui.getActiveScreen() === 'playing') {
     if (player.isMountedCannon()) {
       if (player.isSpectator() || player.getHealth() <= 0) exitCannon();
@@ -342,9 +349,12 @@ function animate(now) {
     } else {
       hideArc();
       const nearC = !player.isSpectator() ? arena.getNearbyCannon?.(player.state.position) : null;
+      const nearL = !nearC && !player.isSpectator() ? logs.getNearbyButton(player.state.position) : null;
       if (nearC) {
         const cd = cannonCooldowns[nearC.id] || 0;
         ui.setCannonPrompt?.(cd > 0 ? `TOP DOLUYOR ${cd.toFixed(1)}s` : '[E] TOPU KULLAN', cd <= 0);
+      } else if (nearL) {
+        ui.setCannonPrompt?.(nearL.cooldown > 0 ? `TOMRUK HAZIRLANIYOR ${nearL.cooldown.toFixed(1)}s` : '[E] TOMRUK BIRAK', nearL.cooldown <= 0);
       } else ui.setCannonPrompt?.('');
     }
 

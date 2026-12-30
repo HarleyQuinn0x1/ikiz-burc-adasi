@@ -1,6 +1,9 @@
 import {
   CANNON_COOLDOWN_MS,
   CANNON_SPOTS,
+  LOG_COOLDOWN_MS,
+  LOG_DAMAGE,
+  LOG_SPOTS,
   WEAPON_NAME_BY_SLOT,
   evaluateMatchProgress,
   getMode,
@@ -14,6 +17,9 @@ export const PIT_CREDIT_MS = 4000;
 export const KILL_Y = -4.5;
 const BOW_MIN_CHARGE = 0.4;
 const BOW_MIN_INTERVAL_MS = 360;
+const LOG_DROP_SEC = 0.18;
+const LOG_SPEED = 11.5;
+const LOG_ROLL_DIST = 16.8;
 
 function ownsWeapon(player, weapon) {
   const slot = WEAPON_NAME_BY_SLOT.indexOf(weapon);
@@ -275,6 +281,77 @@ export function handleCannonExplode(room, attacker, payload, now, io) {
     applyDamageAndKill(room, attacker, p, damage, 'cannon', knockback, point, now, io);
   }
   return { ok: true };
+}
+
+export function handleLogTrigger(room, attacker, payload, now, io) {
+  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
+  if (!Array.isArray(room.logs) || !room.logs.length) {
+    room.logs = LOG_SPOTS.map((l) => ({ ...l, cooldownUntil: 0 }));
+  }
+  const spot = room.logs.find((l) => l.id === payload?.logId);
+  if (!spot) return { ok: false, reason: 'invalid_log' };
+  if (Math.hypot(attacker.x - spot.btnX, attacker.z - spot.btnZ) > 4.2 || Math.abs(attacker.y - spot.btnY) > 2.4) {
+    return { ok: false, reason: 'out_of_range' };
+  }
+  if (now < (spot.cooldownUntil || 0)) {
+    return { ok: false, reason: 'cooldown', cooldownMs: spot.cooldownUntil - now };
+  }
+  spot.cooldownUntil = now + LOG_COOLDOWN_MS;
+  if (!Array.isArray(room.activeLogs)) room.activeLogs = [];
+  room.activeLogs.push({
+    id: spot.id,
+    ownerId: attacker.id,
+    ownerTeam: attacker.team,
+    x: spot.x,
+    startZ: spot.startZ,
+    dirZ: spot.dirZ,
+    startedAt: now,
+    hitIds: new Set(),
+  });
+  io.to(room.code).emit('combat:logSpawn', {
+    logId: spot.id,
+    ownerId: attacker.id,
+    cooldownMs: LOG_COOLDOWN_MS,
+  });
+  return { ok: true, cooldownMs: LOG_COOLDOWN_MS };
+}
+
+export function stepRoomLogs(room, now, io) {
+  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return;
+  if (!Array.isArray(room.activeLogs) || room.activeLogs.length === 0) return;
+  const mode = getMode(room.settings.mode);
+  const players = Array.from(room.players.values());
+
+  for (let i = room.activeLogs.length - 1; i >= 0; i--) {
+    const log = room.activeLogs[i];
+    const elapsed = (now - log.startedAt) / 1000;
+    if (elapsed < 0.14) continue;
+    const dist = Math.max(0, elapsed - LOG_DROP_SEC) * LOG_SPEED;
+    if (dist >= LOG_ROLL_DIST) {
+      room.activeLogs.splice(i, 1);
+      continue;
+    }
+    const z = log.startZ + log.dirZ * dist;
+    const absZ = Math.abs(z);
+    const groundY = absZ >= 17.0 ? ((Math.min(26.0, absZ) - 17.0) / 9.0) * 3.4 : 0;
+    const y = groundY + 0.54;
+    const attacker = room.players.get(log.ownerId) || null;
+
+    for (const p of players) {
+      if (!p.alive || log.hitIds.has(p.id)) continue;
+      if (p.id === log.ownerId) continue;
+      if (now < (p.spawnProtectUntil || 0)) continue;
+      if (mode.isTeam && log.ownerTeam && p.team === log.ownerTeam && !room.settings.friendlyFire) continue;
+      if (Math.abs(p.x - log.x) > 1.9 || Math.abs(p.z - z) > 1.1) continue;
+      if (p.y > y + 0.95 || p.y + 1.8 < y - 0.65) continue;
+
+      log.hitIds.add(p.id);
+      const lat = clamp((p.x - log.x) * 1.4, -2.5, 2.5);
+      const knockback = { x: lat, y: 5.2, z: log.dirZ * 15.5 };
+      applyDamageAndKill(room, attacker, p, LOG_DAMAGE, 'log', knockback, { x: p.x, y: y + 0.3, z }, now, io);
+    }
+  }
 }
 
 export function handlePitFall(room, victim, now, io) {

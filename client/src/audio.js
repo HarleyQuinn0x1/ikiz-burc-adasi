@@ -260,6 +260,18 @@ export function createAudio() {
     playTone('sine', 1568, 1590, 0.28, 0.22, 0.18);
   }
 
+  function playLogRelease() {
+    playTone('square', 420, 210, 0.07, 0.16, 0.0);
+    playTone('triangle', 135, 52, 0.22, 0.45, 0.08);
+    playNoiseSweep('lowpass', 620, 140, 1.8, 0.55, 0.36, 0.12);
+  }
+
+  function playLogImpact() {
+    playTone('triangle', 155, 44, 0.24, 0.56);
+    playNoiseSweep('bandpass', 780, 190, 2.2, 0.22, 0.46);
+    playTone('sine', 1420, 920, 0.08, 0.14, 0.02);
+  }
+
   return {
     unlock,
     playSwordWhoosh,
@@ -284,5 +296,7 @@ export function createAudio() {
     playCannonFire,
     playExplosion,
     playShieldPickup,
+    playLogRelease,
+    playLogImpact,
   };
 }

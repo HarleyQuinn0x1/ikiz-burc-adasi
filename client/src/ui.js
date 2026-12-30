@@ -1,4 +1,4 @@
-const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', bow: '🏹', crossbow: '🎯', cannon: '💣', pit: '🌊' };
+const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', bow: '🏹', crossbow: '🎯', cannon: '💣', log: '🪵', pit: '🌊' };
 const MODE_LABELS = {
   FFA: 'FFA (Serbest)', TDM_2V2: '2v2 TDM', TDM_3V3: '3v3 TDM',
   DUEL_1V1: '1v1 Düello', DUEL_2V2: '2v2 Düello', DUEL_3V3: '3v3 Düello',

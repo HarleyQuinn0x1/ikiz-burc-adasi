@@ -72,6 +72,14 @@ export const CANNON_SPOTS = [
   { id: 1, x: 0, y: 4.95, z: 26.8, baseYaw: 0 },
 ];
 export const CANNON_COOLDOWN_MS = 3000;
+export const LOG_COOLDOWN_MS = 10000;
+export const LOG_DAMAGE = 35;
+export const LOG_SPOTS = [
+  { id: 0, x: -13, startZ: -25.8, dirZ: 1, btnX: -10.65, btnY: 3.4, btnZ: -27.2 },
+  { id: 1, x: 13, startZ: -25.8, dirZ: 1, btnX: 10.65, btnY: 3.4, btnZ: -27.2 },
+  { id: 2, x: -13, startZ: 25.8, dirZ: -1, btnX: -10.65, btnY: 3.4, btnZ: 27.2 },
+  { id: 3, x: 13, startZ: 25.8, dirZ: -1, btnX: 10.65, btnY: 3.4, btnZ: 27.2 },
+];
 
 const LOOT_COUNT = 10;
 const LOOT_RESPAWN_MS = 15000;
@@ -130,6 +138,12 @@ export function initRoomCannons(room) {
   return room.cannons;
 }
 
+export function initRoomLogs(room) {
+  room.logs = LOG_SPOTS.map((l) => ({ ...l, cooldownUntil: 0 }));
+  room.activeLogs = [];
+  return room.logs;
+}
+
 function resetPlayerLoadout(player, weaponModeKey) {
   if (getWeaponMode(weaponModeKey).slots.includes(0)) {
     player.ownedSlots = new Set([0]);
@@ -185,7 +199,8 @@ export function resetPlayersForRound(room) {
   const hearts = spawnRoomHearts(room);
   const shield = spawnRoomShield(room);
   const cannons = initRoomCannons(room);
-  return { spawns, pickups, hearts, shield, cannons };
+  const logs = initRoomLogs(room);
+  return { spawns, pickups, hearts, shield, cannons, logs };
 }
 
 export function buildStandings(room) {

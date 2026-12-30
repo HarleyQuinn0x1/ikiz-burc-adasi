@@ -4,7 +4,7 @@ import { raycastSegmentWorld } from './physics.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-30-v5';
+const MAP_VERSION = '2026-12-30-v6';
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -128,7 +128,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
 
   const remotes = new Map();
   let selfId = null, roomState = null, inMatch = false, localAlive = true, lastServerProtected = false;
-  let sendAccum = 0, pingAccum = 0, currentPing = 0, cannonHandlers = {};
+  let sendAccum = 0, pingAccum = 0, currentPing = 0, cannonHandlers = {}, logHandlers = {};
   const myId = () => socket.id || selfId;
   const disposeRemote = (r) => { scene.remove(r.mesh.root); r.mesh.teamMat.dispose(); r.mesh.hitBoxMat.dispose(); r.tag?.el.remove(); };
   const clearRemotes = () => { for (const r of remotes.values()) disposeRemote(r); remotes.clear(); };
@@ -177,6 +177,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     arena.setDummiesVisible(false); weapons.setWeaponMode(data.room.settings.weaponMode);
     weapons.resetInventory(true);
     arena.setPickups?.(data.pickups || []); arena.setHearts?.(data.hearts || []); arena.setShield?.(data.shield);
+    logHandlers.onReset?.();
     weapons.setCombatEnabled(true); player.setOnlineMode(true, () => socket.emit('player:pitFall'));
     player.setPlayable?.(true); applySpawn(data.spawns?.[myId()]);
     ui.enterMatchUI(data.room); ui.setSpectatorBanner(false); ui.setRoundBanner('');
@@ -201,6 +202,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     if (!roomState) return;
     localAlive = true; roomState.round = data.round; roomState.scores = data.scores;
     weapons.resetInventory(true); arena.setPickups?.(data.pickups || []); arena.setHearts?.(data.hearts || []); arena.setShield?.(data.shield);
+    logHandlers.onReset?.();
     applySpawn(data.spawns?.[myId()]); ui.setSpectatorBanner(false); ui.setRoundBanner(`Raund ${data.round} Başladı!`, 1200);
   });
   socket.on('loot:sync', (d) => arena.setPickups?.(d.pickups || []));
@@ -233,6 +235,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
   });
   socket.on('combat:cannonSpawn', (d) => cannonHandlers.onSpawn?.(d));
   socket.on('combat:explosion', (d) => cannonHandlers.onExplosion?.(d));
+  socket.on('combat:logSpawn', (d) => logHandlers.onSpawn?.(d));
 
   socket.on('game:snapshot', (snap) => {
     if (!inMatch) return;
@@ -265,7 +268,8 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     if (data.victimId === myId()) {
       player.setHealth(data.hp); player.setShield?.(data.shield ?? 0); ui.triggerSelfDamage?.(data.damage, data.hp);
       player.applyImpulse(data.knockback?.x || 0, data.knockback?.y || 0, data.knockback?.z || 0);
-      player.addShake(0.26, 0.16); audio?.playDamageTaken?.();
+      player.addShake(data.weapon === 'log' ? 0.38 : 0.26, data.weapon === 'log' ? 0.24 : 0.16);
+      if (data.weapon === 'log') audio?.playLogImpact?.(); else audio?.playDamageTaken?.();
     } else {
       const rv = remotes.get(data.victimId);
       if (rv) { rv.hitFlash = 0.22; rv.lastDmg = data.damage; rv.dmgTimer = 0.95; rv.hp = data.hp; rv.shield = data.shield ?? 0; }
@@ -367,7 +371,9 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     sendProjectileHit: (targetId, weapon, charge, point, dir) => { if (inMatch) socket.emit('combat:projectileHit', { targetId, weapon, charge, point, dir }); },
     sendCannonFire: (cannonId, origin, vel, yaw, pitch) => { if (inMatch) socket.emit('combat:cannonFire', { cannonId, origin, vel, yaw, pitch }); },
     sendCannonExplode: (cannonId, point) => { if (inMatch) socket.emit('combat:cannonExplode', { cannonId, point }); },
+    sendLogTrigger: (logId) => { if (inMatch) socket.emit('combat:logTrigger', { logId }); },
     setCannonHandlers: (h) => { cannonHandlers = h || {}; },
+    setLogHandlers: (h) => { logHandlers = h || {}; },
     createRoom: (nickname, code) => new Promise((res) => socket.emit('room:create', { nickname, code }, res)),
     joinRoom: (code, nickname) => new Promise((res) => socket.emit('room:join', { code, nickname }, res)),
     leaveRoom: () => {

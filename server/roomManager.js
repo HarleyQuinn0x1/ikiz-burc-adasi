@@ -259,6 +259,8 @@ export function returnToLobby(room) {
   room.hearts = [];
   room.shield = null;
   room.cannons = [];
+  room.logs = [];
+  room.activeLogs = [];
   for (const p of room.players.values()) {
     p.ready = p.id === room.hostId;
     p.alive = true;
