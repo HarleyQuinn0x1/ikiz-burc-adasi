@@ -4,7 +4,7 @@ import { raycastSegmentWorld } from './physics.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-30-v4';
+const MAP_VERSION = '2026-12-30-v5';
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;

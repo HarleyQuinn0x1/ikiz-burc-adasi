@@ -11,7 +11,7 @@ const LOOT_SPOTS = [
 const HEART_SPOTS = [[-18.2, 0, 0], [18.2, 0, 0]];
 const HEART_RESPAWN_SEC = 120, HEART_HEAL = 45;
 const SHIELD_SPOT = [0, 0, 0], SHIELD_RESPAWN_SEC = 180, SHIELD_AMOUNT = 50;
-const CANNON_SPOTS = [{ id: 0, x: 0, y: 3.4, z: -27.2, baseYaw: Math.PI }, { id: 1, x: 0, y: 3.4, z: 27.2, baseYaw: 0 }];
+const CANNON_SPOTS = [{ id: 0, x: 0, y: 4.95, z: -26.8, baseYaw: Math.PI }, { id: 1, x: 0, y: 4.95, z: 26.8, baseYaw: 0 }];
 
 /** Builds the 101 Wars sunlit fortress island, pooled pickups, hearts, center shield, cannons & 3 dummies. */
 export function createArena() {
@@ -150,7 +150,8 @@ export function createArena() {
       for (const bx of [-8.8, -5.2, 5.2, 8.8]) addBox(bx - 0.45, bx + 0.45, 0, 3.1, 25.4 * s, 26 * s, mats.stoneTrim, { collide: false });
       // Grand Gatehouse Arch, recessed iron portcullis, team crest & flanking torches
       addBox(-3.4, 3.4, 3.6, 4.7, 25.4 * s, 26.2 * s, mats.stoneTrim, { collide: false });
-      addBox(-3.6, 3.6, 4.7, 5.25, 25.3 * s, 26.3 * s, mats.roofDark, { collide: false });
+      addBox(-3.6, 3.6, 4.55, 4.95, 25.3 * s, 26.3 * s, mats.roofDark, { collide: false });
+      addBox(-2.2, 2.2, 3.4, 4.95, 25.4 * s, 28.0 * s, mats.wallStone); addBox(-2.3, 2.3, 4.82, 4.95, 25.35 * s, 28.08 * s, mats.stoneTrim, { collide: false });
       addBox(-2.2, 2.2, 0, 3.6, 25.88 * s, 26.0 * s, mats.iron, { collide: false });
       for (const gx of [-1.5, -0.75, 0, 0.75, 1.5]) addBox(gx - 0.08, gx + 0.08, 0.1, 3.55, 25.78 * s, 25.88 * s, mats.roofDark, { collide: false });
       addBox(-1.3, 1.3, 3.7, 4.6, 25.25 * s, 25.42 * s, tMat, { collide: false });
@@ -238,15 +239,15 @@ export function createArena() {
   function buildCannons() {
     for (const spec of CANNON_SPOTS) {
       const root = new THREE.Group(); root.position.set(spec.x, spec.y, spec.z); group.add(root);
-      for (const xs of [-0.46, 0.46]) addPart(root, new THREE.BoxGeometry(0.18, 0.46, 1.24), mats.woodPost, xs, 0.38, 0);
-      addPart(root, new THREE.BoxGeometry(1.18, 0.16, 0.24), mats.wood, 0, 0.22, -0.32); addPart(root, new THREE.BoxGeometry(1.18, 0.16, 0.24), mats.wood, 0, 0.22, 0.32);
-      for (const wz of [-0.32, 0.32]) for (const wx of [-0.62, 0.62]) { addCyl(wx, 0.22, wz, 0.22, 0.22, 0.1, 8, mats.cannonIron, { parent: root }).rotation.z = Math.PI * 0.5; addCyl(wx, 0.22, wz, 0.14, 0.14, 0.12, 8, mats.wood, { parent: root }).rotation.z = Math.PI * 0.5; }
       const yawGroup = new THREE.Group(); yawGroup.rotation.y = spec.baseYaw; root.add(yawGroup);
-      const pitchGroup = new THREE.Group(); pitchGroup.position.set(0, 0.62, 0); yawGroup.add(pitchGroup);
+      for (const xs of [-0.46, 0.46]) addPart(yawGroup, new THREE.BoxGeometry(0.18, 0.5, 1.28), mats.woodPost, xs, 0.42, 0);
+      addPart(yawGroup, new THREE.BoxGeometry(1.18, 0.16, 0.24), mats.wood, 0, 0.22, -0.32); addPart(yawGroup, new THREE.BoxGeometry(1.18, 0.16, 0.24), mats.wood, 0, 0.22, 0.32);
+      for (const wz of [-0.32, 0.32]) for (const wx of [-0.62, 0.62]) { addCyl(wx, 0.22, wz, 0.22, 0.22, 0.1, 8, mats.cannonIron, { parent: yawGroup }).rotation.z = Math.PI * 0.5; addCyl(wx, 0.22, wz, 0.14, 0.14, 0.12, 8, mats.wood, { parent: yawGroup }).rotation.z = Math.PI * 0.5; }
+      const pitchGroup = new THREE.Group(); pitchGroup.position.set(0, 0.72, 0); yawGroup.add(pitchGroup);
       addCyl(0, 0, -0.32, 0.26, 0.17, 1.85, 8, mats.cannonIron, { parent: pitchGroup }).rotation.x = Math.PI * 0.5;
       addCyl(0, 0, -1.22, 0.21, 0.21, 0.12, 8, mats.goldDisc, { parent: pitchGroup }).rotation.x = Math.PI * 0.5;
       addCyl(0, 0, 0.64, 0.11, 0.13, 0.22, 7, mats.cannonIron, { parent: pitchGroup }).rotation.x = Math.PI * 0.5;
-      colliders.push({ minX: spec.x - 0.95, maxX: spec.x + 0.95, minY: 3.4, maxY: 4.5, minZ: spec.z - 0.95, maxZ: spec.z + 0.95, material: 'iron' });
+      colliders.push({ minX: spec.x - 0.95, maxX: spec.x + 0.95, minY: spec.y, maxY: spec.y + 1.15, minZ: spec.z - 0.95, maxZ: spec.z + 0.95, material: 'iron' });
       cannons.push({ id: spec.id, x: spec.x, y: spec.y, z: spec.z, baseYaw: spec.baseYaw, yawGroup, pitchGroup, cooldown: 0 });
     }
   }
@@ -276,7 +277,7 @@ export function createArena() {
   }
   const spawnSoloHearts = () => setHearts(HEART_SPOTS.map(([x, y, z], i) => ({ id: `ht_${i}`, x, y, z, active: true })));
   const spawnSoloShield = () => setShield({ id: 'sh_0', x: SHIELD_SPOT[0], y: SHIELD_SPOT[1], z: SHIELD_SPOT[2], active: true });
-  const getNearbyCannon = (pos) => (pos ? cannons.find((c) => Math.hypot(pos.x - c.x, pos.z - c.z) <= 3.2 && Math.abs(pos.y - c.y) <= 1.6) || null : null);
+  const getNearbyCannon = (pos) => (pos ? cannons.find((c) => Math.hypot(pos.x - c.x, pos.z - c.z) <= 4.2 && Math.abs(pos.y - c.y) <= 2.4) || null : null);
   const aimCannon = (id, yaw, pitch) => { const c = cannons.find((x) => x.id === id); if (c) { c.yawGroup.rotation.y = yaw; c.pitchGroup.rotation.x = pitch; } };
 
   function collectNearbyPickup(pos, ownedSlots) {

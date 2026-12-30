@@ -132,7 +132,7 @@ network = createNetwork(scene, camera, arena, player, weapons, ui, audio);
 weapons.setNetworkBridge(network);
 
 // Pooled low-poly parabolic cannonballs & explosion bursts (zero runtime allocation)
-const CANNON_GRAVITY = 19.5, CANNON_SPEED = 34, BLAST_RADIUS = 4.2;
+const CANNON_GRAVITY = 19.5, CANNON_SPEED = 35, BLAST_RADIUS = 4.2;
 const cannonCooldowns = {};
 const ballGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.34, 6);
 const ballCapGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
@@ -140,6 +140,35 @@ const ballMat = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.4
 const fireGeo = new THREE.BoxGeometry(1.1, 1.1, 1.1);
 const ringGeo = new THREE.CylinderGeometry(1.0, 1.0, 0.08, 10);
 const projPopVec = new THREE.Vector3();
+const arcDotMat = new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffaa00, emissiveIntensity: 1.4, transparent: true, opacity: 0.9, depthWrite: false, flatShading: true });
+const arcDotGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+const arcDots = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(arcDotGeo, arcDotMat); m.visible = false; scene.add(m); return m; });
+const arcRing = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.08, 12), arcDotMat); arcRing.visible = false; scene.add(arcRing);
+const hideArc = () => { for (let i = 0; i < arcDots.length; i++) arcDots[i].visible = false; arcRing.visible = false; };
+function computeCannonShot(c) {
+  const { yaw, pitch } = player.getTransform();
+  const elev = Math.max(0.02, Math.min(0.78, pitch + 0.14));
+  const sx = -Math.sin(yaw), sz = -Math.cos(yaw), ce = Math.cos(elev);
+  return {
+    yaw, elev,
+    origin: { x: c.x + sx * 1.45, y: c.y + 0.72 + Math.sin(elev) * 1.25, z: c.z + sz * 1.45 },
+    vel: { x: sx * ce * CANNON_SPEED, y: Math.sin(elev) * CANNON_SPEED, z: sz * ce * CANNON_SPEED },
+  };
+}
+function enterCannon(c) { weapons.setCombatEnabled(false); player.mountCannon(c); audio.unlock(); }
+function exitCannon() {
+  if (!player.isMountedCannon()) { hideArc(); return; }
+  player.unmountCannon(); hideArc();
+  if (ui.getActiveScreen() === 'playing' && !player.isSpectator() && player.getHealth() > 0) weapons.setCombatEnabled(true);
+}
+function fireMountedCannon() {
+  const c = player.getMountedCannon(); if (!c || (cannonCooldowns[c.id] || 0) > 0) return;
+  const { yaw, elev, origin, vel } = computeCannonShot(c);
+  cannonCooldowns[c.id] = 3.0;
+  if (network.isInMatch()) network.sendCannonFire(c.id, origin, vel, yaw, elev);
+  else { arena.aimCannon?.(c.id, yaw, elev); audio.playCannonFire?.(); spawnCannonball('solo', c.id, origin, vel, true); }
+  exitCannon();
+}
 
 const ballPool = Array.from({ length: 6 }, () => {
   const g = new THREE.Group();
@@ -232,36 +261,25 @@ network.setCannonHandlers({
   },
 });
 
-// Tab scoreboard, E cannon fire + Escape pause menu (in botTest mode)
+// Tab scoreboard, E cannon view/exit, left-click/KeyF fire + Escape pause menu (in botTest mode)
+window.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && player.isMountedCannon() && ui.getActiveScreen() === 'playing') fireMountedCannon();
+});
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab' && network.isInMatch()) {
-    e.preventDefault();
-    ui.setScoreboardVisible(true);
-    return;
+    e.preventDefault(); ui.setScoreboardVisible(true); return;
+  }
+  if (isBotTest && e.code === 'KeyF' && !e.repeat && player.isMountedCannon() && ui.getActiveScreen() === 'playing') {
+    fireMountedCannon(); return;
   }
   if (e.code === 'KeyE' && !e.repeat && ui.getActiveScreen() === 'playing' && player.isActiveInput() && !player.isSpectator()) {
+    if (player.isMountedCannon()) { exitCannon(); return; }
     const c = arena.getNearbyCannon?.(player.state.position);
-    if (c && (cannonCooldowns[c.id] || 0) <= 0) {
-      audio.unlock();
-      const { forward } = player.getAimRay();
-      const elev = Math.max(0.08, Math.min(0.85, Math.asin(Math.max(-1, Math.min(1, forward.y))) + 0.24));
-      const yaw = Math.atan2(-forward.x, -forward.z);
-      const sx = -Math.sin(yaw), sz = -Math.cos(yaw), ce = Math.cos(elev);
-      const origin = { x: c.x + sx * 1.6, y: c.y + 0.95, z: c.z + sz * 1.6 };
-      const vel = { x: sx * ce * CANNON_SPEED, y: Math.sin(elev) * CANNON_SPEED, z: sz * ce * CANNON_SPEED };
-      if (network.isInMatch()) network.sendCannonFire(c.id, origin, vel, yaw, elev);
-      else {
-        arena.aimCannon?.(c.id, yaw, elev);
-        audio.playCannonFire?.();
-        cannonCooldowns[c.id] = 3.0;
-        spawnCannonball('solo', c.id, origin, vel, true);
-      }
-    }
+    if (c && (cannonCooldowns[c.id] || 0) <= 0) enterCannon(c);
     return;
   }
   if (isBotTest && e.code === 'Escape' && ui.getActiveScreen() === 'playing') {
-    pauseOpen = !pauseOpen;
-    ui.setPauseVisible(pauseOpen);
+    pauseOpen = !pauseOpen; ui.setPauseVisible(pauseOpen);
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -304,11 +322,31 @@ function animate(now) {
   arena.updateDummies(dt, camera, player, weapons, audio);
   arena.updatePickups?.(dt);
   if (ui.getActiveScreen() === 'playing') {
-    const nearC = !player.isSpectator() ? arena.getNearbyCannon?.(player.state.position) : null;
-    if (nearC) {
-      const cd = cannonCooldowns[nearC.id] || 0;
-      ui.setCannonPrompt?.(cd > 0 ? `TOP DOLUYOR ${cd.toFixed(1)}s` : '[E] TOPU ATEŞLE', cd <= 0);
-    } else ui.setCannonPrompt?.('');
+    if (player.isMountedCannon()) {
+      if (player.isSpectator() || player.getHealth() <= 0) exitCannon();
+      else {
+        const mc = player.getMountedCannon(), shot = computeCannonShot(mc);
+        arena.aimCannon?.(mc.id, shot.yaw, shot.elev);
+        let prev = shot.origin, hitPt = null;
+        for (let i = 0; i < arcDots.length; i++) {
+          if (hitPt) { arcDots[i].visible = false; continue; }
+          const t = (i + 1) * 0.22;
+          const pt = { x: shot.origin.x + shot.vel.x * t, y: shot.origin.y + shot.vel.y * t - 0.5 * CANNON_GRAVITY * t * t, z: shot.origin.z + shot.vel.z * t };
+          const h = raycastSegmentWorld(prev, pt, arena, []);
+          if (h) { hitPt = h.point; arcDots[i].visible = false; }
+          else { arcDots[i].position.set(pt.x, pt.y, pt.z); arcDots[i].visible = true; prev = pt; }
+        }
+        if (hitPt) { arcRing.position.set(hitPt.x, hitPt.y + 0.08, hitPt.z); arcRing.visible = true; } else arcRing.visible = false;
+        ui.setCannonPrompt?.('[SOL TIK] ATEŞLE  •  [E] ÇIK', true);
+      }
+    } else {
+      hideArc();
+      const nearC = !player.isSpectator() ? arena.getNearbyCannon?.(player.state.position) : null;
+      if (nearC) {
+        const cd = cannonCooldowns[nearC.id] || 0;
+        ui.setCannonPrompt?.(cd > 0 ? `TOP DOLUYOR ${cd.toFixed(1)}s` : '[E] TOPU KULLAN', cd <= 0);
+      } else ui.setCannonPrompt?.('');
+    }
 
     if (!network.isInMatch()) {
       const picked = arena.collectNearbyPickup?.(player.state.position, weapons.getOwnedSlots?.() || []);
@@ -331,7 +369,7 @@ function animate(now) {
       }
     }
   } else {
-    ui.setCannonPrompt?.('');
+    exitCannon(); ui.setCannonPrompt?.('');
   }
   network.update(dt);
   ui.updateFPS(now);

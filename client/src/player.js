@@ -20,10 +20,18 @@ export function createPlayer(camera, domElement, arena, ui) {
   let shakeIntensity = 0, shakeTime = 0, shakeDuration = 0, shakeSeed = 0;
   let coyoteTimer = 0, jumpBufferTimer = 0, bobPhase = 0, currentFov = BASE_FOV;
   let isLocked = false, spectator = false, onlineMode = false, onPitFallCb = null, onLocalDeathCb = null;
-  let botTestMode = false, playable = false;
+  let botTestMode = false, playable = false, mountedCannon = null, savedYaw = 0, savedPitch = 0;
   const isActiveInput = () => isLocked || (botTestMode && playable);
   const keys = new Set();
   camera.rotation.order = 'YXZ';
+
+  function clampCannonAngles() {
+    if (!mountedCannon) return;
+    let diff = ((yaw - mountedCannon.baseYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    yaw = mountedCannon.baseYaw + Math.max(-1.25, Math.min(1.25, diff));
+    pitch = Math.max(-0.14, Math.min(0.72, pitch));
+  }
 
   function syncCamera(bobOffset = 0) {
     let sp = 0, sy = 0, sr = 0;
@@ -34,10 +42,34 @@ export function createPlayer(camera, domElement, arena, ui) {
       sr = Math.sin(shakeSeed * 1.1 + shakeTime * 62) * amp * 0.05;
     }
     camera.rotation.y = yaw + sy;
-    camera.rotation.x = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + sp));
+    camera.rotation.x = mountedCannon
+      ? Math.max(-0.14, Math.min(0.72, pitch + sp))
+      : Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + sp));
     camera.rotation.z = sr;
+    if (mountedCannon) {
+      const sx = -Math.sin(yaw), sz = -Math.cos(yaw);
+      camera.position.set(mountedCannon.x - sx * 1.9, mountedCannon.y + 1.65, mountedCannon.z - sz * 1.9);
+      return;
+    }
     const eyeY = spectator ? state.position.y : state.position.y + EYE_HEIGHT + bobOffset;
     camera.position.set(state.position.x, eyeY, state.position.z);
+  }
+
+  function mountCannon(cannon) {
+    if (!cannon) return;
+    savedYaw = yaw; savedPitch = pitch;
+    mountedCannon = cannon;
+    yaw = cannon.baseYaw; pitch = 0.22;
+    keys.clear(); jumpBufferTimer = 0;
+    state.velocity.x = 0; state.velocity.z = 0;
+    syncCamera(0);
+  }
+
+  function unmountCannon() {
+    if (!mountedCannon) return;
+    mountedCannon = null;
+    yaw = savedYaw; pitch = savedPitch;
+    syncCamera(0);
   }
 
   function addShake(intensity, duration = 0.14) {
@@ -85,6 +117,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     if (!isLocked || Math.abs(e.movementX) > MAX_MOUSE_DELTA || Math.abs(e.movementY) > MAX_MOUSE_DELTA) return;
     yaw -= e.movementX * MOUSE_SENSITIVITY;
     pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - e.movementY * MOUSE_SENSITIVITY));
+    if (mountedCannon) clampCannonAngles();
   };
   const onKeyDown = (e) => {
     if (!isActiveInput()) return;
@@ -113,6 +146,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   }
 
   function respawn(fromPit = false) {
+    unmountCannon();
     health = maxHealth; shield = 0; spawnProtectTimer = 3.0;
     ui.updateShield?.(shield, maxShield);
     ui.setSpawnProtect?.(true, spawnProtectTimer);
@@ -160,6 +194,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   function setSpectator(enabled) {
     spectator = Boolean(enabled);
     if (spectator) {
+      unmountCannon();
       state.position.x = 0; state.position.y = 12; state.position.z = 0;
       state.velocity.x = 0; state.velocity.y = 0; state.velocity.z = 0;
       pitch = -0.55; syncCamera(0);
@@ -226,6 +261,28 @@ export function createPlayer(camera, domElement, arena, ui) {
       syncCamera(0);
       ui.updateVitals(0, maxHealth, 0, maxStamina, false);
       ui.updateShield?.(0, maxShield);
+      return;
+    }
+
+    // Dedicated Cannon Aim View: keep player stationary and clamp aim to cannon arc
+    if (mountedCannon) {
+      if (active && botTestMode) {
+        if (keys.has('ArrowLeft')) yaw += 1.6 * dt;
+        if (keys.has('ArrowRight')) yaw -= 1.6 * dt;
+        if (keys.has('ArrowUp')) pitch += 1.0 * dt;
+        if (keys.has('ArrowDown')) pitch -= 1.0 * dt;
+        clampCannonAngles();
+      }
+      state.velocity.x = 0; state.velocity.z = 0;
+      moveAndCollide(state, 0, 0, dt, arena);
+      if (spawnProtectTimer > 0) {
+        spawnProtectTimer = Math.max(0, spawnProtectTimer - dt);
+        ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer);
+      }
+      syncCamera(0);
+      ui.updateVitals(health, maxHealth, stamina, maxStamina, exhausted);
+      ui.updateShield?.(shield, maxShield);
+      ui.setCrosshairSpread(2);
       return;
     }
 
@@ -304,7 +361,10 @@ export function createPlayer(camera, domElement, arena, ui) {
     isActiveInput,
     isBotTestMode: () => botTestMode,
     setBotTestMode: (v) => { botTestMode = Boolean(v); },
-    setPlayable: (v) => { playable = Boolean(v); if (!playable) keys.clear(); },
+    setPlayable: (v) => { playable = Boolean(v); if (!playable) { keys.clear(); unmountCannon(); } },
+    mountCannon, unmountCannon,
+    isMountedCannon: () => Boolean(mountedCannon),
+    getMountedCannon: () => mountedCannon,
     isSpectator: () => spectator,
     isStunned: () => stunTimer > 0,
     setSpectator,

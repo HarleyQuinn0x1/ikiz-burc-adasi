@@ -228,7 +228,7 @@ export function handleCannonFire(room, attacker, payload, now, io) {
   const list = Array.isArray(room.cannons) && room.cannons.length ? room.cannons : CANNON_SPOTS;
   const cannon = list.find((c) => c.id === payload?.cannonId);
   if (!cannon) return { ok: false, reason: 'invalid_cannon' };
-  if (Math.hypot(attacker.x - cannon.x, attacker.z - cannon.z) > 4.2 || Math.abs(attacker.y - cannon.y) > 2.5) {
+  if (Math.hypot(attacker.x - cannon.x, attacker.z - cannon.z) > 5.0 || Math.abs(attacker.y - cannon.y) > 2.8) {
     return { ok: false, reason: 'out_of_range' };
   }
   if (now < (cannon.cooldownUntil || 0)) {

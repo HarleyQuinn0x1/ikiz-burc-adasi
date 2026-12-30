@@ -68,8 +68,8 @@ export const SHIELD_AMOUNT = 50;
 export const MAX_SHIELD = 50;
 export const SPAWN_PROTECT_MS = 3000;
 export const CANNON_SPOTS = [
-  { id: 0, x: 0, y: 3.4, z: -27.2, baseYaw: Math.PI },
-  { id: 1, x: 0, y: 3.4, z: 27.2, baseYaw: 0 },
+  { id: 0, x: 0, y: 4.95, z: -26.8, baseYaw: Math.PI },
+  { id: 1, x: 0, y: 4.95, z: 26.8, baseYaw: 0 },
 ];
 export const CANNON_COOLDOWN_MS = 3000;
 
