@@ -32,20 +32,20 @@ export const WEAPON_MODES = {
 export const WEAPON_NAME_BY_SLOT = ['sword', 'spear', 'bow', 'crossbow'];
 
 const BLUE_SPAWNS = [
-  { x: -4.5, y: 3.4, z: -29.8, yaw: Math.PI },
-  { x: 0, y: 3.4, z: -29.8, yaw: Math.PI },
-  { x: 4.5, y: 3.4, z: -29.8, yaw: Math.PI },
+  { x: -4.5, y: 3.4, z: -27.8, yaw: Math.PI },
+  { x: 0, y: 3.4, z: -27.8, yaw: Math.PI },
+  { x: 4.5, y: 3.4, z: -27.8, yaw: Math.PI },
 ];
 
 const RED_SPAWNS = [
-  { x: -4.5, y: 3.4, z: 29.8, yaw: 0 },
-  { x: 0, y: 3.4, z: 29.8, yaw: 0 },
-  { x: 4.5, y: 3.4, z: 29.8, yaw: 0 },
+  { x: -4.5, y: 3.4, z: 27.8, yaw: 0 },
+  { x: 0, y: 3.4, z: 27.8, yaw: 0 },
+  { x: 4.5, y: 3.4, z: 27.8, yaw: 0 },
 ];
 
 const FFA_SPAWNS = [
-  { x: 0, y: 3.4, z: -29.8, yaw: Math.PI },
-  { x: 0, y: 3.4, z: 29.8, yaw: 0 },
+  { x: 0, y: 3.4, z: -27.8, yaw: Math.PI },
+  { x: 0, y: 3.4, z: 27.8, yaw: 0 },
   { x: -19, y: 0, z: -14, yaw: -Math.PI * 0.7 },
   { x: 19, y: 0, z: -14, yaw: Math.PI * 0.7 },
   { x: -19, y: 0, z: 14, yaw: -Math.PI * 0.3 },

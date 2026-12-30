@@ -139,6 +139,7 @@ export function createArena() {
       addBox(-11, 11, 0, 3.4, 26 * s, 35 * s, mats.wallStone);
       addBox(-11.15, 11.15, 3.2, 3.4, 25.92 * s, 35.12 * s, mats.stoneTrim, { collide: false });
       addBox(-11, 11, 3.4, 4.35, 26 * s, 26.6 * s, mats.wallStone);
+      addBox(-11, 11, 3.4, 4.4, 34.4 * s, 35.0 * s, mats.wallStone);
       for (const mx of [-9.4, -6.2, -3.0, 3.0, 6.2, 9.4]) addBox(mx - 0.8, mx + 0.8, 4.35, 5.1, 25.92 * s, 26.68 * s, mats.wallCap);
       // Buttresses & side banners along front wall
       for (const bx of [-8.8, -5.2, 5.2, 8.8]) addBox(bx - 0.45, bx + 0.45, 0, 3.1, 25.4 * s, 26 * s, mats.stoneTrim, { collide: false });

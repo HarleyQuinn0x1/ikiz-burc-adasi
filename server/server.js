@@ -31,6 +31,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
+const MAP_VERSION = '2026-12-30-v2';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -41,9 +42,10 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
     res.json({ ok: true, tickRateHz: 1000 / TICK_RATE_MS });
   });
   if (fs.existsSync(CLIENT_DIST_DIR)) {
-    app.use(express.static(CLIENT_DIST_DIR));
+    app.use(express.static(CLIENT_DIST_DIR, { index: false }));
     app.use((req, res, next) => {
       if (req.method === 'GET' && !req.path.startsWith('/socket.io') && !req.path.startsWith('/health')) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         return res.sendFile(path.join(CLIENT_DIST_DIR, 'index.html'));
       }
       next();
@@ -60,6 +62,7 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
   };
 
   io.on('connection', (socket) => {
+    socket.emit('server:version', { version: MAP_VERSION });
     socket.on('room:create', (payload, ack) => {
       const room = createRoom(socket.id, payload?.nickname, payload?.code);
       socket.join(room.code);

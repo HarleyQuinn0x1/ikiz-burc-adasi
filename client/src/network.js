@@ -4,6 +4,7 @@ import { raycastSegmentWorld } from './physics.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
+const MAP_VERSION = '2026-12-30-v2';
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -147,6 +148,9 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
   }
 
   // --- Socket Listeners ---
+  socket.on('server:version', (d) => {
+    if (d?.version && d.version !== MAP_VERSION && typeof window !== 'undefined') window.location.reload();
+  });
   socket.on('connect', () => { selfId = socket.id; ui.setConnectionStatus(true); });
   socket.on('disconnect', () => { ui.setConnectionStatus(false); });
   socket.on('room:state', (state) => {
