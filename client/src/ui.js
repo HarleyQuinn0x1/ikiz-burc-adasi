@@ -364,7 +364,7 @@ export function createUI(callbacks) {
     setScoreboardVisible: (v) => { if (activeScreen === 'playing') { scoreboardEl.classList.toggle('hidden', !v); if (v) renderScoreboard(); } },
     setSpectatorBanner: (v) => { const a = Boolean(v); spectatorBannerEl.classList.toggle('visible', a); hudEl?.classList.toggle('spectating', a); if (a) dmgVignetteEl?.classList.remove('hit', 'low-hp'); },
     setRoundBanner: (t, ms = 2000) => { if (roundTimer) clearTimeout(roundTimer); if (!t) { roundBannerEl.classList.remove('visible'); return; } roundBannerEl.textContent = t; roundBannerEl.classList.add('visible'); roundTimer = window.setTimeout(() => roundBannerEl.classList.remove('visible'), ms); },
-    setCrosshairSpread: (px) => { if (px !== lastSpread) { crosshairEl.style.setProperty('--spread', `${px}px`); lastSpread = px; } },
+    setCrosshairSpread: (px, fromWeapon = false) => { if (selectedGame === 'cs' && !fromWeapon) return; if (px !== lastSpread) { crosshairEl.style.setProperty('--spread', `${px}px`); lastSpread = px; } },
     setActiveWeapon: (idx) => { if (idx === lastSlot) return; lastSlot = idx; weaponSlots.forEach((el, i) => el.classList.toggle('active', i === idx)); },
     setAllowedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('disabled', !slots.includes(i))); },
     setOwnedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('unowned', !slots.includes(i))); },

@@ -256,8 +256,8 @@ function animate(now) {
   const isCs = activeGame === 'cs', playing = ui.getActiveScreen() === 'playing';
 
   if (!showcase.isActive()) {
-    if (isCs) csWeapons.update(dt); else weapons.update(dt);
     player.update(dt);
+    if (isCs) csWeapons.update(dt); else weapons.update(dt);
   }
   showcase.update(dt);
   if (playing) {

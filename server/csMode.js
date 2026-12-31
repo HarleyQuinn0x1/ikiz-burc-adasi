@@ -24,7 +24,7 @@ export const CS_FFA_SPAWNS = [
 export const CS_WEAPON_SPECS = {
   knife: { minIntervalMs: 280, bodyDmg: 42, heavyDmg: 68, headDmg: 95, kbH: 2.8, kbY: 0.4 },
   pistol: { slot: 1, minIntervalMs: 140, bodyDmg: 34, headDmg: 85, kbH: 2.0, kbY: 0.4 },
-  smg: { slot: 2, minIntervalMs: 65, bodyDmg: 22, headDmg: 48, kbH: 1.2, kbY: 0.2 },
+  smg: { slot: 2, minIntervalMs: 65, bodyDmg: 15, headDmg: 20, kbH: 1.2, kbY: 0.2 },
   rifle: { slot: 3, minIntervalMs: 90, bodyDmg: 34, headDmg: 110, kbH: 2.6, kbY: 0.4 },
   awp: { slot: 4, minIntervalMs: 1150, bodyDmg: 105, headDmg: 240, kbH: 4.5, kbY: 1.2 },
 };

@@ -4,10 +4,10 @@ import { buildCsViewmodels } from './csWeaponModels.js';
 
 // Slots: 0 Knife, 1 Pistol, 2 SMG, 3 Rifle (AK-47), 4 AWP, 5 HE, 6 Flash, 7 Smoke
 const GUN_SPECS = {
-  1: { key: 'pistol', name: 'Tabanca', mag: 12, reserve: 48, rof: 0.18, reload: 1.4, auto: false, body: 34, head: 85, shake: 0.16, spread: 0.008 },
-  2: { key: 'smg', name: 'SMG', mag: 30, reserve: 120, rof: 0.085, reload: 1.8, auto: true, body: 22, head: 48, shake: 0.1, spread: 0.015 },
-  3: { key: 'rifle', name: 'Tüfek (AK)', mag: 30, reserve: 90, rof: 0.105, reload: 2.2, auto: true, body: 34, head: 110, shake: 0.18, spread: 0.011 },
-  4: { key: 'awp', name: 'AWP', mag: 5, reserve: 20, rof: 1.35, reload: 2.6, auto: false, body: 105, head: 240, shake: 0.42, spread: 0.032 },
+  1: { key: 'pistol', name: 'Tabanca', mag: 12, reserve: 48, rof: 0.18, reload: 1.4, auto: false, body: 34, head: 85, shake: 0.16, spread: 0.006, moveSpread: 0.055, airSpread: 0.09, recoilSpread: 0.025 },
+  2: { key: 'smg', name: 'SMG', mag: 30, reserve: 120, rof: 0.085, reload: 1.8, auto: true, body: 15, head: 20, shake: 0.1, spread: 0.014, moveSpread: 0.048, airSpread: 0.085, recoilSpread: 0.032 },
+  3: { key: 'rifle', name: 'Tüfek (AK)', mag: 30, reserve: 90, rof: 0.105, reload: 2.2, auto: true, body: 34, head: 110, shake: 0.18, spread: 0.005, moveSpread: 0.095, airSpread: 0.14, recoilSpread: 0.048 },
+  4: { key: 'awp', name: 'AWP', mag: 5, reserve: 20, rof: 1.35, reload: 2.6, auto: false, body: 105, head: 240, shake: 0.42, spread: 0.0008, noscopeSpread: 0.135, moveSpread: 0.095, airSpread: 0.16, recoilSpread: 0.02 },
 };
 const NADE_NAMES = { 5: 'El Bombası', 6: 'Flashbang', 7: 'Smoke' };
 const NADE_KEYS = { 5: 'he', 6: 'flash', 7: 'smoke' };
@@ -164,10 +164,22 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     }
   }
 
+  function getGunSpread(slot, isScoped = scoped) {
+    const spec = GUN_SPECS[slot];
+    if (!spec) return 0;
+    const hSpd = Math.hypot(player.state.velocity.x, player.state.velocity.z);
+    const moveRatio = Math.max(0, Math.min(1.45, (hSpd - 0.6) / 6.6));
+    const airPenalty = player.state.onGround ? 0 : spec.airSpread;
+    const base = (slot === 4 && !isScoped) ? spec.noscopeSpread : spec.spread;
+    return base + moveRatio * spec.moveSpread + airPenalty + recoil * spec.recoilSpread;
+  }
+
   function fireGun() {
     const spec = GUN_SPECS[activeSlot], a = ammo[activeSlot];
     if (!spec || fireCd > 0 || reloadTimer > 0) return;
     if (a.mag <= 0) { csAudio?.playDryClick?.(); startReload(); return; }
+    const wasScoped = scoped;
+    const spread = getGunSpread(activeSlot, wasScoped);
     a.mag -= 1; fireCd = spec.rof; recoil = Math.min(1, recoil + (activeSlot === 4 ? 1.0 : 0.45)); muzzleTimer = 0.05;
     if (activeSlot === 4) { csAudio?.playAwpShot?.(); setScoped(false); boltTimer = 0.85; }
     else if (activeSlot === 3) csAudio?.playRifleShot?.();
@@ -176,8 +188,15 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     player.addShake?.(spec.shake, activeSlot === 4 ? 0.22 : 0.08);
 
     const { origin, forward } = player.getAimRay();
-    const spread = activeSlot === 4 && scoped ? 0.001 : spec.spread;
-    const dx = forward.x + (Math.random() - 0.5) * spread, dy = forward.y + (Math.random() - 0.5) * spread, dz = forward.z + (Math.random() - 0.5) * spread;
+    const fx = forward.x, fy = forward.y, fz = forward.z;
+    let rx = -fz, rz = fx, rLen = Math.hypot(rx, rz);
+    if (rLen < 1e-4) { rx = 1; rz = 0; rLen = 1; }
+    rx /= rLen; rz /= rLen;
+    const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+    const ang = Math.random() * Math.PI * 2;
+    const mag = Math.sqrt(Math.random()) * spread;
+    const ox = Math.cos(ang) * mag, oy = Math.sin(ang) * mag;
+    const dx = fx + rx * ox + ux * oy, dy = fy + uy * oy, dz = fz + rz * ox + uz * oy;
     const dLen = Math.hypot(dx, dy, dz) || 1, dir = { x: dx / dLen, y: dy / dLen, z: dz / dLen };
     const end = { x: origin.x + dir.x * 110, y: origin.y + dir.y * 110, z: origin.z + dir.z * 110 };
     const targets = net?.isInMatch?.() ? net.getRemoteHitboxes() : csArena.dummies;
@@ -253,6 +272,10 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
       csAudio?.playReload?.(true); syncHud();
     }
     if (!blocked && firingHeld && (activeSlot === 2 || activeSlot === 3) && fireCd <= 0 && reloadTimer <= 0) fireGun();
+    const chPx = (activeSlot >= 1 && activeSlot <= 4 && !scoped)
+      ? Math.round(Math.min(34, 3 + getGunSpread(activeSlot, scoped) * 200))
+      : 4;
+    ui?.setCrosshairSpread?.(chPx, true);
 
     const spd = Math.hypot(player.state.velocity.x, player.state.velocity.z);
     sway += dt * (spd > 0.5 ? 8.5 : 1.7);
@@ -310,7 +333,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     setEnabled: (v) => {
       enabled = Boolean(v);
       blocked = false; fireCd = 0; knifeAnim = 0; firingHeld = false; inspectTimer = 0;
-      if (!enabled) setScoped(false);
+      if (!enabled) { setScoped(false); ui?.setCrosshairSpread?.(4, true); }
       applyVis();
     },
     setCombatBlocked: (v) => { blocked = Boolean(v); if (blocked) { setScoped(false); firingHeld = false; } },

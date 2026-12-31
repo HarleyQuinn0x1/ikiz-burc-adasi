@@ -4,7 +4,7 @@ const SHOP_SECTIONS = [
     items: [
       { id: 'knife', name: 'Bıçak', price: 0, slot: 0, dmg: 42, spd: 95, desc: 'Ücretsiz' },
       { id: 'pistol', name: 'Tabanca', price: 600, slot: 1, dmg: 40, spd: 72, desc: 'Yarı Oto' },
-      { id: 'smg', name: 'SMG', price: 1350, slot: 2, dmg: 35, spd: 92, desc: 'Hızlı Seri' },
+      { id: 'smg', name: 'SMG', price: 1350, slot: 2, dmg: 22, spd: 92, desc: 'Hızlı Seri' },
       { id: 'rifle', name: 'Tüfek (AK)', price: 2900, slot: 3, dmg: 68, spd: 76, desc: 'Kafadan Tek' },
       { id: 'awp', name: 'AWP Sniper', price: 4750, slot: 4, dmg: 100, spd: 28, desc: 'Dürbünlü' },
     ],
