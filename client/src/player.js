@@ -13,7 +13,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     velocity: { x: 0, y: 0, z: 0 },
     onGround: false,
   };
-  let yaw = arena.spawnPoint.yaw, pitch = DEFAULT_PITCH;
+  let yaw = arena.spawnPoint.yaw, pitch = DEFAULT_PITCH, mouseSensitivity = MOUSE_SENSITIVITY, baseFov = BASE_FOV;
   const maxHealth = 100, maxShield = 50, maxStamina = 100;
   let health = maxHealth, shield = 0, spawnProtectTimer = 0, stamina = maxStamina, exhausted = false, staminaRegenTimer = 0;
   let speedMultiplier = 1.0, flagCarryMul = 1.0, fovOffset = 0, stunTimer = 0;
@@ -122,8 +122,8 @@ export function createPlayer(camera, domElement, arena, ui) {
   const onWindowBlur = () => { keys.clear(); jumpBufferTimer = 0; };
   const onMouseMove = (e) => {
     if (!isLocked || Math.abs(e.movementX) > MAX_MOUSE_DELTA || Math.abs(e.movementY) > MAX_MOUSE_DELTA) return;
-    yaw -= e.movementX * MOUSE_SENSITIVITY;
-    pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - e.movementY * MOUSE_SENSITIVITY));
+    yaw -= e.movementX * mouseSensitivity;
+    pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - e.movementY * mouseSensitivity));
     if (mountedCannon) clampCannonAngles();
   };
   const onKeyDown = (e) => {
@@ -335,7 +335,7 @@ export function createPlayer(camera, domElement, arena, ui) {
       bobOffset = Math.sin(bobPhase) * (isSprinting ? 0.055 : 0.032);
     } else bobPhase = 0;
 
-    const targetFov = (cannonFlight ? BASE_FOV + 12 : isSprinting ? SPRINT_FOV : BASE_FOV) + fovOffset;
+    const targetFov = (cannonFlight ? baseFov + 12 : isSprinting ? baseFov + 6 : baseFov) + fovOffset;
     if (Math.abs(targetFov - currentFov) > 0.02) {
       currentFov += (targetFov - currentFov) * Math.min(1, dt * 10);
       camera.fov = currentFov; camera.updateProjectionMatrix();
@@ -376,6 +376,10 @@ export function createPlayer(camera, domElement, arena, ui) {
     setBotTestMode: (v) => { botTestMode = Boolean(v); },
     setPlayable: (v) => { playable = Boolean(v); if (!playable) { keys.clear(); unmountCannon(); cannonFlight = false; cannonFlightTimer = 0; } },
     mountCannon, unmountCannon, launchFromCannon,
+    launchPad: (vx, vy, vz) => { cannonFlight = true; cannonFlightTimer = 4.2; state.velocity.x = vx; state.velocity.y = vy; state.velocity.z = vz; state.onGround = false; jumpBufferTimer = 0; addShake(0.22, 0.14); },
+    setSensitivity: (m) => { mouseSensitivity = MOUSE_SENSITIVITY * Math.max(0.2, Math.min(3.0, Number(m) || 1.0)); },
+    setBaseFov: (deg) => { baseFov = Math.max(65, Math.min(100, Number(deg) || BASE_FOV)); camera.fov = baseFov; camera.updateProjectionMatrix(); },
+    getBaseFov: () => baseFov,
     isMountedCannon: () => Boolean(mountedCannon), getMountedCannon: () => mountedCannon,
     isInCannonFlight: () => cannonFlight, setCannonLandHandler: (cb) => { onCannonLandCb = cb || null; },
     isSpectator: () => spectator, isStunned: () => stunTimer > 0, setSpectator, setStunned: (sec) => { stunTimer = Math.max(0, sec); },

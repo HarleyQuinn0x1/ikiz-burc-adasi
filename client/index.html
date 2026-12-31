@@ -33,7 +33,16 @@
       <div id="round-banner"></div>
       <div id="spectator-banner">İZLEYİCİ MODU — Serbest Kamera (WASD / Space / Shift)</div>
       <div id="spawn-protect-pill" class="hidden">DOĞUŞ KORUMASI</div>
+      <div id="crown-pill" class="hidden">👑 LİDER TACI SENDE — HEDEF SENSİN!</div>
       <div id="cannon-prompt" class="hidden"></div>
+      <div id="freeze-cam" class="hidden">
+        <div class="fc-flash"></div>
+        <div class="fc-card">
+          <div class="fc-tag">SENİ AVLAYAN</div>
+          <div id="fc-killer"></div>
+          <div id="fc-caption"></div>
+        </div>
+      </div>
 
       <div id="crosshair" aria-hidden="true">
         <span class="ch-arm ch-top"></span><span class="ch-arm ch-bottom"></span>
@@ -65,6 +74,10 @@
         </div>
       </div>
 
+      <div id="gadget-bar">
+        <div id="gadget-smoke" class="gadget-slot"><kbd>Q</kbd><span>Sis</span></div>
+        <div id="gadget-pavise" class="gadget-slot"><kbd>C</kbd><span>Siper</span></div>
+      </div>
       <div id="weapon-bar">
         <div class="weapon-slot unowned"><kbd>1</kbd><span>Kılıç</span></div>
         <div class="weapon-slot unowned"><kbd>2</kbd><span>Mızrak</span></div>
@@ -91,6 +104,13 @@
           <div class="btn-row">
             <button id="btn-create-room" class="btn-gold" type="button">Oda Kur</button>
             <button id="btn-solo" class="btn-slate" type="button">Tek Kişilik Eğitim</button>
+          </div>
+          <div class="join-row">
+            <select id="solo-map">
+              <option value="classic">Harita: İkiz Burç Adası</option>
+              <option value="sky">Harita: Mancınık Adası (Trickshot)</option>
+            </select>
+            <button id="btn-open-settings-entry" class="btn-slate btn-sm" type="button">⚙️ Ayarlar</button>
           </div>
           <div class="join-row">
             <input id="room-code-input" type="text" maxlength="4" placeholder="4 Haneli Kod" autocomplete="off" />
@@ -135,6 +155,13 @@
             </select>
           </label>
           <label>
+            <span>Harita</span>
+            <select id="setting-map">
+              <option value="classic">İkiz Burç Adası</option>
+              <option value="sky">Mancınık Adası (Trickshot)</option>
+            </select>
+          </label>
+          <label>
             <span>Dost Ateşi</span>
             <select id="setting-ff">
               <option value="false">Kapalı</option>
@@ -163,6 +190,30 @@
         </div>
         <div id="lobby-ffa" class="roster-list hidden"></div>
 
+        <div class="cosmetics-row">
+          <label>
+            <span>Şapka</span>
+            <select id="setting-hat">
+              <option value="none">Yok</option>
+              <option value="viking">Viking Miğferi</option>
+              <option value="wizard">Büyücü Şapkası</option>
+              <option value="pot">Tencere Kask</option>
+              <option value="mohawk">Kızıl İbrik</option>
+              <option value="bucket">Kova Miğfer</option>
+            </select>
+          </label>
+          <label>
+            <span>Pelerin</span>
+            <select id="setting-cape">
+              <option value="none">Standart</option>
+              <option value="royal">Kraliyet (Kızıl)</option>
+              <option value="shadow">Gölge (Siyah)</option>
+              <option value="neon">Altın Parlak</option>
+            </select>
+          </label>
+          <button id="btn-open-settings-lobby" class="btn-slate btn-sm" type="button">⚙️ Ayarlar</button>
+        </div>
+
         <div id="lobby-error" class="form-error"></div>
         <div class="lobby-actions">
           <button id="btn-ready" class="btn-blue" type="button">Hazır Ver</button>
@@ -182,6 +233,8 @@
           <div class="control-item"><kbd>SHIFT</kbd><span>Koş</span></div>
           <div class="control-item"><kbd>1-4</kbd><span>Silah</span></div>
           <div class="control-item"><kbd>E</kbd><span>Top / Tomruk</span></div>
+          <div class="control-item"><kbd>Q</kbd><span>Sis Çömleği</span></div>
+          <div class="control-item"><kbd>C</kbd><span>Ahşap Siper</span></div>
           <div class="control-item"><kbd>RMB</kbd><span>Parry / Mızrak At</span></div>
           <div class="control-item"><kbd>T</kbd><span>Borazan</span></div>
           <div class="control-item"><kbd>TAB</kbd><span>Skor</span></div>
@@ -189,6 +242,7 @@
 
         <div class="btn-row">
           <button id="play-btn" class="btn-gold" type="button">Devam Et</button>
+          <button id="btn-open-settings-pause" class="btn-blue" type="button">⚙️ Ayarlar</button>
           <button id="btn-pause-menu" class="btn-slate" type="button">Menüye Dön</button>
         </div>
       </div>
@@ -205,6 +259,30 @@
         <div class="lobby-actions cs-actions">
           <button id="btn-rematch" class="btn-gold" type="button">Tekrar Oyna</button>
           <button id="btn-return-lobby" class="btn-slate" type="button">Lobiye Dön</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="screen-settings" class="modal-backdrop hidden">
+      <div class="overlay-panel settings-modal">
+        <h1>AYARLAR</h1>
+        <p class="subtitle">Hassasiyet, ses ve görüş açısı</p>
+        <div class="slider-group">
+          <label><span>Fare Hassasiyeti</span><strong id="set-sens-val">1.00x</strong></label>
+          <input id="set-sens" type="range" min="0.2" max="3.0" step="0.05" value="1.0" />
+        </div>
+        <div class="slider-group">
+          <label><span>Ses Seviyesi</span><strong id="set-vol-val">%45</strong></label>
+          <input id="set-vol" type="range" min="0" max="100" step="1" value="45" />
+        </div>
+        <div class="slider-group">
+          <label><span>Görüş Açısı (FOV)</span><strong id="set-fov-val">75°</strong></label>
+          <input id="set-fov" type="range" min="65" max="100" step="1" value="75" />
+        </div>
+        <div class="btn-row" style="margin-top:14px">
+          <button id="btn-settings-reset" class="btn-slate" type="button">Sıfırla</button>
+          <button id="btn-settings-close" class="btn-gold" type="button">Kaydet & Kapat</button>
         </div>
       </div>
     </div>

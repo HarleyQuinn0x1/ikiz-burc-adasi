@@ -6,7 +6,7 @@ const STUCK_LIFETIME = 10.0, JAVELIN_STUCK_LIFETIME = 12.0;
 const BOW_GRAVITY = 18.0, CROSSBOW_GRAVITY = 3.5, JAVELIN_GRAVITY = 14.5;
 
 /** Manages pooled arrows (normal/flaming/enemy), bolts, throwable javelins, sparks & solo burn/deflect. */
-export function createBallistics(scene, camera, arena, player, props, showcase, ui, audio, mats, getTargets, getNet, popDmg, getParryState, onJavelinRecovered) {
+export function createBallistics(scene, camera, arena, player, gadgets, showcase, ui, audio, mats, getTargets, getNet, popDmg, getParryState, onJavelinRecovered) {
   const part = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
     m.castShadow = false; m.receiveShadow = false; parent.add(m); return m;
@@ -170,15 +170,20 @@ export function createBallistics(scene, camera, arena, player, props, showcase, 
         }
       }
 
-      // Check explosive powder barrels first
-      const bHit = props?.raycastBarrels?.(prev, next);
+      // Check deployable Pavise wooden shields first
+      const pvHit = gadgets?.raycastPavises?.(prev, next);
       const wHit = raycastSegmentWorld(prev, next, arena, p.enemySolo ? [] : targets);
-      if (bHit && (!wHit || bHit.t <= wHit.t)) {
-        p.active = false; p.mesh.visible = false;
+      if (pvHit && (!wHit || pvHit.t <= wHit.t)) {
+        const vLen = Math.hypot(p.vel.x, p.vel.y, p.vel.z) || 1;
+        p.stuck = true; p.stuckTimer = 4.0; p.trail.visible = false;
+        p.pos.x = pvHit.point.x; p.pos.y = pvHit.point.y; p.pos.z = pvHit.point.z;
+        p.mesh.position.set(p.pos.x, p.pos.y, p.pos.z);
         if (!p.visualOnly && !p.enemySolo) {
-          if (isOnline) net.sendBarrelHit(bHit.barrel.id, p.flaming, p.kind);
-          else props.damageBarrelLocal(bHit.barrel, p.flaming, p.kind, arena, player, ui, (pt, dmg, crit) => popDmg(pt, dmg, crit));
+          if (isOnline) net.sendPaviseHit(pvHit.pavise.id, p.damage, p.kind);
+          else gadgets.damagePaviseLocal(pvHit.pavise, p.damage, p.kind);
         }
+        spawnSparks(pvHit.point, 7, true);
+        if (p.kind === 'javelin' && !p.visualOnly) { p.stuckTimer = JAVELIN_STUCK_LIFETIME; if (p.pickupRing) p.pickupRing.visible = true; }
         continue;
       }
 
@@ -197,7 +202,7 @@ export function createBallistics(scene, camera, arena, player, props, showcase, 
             spawnSparks(wHit.point, p.flaming ? 14 : 8, false);
           } else {
             const headshot = wHit.point.y >= wHit.dummy.position.y + 1.38;
-            const dmg = headshot ? Math.round(p.damage * 1.6) : p.damage;
+            const dmg = headshot ? (p.kind === 'crossbow' ? 74 : Math.round(p.damage * 1.6)) : p.damage;
             p.stuckDummy = wHit.dummy; p.localOffset.x = sx - wHit.dummy.position.x; p.localOffset.y = sy - wHit.dummy.position.y; p.localOffset.z = sz - wHit.dummy.position.z;
             const kbM = (p.kind === 'javelin' ? 11.5 : p.kind === 'crossbow' ? 6.5 : 3.2) * (headshot ? 1.4 : 1);
             const kb = { x: dir.x * kbM, y: p.kind === 'javelin' ? 2.2 : headshot ? 1.8 : 0.4, z: dir.z * kbM };

@@ -1,4 +1,5 @@
-import { buildTop4Showcase, initRoomBarrels, initRoomFlags } from './features.js';
+import { buildTop4Showcase, initRoomFlags } from './features.js';
+import { initRoomTactics } from './tactics.js';
 
 export const TEAM_COLORS = { blue: '#2b6cb0', red: '#d93838' };
 export const FFA_COLORS = ['#ff7b1c', '#1cc978', '#a34dff', '#ffd026', '#14c8e8', '#ff3d9a', '#8be024', '#ff5252'];
@@ -184,14 +185,19 @@ export function resetPlayersForRound(room) {
     p.swinging = false; p.parrying = false; p.bowCharge = 0;
     p.parryUntil = 0; p.parryStartedAt = 0; p.stunUntil = 0; p.respawnAt = 0;
     p.burnUntil = 0; p.burnNextTick = 0; p.javelinThrownUntil = 0; p.tauntUntil = 0; p.tauntCooldownUntil = 0;
+    p.streak = 0; p.smokeCooldownUntil = 0; p.paviseCooldownUntil = 0;
     p.lastAttackAt = 0; p.lastBowAt = 0; p.lastCrossbowAt = 0;
     p.lastAttackerId = null; p.lastAttackWeapon = null; p.lastAttackTime = 0;
     spawns[p.id] = sp;
   }
-  const pickups = spawnRoomPickups(room), hearts = spawnRoomHearts(room), shield = spawnRoomShield(room);
+  const mode = getMode(room.settings.mode);
+  const pickups = spawnRoomPickups(room), hearts = spawnRoomHearts(room);
+  const shield = mode.isDuel ? null : spawnRoomShield(room);
+  if (mode.isDuel) room.shield = null;
   const cannons = initRoomCannons(room), logs = initRoomLogs(room);
-  const barrels = initRoomBarrels(room), flags = initRoomFlags(room, Boolean(getMode(room.settings.mode).isCtf));
-  return { spawns, pickups, hearts, shield, cannons, logs, barrels, flags };
+  const flags = initRoomFlags(room, Boolean(mode.isCtf));
+  initRoomTactics(room, now);
+  return { spawns, pickups, hearts, shield, cannons, logs, flags, weather: room.weather, pavises: room.pavises };
 }
 
 export function buildStandings(room) {
@@ -333,8 +339,8 @@ export function evaluateMatchProgress(room, now, io) {
       room.round += 1;
       room.roundPhase = 'playing';
       room.nextRoundAt = 0;
-      const { spawns, pickups, hearts, shield, cannons, barrels, flags } = resetPlayersForRound(room);
-      io.to(room.code).emit('match:roundStart', { round: room.round, spawns, pickups, hearts, shield, cannons, barrels, flags, scores: { ...room.scores } });
+      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises } = resetPlayersForRound(room);
+      io.to(room.code).emit('match:roundStart', { round: room.round, spawns, pickups, hearts, shield, cannons, flags, weather, pavises, scores: { ...room.scores } });
     }
     return;
   }

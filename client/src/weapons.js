@@ -10,7 +10,7 @@ const CROSSBOW_RELOAD_TIME = 2.5;
 const PARRY_WINDOW = 0.28, PERFECT_PARRY = 0.13, PARRY_COOLDOWN = 0.42, PARRY_STAMINA = 20;
 const JAVELIN_CHARGE_TIME = 0.65, JAVELIN_COOLDOWN = 9.0, TAUNT_COOLDOWN = 3.5;
 
-export function createWeapons(scene, camera, arena, player, ui, audio, props, showcase) {
+export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, showcase) {
   const vmRoot = new THREE.Group(); camera.add(vmRoot);
   const mkMat = (c, r = 0.5, m = 0.5, ex = {}) =>
     new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, flatShading: true, ...ex });
@@ -97,7 +97,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, props, sh
       applyVis();
     }
   };
-  const ballistics = createBallistics(scene, camera, arena, player, props, showcase, ui, audio, mats, getTargets, () => net, popDmg, getParryState, recoverJavelin);
+  const ballistics = createBallistics(scene, camera, arena, player, gadgets, showcase, ui, audio, mats, getTargets, () => net, popDmg, getParryState, recoverJavelin);
 
   const isSlotOwned = (idx) => allowedSlots.includes(idx) && baseOwnedSlots.has(idx) && !(idx === 1 && javelinCooldown > 0);
   const getOwnedSlots = () => [0, 1, 2, 3].filter(isSlotOwned);
@@ -174,7 +174,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, props, sh
       if (!crossbowLoaded || attackCooldown > 0) return;
       crossbowLoaded = false; crossbowReloadTimer = CROSSBOW_RELOAD_TIME; reloadTickStage = 0;
       attackCooldown = 0.25; swingAnimDuration = 0.22; swingAnimTimer = 0.22;
-      launchProj('crossbow', 78, 75, 1, false);
+      launchProj('crossbow', 78, 50, 1, false);
       audio?.playCrossbowFire(); player.addShake?.(0.24, 0.15);
     }
   }

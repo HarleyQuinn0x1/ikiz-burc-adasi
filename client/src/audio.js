@@ -286,6 +286,14 @@ export function createAudio() {
     playNoiseSweep('lowpass', 920, 480, 1.4, 0.72, 0.22, 0.05);
   }
 
+  function setVolume(v) { if (master) master.gain.value = Math.max(0, Math.min(1, Number(v))); }
+  function playJumpPad() { playTone('triangle', 220, 760, 0.28, 0.36); playNoiseSweep('bandpass', 400, 1800, 2.0, 0.22, 0.24); }
+  function playSmokePop() { playTone('square', 280, 120, 0.06, 0.14); playNoiseSweep('bandpass', 1400, 320, 0.8, 0.85, 0.34, 0.03); }
+  function playPavisePlace() { playTone('triangle', 125, 48, 0.18, 0.48); playNoiseSweep('lowpass', 720, 180, 1.4, 0.15, 0.34); }
+  function playPaviseBreak() { playTone('triangle', 180, 52, 0.22, 0.46); playNoiseSweep('bandpass', 1100, 240, 1.8, 0.28, 0.48); }
+  function playShutterClick() { playNoiseSweep('highpass', 2400, 900, 2.2, 0.05, 0.42); playTone('sine', 1650, 620, 0.08, 0.28, 0.02); }
+  function playWeatherShift() { playNoiseSweep('lowpass', 480, 160, 1.0, 1.4, 0.26); playTone('sine', 130, 98, 1.2, 0.14); }
+
   function playFlagEvent(captured = false) {
     if (captured) {
       playTone('triangle', 523, 523, 0.16, 0.24, 0.0);
@@ -357,5 +365,12 @@ export function createAudio() {
     playHeadshotDing,
     playWarHorn,
     playFlagEvent,
+    setVolume,
+    playJumpPad,
+    playSmokePop,
+    playPavisePlace,
+    playPaviseBreak,
+    playShutterClick,
+    playWeatherShift,
   };
 }

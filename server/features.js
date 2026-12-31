@@ -1,11 +1,3 @@
-export const BARREL_SPOTS = [
-  [-1.9, 0, -4.5], [1.9, 0, 4.5],
-  [-16.5, 0, -2.5], [16.5, 0, 2.5],
-  [-8.5, 0, -21.5], [8.5, 0, 21.5],
-];
-export const BARREL_RESPAWN_MS = 30000;
-export const BARREL_RADIUS = 5.0;
-
 export const FLAG_BASES = {
   blue: { x: 0, y: 3.4, z: -31.8 },
   red: { x: 0, y: 3.4, z: 31.8 },
@@ -18,61 +10,6 @@ export const BURN_TICK_MS = 1000;
 export const BURN_TICK_DMG = 6;
 export const JAVELIN_COOLDOWN_MS = 9000;
 export const TAUNT_COOLDOWN_MS = 3500;
-
-export function initRoomBarrels(room) {
-  room.barrels = BARREL_SPOTS.map(([x, y, z], i) => ({
-    id: `br_${i}`, x, y, z, hp: 2, active: true, respawnAt: 0,
-  }));
-  return room.barrels;
-}
-
-export function handleBarrelHit(room, attacker, payload, now, io, applyDamageFn, isFriendlyOff) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
-  if (!Array.isArray(room.barrels) || !room.barrels.length) initRoomBarrels(room);
-  const barrel = room.barrels.find((b) => b.id === payload?.barrelId);
-  if (!barrel || !barrel.active) return { ok: false, reason: 'inactive' };
-  const instant = Boolean(payload?.flaming || payload?.weapon === 'cannon' || payload?.weapon === 'barrel');
-  barrel.hp = instant ? 0 : Math.max(0, barrel.hp - 1);
-  if (barrel.hp > 0) return { ok: true, exploded: false, hp: barrel.hp };
-
-  const detonate = (b) => {
-    if (!b.active) return;
-    b.active = false; b.hp = 0; b.respawnAt = now + BARREL_RESPAWN_MS;
-    const pt = { x: b.x, y: b.y + 0.6, z: b.z };
-    io.to(room.code).emit('combat:barrelExplode', {
-      barrelId: b.id, ownerId: attacker?.id || null, point: pt, barrels: room.barrels,
-    });
-    for (const p of Array.from(room.players.values())) {
-      if (!p.alive || now < (p.spawnProtectUntil || 0)) continue;
-      if (attacker && p.id === attacker.id && !payload?.selfHit) continue;
-      if (attacker && isFriendlyOff(room, attacker, p)) continue;
-      const dx = p.x - pt.x, dy = (p.y + 0.9) - pt.y, dz = p.z - pt.z;
-      const d = Math.hypot(dx, dy, dz);
-      if (d > BARREL_RADIUS) continue;
-      const ratio = 1 - d / BARREL_RADIUS;
-      const dmg = Math.round(35 + 45 * ratio);
-      const hLen = Math.hypot(dx, dz) || 1;
-      const kb = { x: (dx / hLen) * (12 + 4 * ratio), y: 5.2, z: (dz / hLen) * (12 + 4 * ratio) };
-      applyDamageFn(room, attacker, p, dmg, 'barrel', kb, pt, now, io, { headshot: false });
-    }
-    for (const other of room.barrels) {
-      if (other.active && Math.hypot(other.x - b.x, other.z - b.z) <= BARREL_RADIUS) detonate(other);
-    }
-  };
-  detonate(barrel);
-  return { ok: true, exploded: true };
-}
-
-export function stepRoomBarrels(room, now, io) {
-  if (!room || !Array.isArray(room.barrels) || !room.barrels.length) return;
-  let changed = false;
-  for (const b of room.barrels) {
-    if (!b.active && b.respawnAt > 0 && now >= b.respawnAt) {
-      b.active = true; b.hp = 2; b.respawnAt = 0; changed = true;
-    }
-  }
-  if (changed) io.to(room.code).emit('barrels:sync', { barrels: room.barrels });
-}
 
 export function applyBurn(victim, attackerId, now) {
   if (!victim) return;
@@ -145,12 +82,8 @@ export function stepRoomFlags(room, now, io, endMatchFn) {
       io.to(room.code).emit('ctf:event', { type: 'returned', team: ft, text: `${label} bayrağı üsse döndü!` });
     } else if (flag.state === 'carried') {
       const c = room.players.get(flag.carrierId);
-      if (!c || !c.alive) {
-        resetFlagHome(flag); dirty = true;
-      } else {
-        flag.x = c.x; flag.y = c.y; flag.z = c.z;
-        if (c.ownedSlots?.has(0)) c.weaponSlot = 0;
-      }
+      if (!c || !c.alive) { resetFlagHome(flag); dirty = true; }
+      else { flag.x = c.x; flag.y = c.y; flag.z = c.z; if (c.ownedSlots?.has(0)) c.weaponSlot = 0; }
     }
   }
   for (const p of Array.from(room.players.values())) {
@@ -161,7 +94,6 @@ export function stepRoomFlags(room, now, io, endMatchFn) {
     const eLabel = enemyTeam === 'blue' ? 'Jandarma' : 'TSK Kara';
     const oLabel = p.team === 'blue' ? 'Jandarma' : 'TSK Kara';
 
-    // Capture check
     if (enemyFlag.carrierId === p.id && ownFlag.state === 'home') {
       if (Math.hypot(p.x - ownBase.x, p.z - ownBase.z) <= 2.6 && Math.abs(p.y - ownBase.y) <= 2.0) {
         room.scores[p.team] = (room.scores[p.team] || 0) + 1;
@@ -173,12 +105,10 @@ export function stepRoomFlags(room, now, io, endMatchFn) {
         continue;
       }
     }
-    // Return own dropped flag
     if (ownFlag.state === 'dropped' && Math.hypot(p.x - ownFlag.x, p.z - ownFlag.z) <= 2.3 && Math.abs(p.y - ownFlag.y) <= 1.8) {
       resetFlagHome(ownFlag); dirty = true;
       io.to(room.code).emit('ctf:event', { type: 'returned', team: p.team, text: `${p.name}, ${oLabel} bayrağını kurtardı!` });
     }
-    // Pick up enemy home/dropped flag
     if ((enemyFlag.state === 'home' || enemyFlag.state === 'dropped') && !getCarriedFlagTeam(room, p.id)) {
       if (Math.hypot(p.x - enemyFlag.x, p.z - enemyFlag.z) <= 2.3 && Math.abs(p.y - enemyFlag.y) <= 1.8) {
         enemyFlag.state = 'carried'; enemyFlag.carrierId = p.id; enemyFlag.dropAt = 0; dirty = true;
@@ -209,23 +139,28 @@ export function handleTaunt(room, player, now, io) {
   return { ok: true };
 }
 
-export function buildKillMessage({ killerName, victimName, weapon, headshot, distance, fellInPit, deflected }) {
-  if (!killerName) return `${victimName} yüzme bilmediğini unuttu! 🌊`;
+export function buildKillMessage({ killerName, victimName, weapon, headshot, distance, fellInPit, deflected, bountyKill }) {
+  if (!killerName) return `${victimName} götü kollayamadı, denize uçtu! 🌊`;
+  if (bountyKill) return `👑 ${killerName}, kral ${victimName}'yi tahttan siktir etti! (+2 PUAN)`;
   if (fellInPit) {
     return weapon === 'spear'
-      ? `${killerName}, ${victimName}'yi mızrakla balıklara yolladı! 🔱🌊`
-      : `${killerName}, ${victimName}'yi suya tekmeledi! 🌊`;
+      ? `${killerName}, ${victimName}'yi mızrakla götten dürtüp denize yolladı! 🔱🌊`
+      : `${killerName}, ${victimName}'yi suya siktir etti! 🌊`;
   }
-  if (deflected) return `${killerName}, ${victimName}'nin kendi okunu iade etti! ⚡`;
-  if (weapon === 'barrel') return `${killerName}, ${victimName}'yi barutla uzaya yolladı! 🛢️`;
-  if (weapon === 'burn') return `${killerName}, ${victimName}'yi mangala çevirdi! 🔥`;
-  if (weapon === 'log') return `${killerName}, ${victimName}'yi tomrukla dümdüz etti! 🪵`;
-  if (weapon === 'cannon') return `${killerName}, ${victimName}'yi topla yörüngeye oturttu! 💣`;
-  if (weapon === 'javelin' && headshot) return `${killerName}, ${victimName}'yi ${distance}m'den mızrakla kafadan şişledi! 🔱🎯`;
-  if (weapon === 'javelin') return `${killerName}, ${victimName}'yi ${distance}m'den şiş kebap yaptı! 🔱`;
-  if (headshot && distance >= 12) return `${killerName}, ${victimName}'yi ${distance}m'den kafadan avladı! 🎯`;
-  if (headshot) return `${killerName}, ${victimName}'nin miğferini deldi! 🔔`;
-  return `${killerName}, ${victimName}'yi alt etti`;
+  if (deflected) return `${killerName}, ${victimName}'nin okunu götüne geri soktu! ⚡`;
+  if (weapon === 'burn') return `${killerName}, ${victimName}'nin götünü tutuşturdu! 🔥`;
+  if (weapon === 'log') return `${killerName}, ${victimName}'yi tomrukla anasını sikti! 🪵`;
+  if (weapon === 'cannon') return `${killerName}, ${victimName}'yi topla ebesinin amına yolladı! 💣`;
+  if (weapon === 'javelin' && headshot) return `${killerName}, ${victimName}'yi ${distance}m'den alnının ortasından mızrakla sikti! 🔱🎯`;
+  if (weapon === 'javelin') return `${killerName}, ${victimName}'ye ${distance}m'den mızrağı götten soktu! 🔱`;
+  if (headshot && distance >= 12) return `${killerName}, ${victimName}'yi ${distance}m'den kafasından sikti attı! 🎯`;
+  if (headshot) return `${killerName}, ${victimName}'nin kafasını götten patlattı! 🔔`;
+  const lines = [
+    `${killerName}, ${victimName}'yi götten yedi! 🍑`,
+    `${killerName}, ${victimName}'nin amına koydu! 💀`,
+    `${killerName}, ${victimName}'yi sikti attı! ⚔️`,
+  ];
+  return lines[Math.floor(Math.random() * lines.length)];
 }
 
 export function buildTop4Showcase(room) {
@@ -233,19 +168,20 @@ export function buildTop4Showcase(room) {
     const kills = p.kills || 0, deaths = p.deaths || 0, hs = p.headshots || 0;
     const kd = +(kills / Math.max(1, deaths)).toFixed(2);
     const hsPct = kills > 0 ? Math.round((hs / kills) * 100) : 0;
-    let title = 'Köprü Kasabı', pose = 0;
-    if ((p.captures || 0) > 0) title = 'Bayrak Kahramanı';
-    else if (hsPct >= 40 && kills >= 2) title = 'Kafa Avcısı';
-    else if ((p.barrelKills || 0) > 0) title = 'Barut Delisi';
-    else if ((p.javelinKills || 0) > 0) title = 'Mızrak Ustası';
-    else if ((p.taunts || 0) >= 2) title = 'Savaş Borazancısı';
-    else if (deaths === 0 && kills > 0) title = 'Ölümsüz Şövalye';
-    else if (kills === 0) title = 'Tatilci Şövalye';
-    else if (kills >= 3) title = 'Ada Efsanesi';
+    let title = 'Bela Siken';
+    if ((p.captures || 0) > 0) title = 'Bayrak Siken';
+    else if (hsPct >= 40 && kills >= 2) title = 'Göt Avcısı';
+    else if ((p.javelinKills || 0) > 0) title = 'Mızrak Saplayıcı';
+    else if ((p.taunts || 0) >= 2) title = 'Borazan Pezevengi';
+    else if (deaths === 0 && kills > 0) title = 'Amına Koyan';
+    else if (kills === 0) title = 'Kuru Göt';
+    else if (kills >= 3) title = 'Sikiş Makinesi';
+    p.epithet = title;
     return {
       id: p.id, name: p.name, team: p.team, color: p.color,
+      hat: p.hat || 'none', cape: p.cape || 'none',
       kills, deaths, kd, hsPct, bestDist: p.bestKillDist || 0,
-      captures: p.captures || 0, taunts: p.taunts || 0, title, pose,
+      captures: p.captures || 0, taunts: p.taunts || 0, title,
     };
   });
   arr.sort((a, b) => b.kd - a.kd || b.kills - a.kills || b.captures - a.captures || a.deaths - b.deaths || a.name.localeCompare(b.name));

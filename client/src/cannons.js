@@ -8,7 +8,7 @@ const BLAST_RADIUS = 4.2;
 const CANNON_COOLDOWN_SEC = 3.0;
 
 /** Pooled castle cannons: cannonball fire, human-cannonball self-launch, bursts & arc preview. */
-export function createCannons(scene, camera, arena, player, weapons, network, ui, audio, props) {
+export function createCannons(scene, camera, arena, player, weapons, network, ui, audio, gadgets) {
   const cannonCooldowns = {};
   const ballGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.34, 6);
   const ballCapGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
@@ -110,11 +110,11 @@ export function createCannons(scene, camera, arena, player, weapons, network, ui
         b.active = false; b.mesh.visible = false;
         if (b.isLocal) {
           triggerExplosionVfx(hit.point);
-          if (props?.barrels) {
-            for (const br of props.barrels) {
-              if (br.active && Math.hypot(br.x - hit.point.x, br.z - hit.point.z) <= BLAST_RADIUS) {
-                if (network.isInMatch()) network.sendBarrelHit(br.id, true, 'cannon');
-                else props.damageBarrelLocal(br, true, 'cannon', arena, player, ui);
+          if (gadgets?.pavises) {
+            for (const pv of gadgets.pavises) {
+              if (pv.active && Math.hypot(pv.x - hit.point.x, pv.z - hit.point.z) <= BLAST_RADIUS) {
+                if (network.isInMatch()) network.sendPaviseHit(pv.id, 200, 'cannon');
+                else gadgets.damagePaviseLocal(pv, 200, 'cannon');
               }
             }
           }

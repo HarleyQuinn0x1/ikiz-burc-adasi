@@ -4,8 +4,8 @@ import { buildKnightMesh } from './knightMesh.js';
 const RAGDOLL_POOL = 6;
 const SHOWCASE_XS = [-2.25, -0.75, 0.75, 2.25];
 
-/** Manages pooled exaggerated kill ragdolls + CS2-style live 3D Top-4 K/D bridge showcase. */
-export function createShowcase(scene, camera) {
+/** Manages pooled kill ragdolls, TF2-style 2s Freeze-Cam & CS2-style live 3D Top-4 K/D showcase. */
+export function createShowcase(scene, camera, audio, ui, player) {
   const ragdollPool = Array.from({ length: RAGDOLL_POOL }, () => ({
     active: false, mesh: null, t: 0, dur: 3.4,
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
@@ -17,10 +17,14 @@ export function createShowcase(scene, camera) {
   scene.add(podiumGroup);
   let active = false, showcaseTime = 0, actors = [];
 
-  function spawnRagdoll({ x = 0, y = 0, z = 0, yaw = 0, color = '#d93838', team = 'ffa', knockback = null, headshot = false }) {
+  // TF2-style Freeze-Cam state
+  let freezeActive = false, freezeTime = 0, freezeDur = 2.0, freezeOnDone = null;
+  const freezeStartPos = new THREE.Vector3(), freezeGoalPos = new THREE.Vector3(), freezeTargetPos = new THREE.Vector3();
+
+  function spawnRagdoll({ x = 0, y = 0, z = 0, yaw = 0, color = '#d93838', team = 'ffa', hat = 'none', cape = 'none', knockback = null, headshot = false }) {
     const slot = ragdollPool.find((r) => !r.active) || ragdollPool[0];
     if (slot.mesh) { scene.remove(slot.mesh.root); slot.mesh.teamMat.dispose(); slot.mesh.hitBoxMat.dispose(); slot.mesh = null; }
-    slot.mesh = buildKnightMesh(scene, color, team);
+    slot.mesh = buildKnightMesh(scene, color, team, { hat, cape });
     slot.mesh.root.position.set(x, y + 0.3, z);
     slot.mesh.root.rotation.set(0, yaw, 0);
     slot.active = true; slot.t = 0; slot.dur = 3.2;
@@ -35,6 +39,32 @@ export function createShowcase(scene, camera) {
     slot.spin.z = (headshot ? 9 : 6) * (Math.random() < 0.5 ? 1 : -1);
   }
 
+  function startFreezeCam({ killerPos, killerName, funnyText, onDone }) {
+    if (!killerPos) { onDone?.(); return; }
+    freezeActive = true; freezeTime = 0; freezeOnDone = onDone || null;
+    freezeStartPos.copy(camera.position);
+    freezeTargetPos.set(killerPos.x, killerPos.y + 1.25, killerPos.z);
+    const dx = camera.position.x - killerPos.x, dz = camera.position.z - killerPos.z;
+    const dl = Math.hypot(dx, dz) || 1;
+    freezeGoalPos.set(
+      killerPos.x + (dx / dl) * 4.2,
+      Math.max(1.25, killerPos.y + 1.6),
+      killerPos.z + (dz / dl) * 4.2
+    );
+    audio?.playShutterClick?.();
+    ui?.showFreezeCam?.(killerName, funnyText);
+  }
+
+  function stopFreezeCam(runCallback = true) {
+    if (!freezeActive) return;
+    freezeActive = false; freezeTime = 0;
+    camera.fov = player?.getBaseFov?.() || 75;
+    camera.updateProjectionMatrix();
+    ui?.hideFreezeCam?.();
+    const cb = freezeOnDone; freezeOnDone = null;
+    if (runCallback && cb) cb();
+  }
+
   function clearShowcaseActors() {
     for (const a of actors) {
       podiumGroup.remove(a.mesh.root);
@@ -45,20 +75,20 @@ export function createShowcase(scene, camera) {
   }
 
   function showTop4(list = []) {
+    stopFreezeCam(false);
     clearShowcaseActors();
     const items = Array.isArray(list) ? list.slice(0, 4) : [];
     if (!items.length) return;
     active = true; showcaseTime = 0;
     podiumGroup.visible = true;
-
     const count = items.length;
     const offsets = count === 1 ? [0] : count === 2 ? [-1.05, 1.05] : count === 3 ? [-1.6, 0, 1.6] : SHOWCASE_XS;
     items.forEach((p, idx) => {
-      const mesh = buildKnightMesh(podiumGroup, p.color || '#2b6cb0', p.team || 'ffa');
+      const mesh = buildKnightMesh(podiumGroup, p.color || '#2b6cb0', p.team || 'ffa', { hat: p.hat || 'none', cape: p.cape || 'none' });
       const x = offsets[idx] ?? 0;
-      const baseZ = idx === 0 ? 7.9 : 7.3; // MVP stands slightly forward!
+      const baseZ = idx === 0 ? 7.9 : 7.3;
       mesh.root.position.set(x, 0.02, baseZ);
-      mesh.root.rotation.y = Math.PI; // face +Z toward camera at Z=12.6
+      mesh.root.rotation.y = Math.PI;
       const wSlot = idx % 4;
       for (let i = 0; i < 4; i++) mesh.heldWeapons[i].visible = i === wSlot;
       mesh.hitBox.visible = false;
@@ -68,13 +98,13 @@ export function createShowcase(scene, camera) {
   }
 
   function hideTop4() {
+    stopFreezeCam(false);
     active = false;
     podiumGroup.visible = false;
     clearShowcaseActors();
   }
 
   function update(dt) {
-    // Update flying exaggerated ragdolls
     for (let i = 0; i < ragdollPool.length; i++) {
       const r = ragdollPool[i]; if (!r.active || !r.mesh) continue;
       r.t += dt;
@@ -97,9 +127,21 @@ export function createShowcase(scene, camera) {
       r.mesh.armPivot.rotation.set(-2.2, Math.sin(r.t * 14) * 0.6, 0.5);
     }
 
+    if (freezeActive) {
+      freezeTime += dt;
+      const k = Math.min(1, freezeTime / 0.35);
+      const ease = 1 - Math.pow(1 - k, 3);
+      camera.position.lerpVectors(freezeStartPos, freezeGoalPos, ease);
+      const baseFov = player?.getBaseFov?.() || 75;
+      camera.fov = baseFov + (46 - baseFov) * ease;
+      camera.updateProjectionMatrix();
+      camera.lookAt(freezeTargetPos);
+      if (freezeTime >= freezeDur) stopFreezeCam(true);
+      return;
+    }
+
     if (!active) return;
     showcaseTime += dt;
-    // Heroic CS2-style camera on the sunlit bridge looking north at the 4 knights + Blue Castle
     const swayX = Math.sin(showcaseTime * 0.45) * 0.45;
     camera.position.set(swayX, 1.9, 13.0);
     camera.rotation.order = 'YXZ';
@@ -108,28 +150,24 @@ export function createShowcase(scene, camera) {
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i], m = a.mesh, t = showcaseTime;
       if (a.pose === 0) {
-        // #1 MVP: excited victory jump + double arm pump!
         m.root.position.set(a.x, 0.02 + Math.abs(Math.sin(t * 5.2)) * 0.45, a.baseZ);
         m.root.rotation.y = Math.PI + Math.sin(t * 2.1) * 0.25;
         m.armPivot.rotation.set(-2.35 + Math.sin(t * 9.5) * 0.45, 0.2, 0.25);
         m.leftArmPivot.rotation.set(-2.25 + Math.cos(t * 9.5) * 0.45, -0.2, -0.25);
         m.leftLeg.rotation.x = Math.sin(t * 10.4) * 0.45; m.rightLeg.rotation.x = -Math.sin(t * 10.4) * 0.45;
       } else if (a.pose === 1) {
-        // #2: confident hip sway + heroic weapon salute!
         m.root.position.set(a.x, 0.02 + Math.abs(Math.sin(t * 3.2)) * 0.12, a.baseZ);
         m.root.rotation.y = Math.PI + Math.sin(t * 1.8) * 0.35;
         m.armPivot.rotation.set(-1.35 + Math.sin(t * 3.6) * 0.25, 0.35, -0.2);
         m.leftArmPivot.rotation.set(0.15, 0, -0.35 + Math.sin(t * 3.6) * 0.18);
         m.leftLeg.rotation.x = Math.sin(t * 3.6) * 0.22; m.rightLeg.rotation.x = -Math.sin(t * 3.6) * 0.22;
       } else if (a.pose === 2) {
-        // #3: silly crab-hop + cheerful wave!
         m.root.position.set(a.x + Math.sin(t * 2.8) * 0.24, 0.02 + Math.abs(Math.sin(t * 7.2)) * 0.22, a.baseZ);
         m.root.rotation.y = Math.PI + Math.sin(t * 2.8) * 0.4;
         m.armPivot.rotation.set(-2.6, 0, 0.55 + Math.sin(t * 11.5) * 0.55);
         m.leftArmPivot.rotation.set(-0.5, 0, -0.7 + Math.sin(t * 7.2) * 0.3);
         m.leftLeg.rotation.z = 0.22; m.rightLeg.rotation.z = -0.22;
       } else {
-        // #4: goofy dizzy spin + arm flail with stun bar!
         m.root.position.set(a.x, 0.02 + Math.abs(Math.sin(t * 4.5)) * 0.16, a.baseZ);
         m.root.rotation.y = Math.PI + t * 2.8;
         m.armPivot.rotation.set(-1.7 + Math.sin(t * 10) * 0.65, 0, 0.85);
@@ -139,5 +177,10 @@ export function createShowcase(scene, camera) {
     }
   }
 
-  return { spawnRagdoll, showTop4, hideTop4, isActive: () => active, update };
+  return {
+    spawnRagdoll, startFreezeCam, stopFreezeCam, showTop4, hideTop4,
+    isFreezeActive: () => freezeActive,
+    isActive: () => active || freezeActive,
+    update,
+  };
 }

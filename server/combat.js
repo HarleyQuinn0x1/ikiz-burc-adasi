@@ -3,6 +3,7 @@ import {
   WEAPON_NAME_BY_SLOT, evaluateMatchProgress, getMode, isWeaponAllowed,
 } from './gameModes.js';
 import { JAVELIN_COOLDOWN_MS, applyBurn, buildKillMessage, dropFlagForPlayer } from './features.js';
+import { updateCrownLeader } from './tactics.js';
 
 export const PARRY_WINDOW_MS = 280;
 export const PERFECT_PARRY_MS = 130;
@@ -43,25 +44,28 @@ export function applyDamageAndKill(room, attacker, victim, damage, weapon, knock
     weapon, headshot, knockback: knockback || { x: 0, y: 0, z: 0 }, point: point || { x: victim.x, y: victim.y + 1.1, z: victim.z },
   });
   if (victim.hp <= 0 && victim.alive) {
-    victim.alive = false; victim.deaths += 1; victim.shield = 0; victim.spawnProtectUntil = 0;
+    victim.alive = false; victim.deaths += 1; victim.streak = 0; victim.shield = 0; victim.spawnProtectUntil = 0;
     victim.parryUntil = 0; victim.stunUntil = 0; victim.burnUntil = 0; victim.javelinThrownUntil = 0;
     victim.ownedSlots = new Set(); victim.weaponSlot = -1;
     dropFlagForPlayer(room, victim, Boolean(meta.fellInPit || weapon === 'pit'), now, io);
     const isTeamKill = attacker && mode.isTeam && attacker.id !== victim.id && attacker.team === victim.team;
     const distance = attacker && attacker.id !== victim.id ? Math.round(dist3(attacker, victim)) : 0;
+    const bountyKill = Boolean(!mode.isTeam && attacker && attacker.id !== victim.id && room.crownPlayerId === victim.id);
     if (attacker && attacker.id !== victim.id && !isTeamKill) {
-      attacker.kills += 1;
+      attacker.kills += bountyKill ? 2 : 1;
+      attacker.streak = (attacker.streak || 0) + 1;
       if (headshot) attacker.headshots = (attacker.headshots || 0) + 1;
-      if (weapon === 'barrel') attacker.barrelKills = (attacker.barrelKills || 0) + 1;
       if (weapon === 'javelin') attacker.javelinKills = (attacker.javelinKills || 0) + 1;
       attacker.bestKillDist = Math.max(attacker.bestKillDist || 0, distance);
       if (mode.isTeam && !mode.isDuel && !mode.isCtf && (attacker.team === 'blue' || attacker.team === 'red')) room.scores[attacker.team] += 1;
     }
+    const crownPlayerId = updateCrownLeader(room, !mode.isTeam);
     if (!mode.isDuel) victim.respawnAt = now + RESPAWN_DELAY_MS;
-    const funnyText = buildKillMessage({ killerName: attacker ? attacker.name : null, victimName: victim.name, weapon, headshot, distance, fellInPit: Boolean(meta.fellInPit || weapon === 'pit'), deflected: Boolean(meta.deflected) });
+    const funnyText = buildKillMessage({ killerName: attacker ? attacker.name : null, victimName: victim.name, weapon, headshot, distance, fellInPit: Boolean(meta.fellInPit || weapon === 'pit'), deflected: Boolean(meta.deflected), bountyKill });
     io.to(room.code).emit('combat:kill', {
       killerId: attacker ? attacker.id : null, killerName: attacker ? attacker.name : null, killerTeam: attacker ? attacker.team : null,
-      victimId: victim.id, victimName: victim.name, victimTeam: victim.team, weapon, headshot, distance, funnyText,
+      killerPos: attacker ? { x: attacker.x, y: attacker.y, z: attacker.z } : null,
+      victimId: victim.id, victimName: victim.name, victimTeam: victim.team, weapon, headshot, distance, funnyText, bountyKill, crownPlayerId,
       knockback: knockback || { x: 0, y: 0, z: 0 },
     });
     evaluateMatchProgress(room, now, io);
@@ -152,8 +156,10 @@ export function handleProjectileHit(room, attacker, payload, now, io) {
     return { ok: true, deflected: true, perfect };
   }
   const headshot = Boolean(payload?.point && payload.point.y >= victim.y + 1.38);
-  const base = weapon === 'crossbow' || weapon === 'javelin' ? 75 : Math.round(20 + 35 * charge);
-  const damage = headshot ? Math.round(base * 1.6) : base;
+  let damage;
+  if (weapon === 'crossbow') damage = headshot ? 74 : 50;
+  else if (weapon === 'javelin') damage = headshot ? 120 : 75;
+  else { const base = Math.round(20 + 35 * charge); damage = headshot ? Math.round(base * 1.6) : base; }
   const dir = payload?.dir || {}, dLen = Math.hypot(dir.x || 0, dir.z || 0) || 1;
   const kbH = (weapon === 'javelin' ? 11.0 : weapon === 'crossbow' ? 6.5 : 3.2) * (headshot ? 1.5 : 1);
   const kbY = weapon === 'javelin' ? 2.2 : headshot ? 1.8 : 0.4;

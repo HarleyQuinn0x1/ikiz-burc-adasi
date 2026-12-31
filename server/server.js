@@ -11,28 +11,20 @@ import {
   handleProjectileFire, handleProjectileHit, isFriendlyFireBlocked, stepRoomLogs,
 } from './combat.js';
 import {
-  handleBarrelHit, handleJavelinPickup, handleTaunt,
-  stepRoomBarrels, stepRoomBurns, stepRoomFlags,
+  handleJavelinPickup, handleTaunt, stepRoomBurns, stepRoomFlags,
 } from './features.js';
+import {
+  handlePaviseHit, handlePavisePlace, handleSmokeThrow, stepRoomWeather,
+} from './tactics.js';
 import { endMatch, evaluateMatchProgress } from './gameModes.js';
 import {
-  canStartMatch,
-  createRoom,
-  getAllRooms,
-  getRoomBySocket,
-  joinRoom,
-  leaveRoom,
-  returnToLobby,
-  serializeRoom,
-  serializeSnapshot,
-  startMatch,
-  switchTeam,
-  toggleReady,
-  updateSettings,
+  canStartMatch, createRoom, getAllRooms, getRoomBySocket, joinRoom,
+  leaveRoom, returnToLobby, serializeRoom, serializeSnapshot, setCosmetics,
+  startMatch, switchTeam, toggleReady, updateSettings,
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-31-v8';
+const MAP_VERSION = '2026-12-31-v9';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -100,6 +92,14 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       ack?.({ ok: true, room: serializeRoom(room) });
     });
 
+    socket.on('room:setCosmetics', (patch, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return ack?.({ ok: false });
+      const res = setCosmetics(room, socket.id, patch);
+      if (res.ok) broadcastRoom(room);
+      ack?.(res);
+    });
+
     socket.on('room:switchTeam', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       const res = switchTeam(room, socket.id, payload?.team);
@@ -122,9 +122,9 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
         ack?.(check);
         return;
       }
-      const { spawns, pickups, hearts, shield, cannons, barrels, flags } = startMatch(room);
+      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises } = startMatch(room);
       broadcastRoom(room);
-      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, barrels, flags });
+      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, flags, weather, pavises });
       ack?.({ ok: true });
     });
 
@@ -134,9 +134,9 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
         ack?.({ ok: false, error: 'Sadece oda kurucusu yeniden başlatabilir.' });
         return;
       }
-      const { spawns, pickups, hearts, shield, cannons, barrels, flags } = startMatch(room);
+      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises } = startMatch(room);
       broadcastRoom(room);
-      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, barrels, flags });
+      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, flags, weather, pavises });
       ack?.({ ok: true });
     });
 
@@ -238,10 +238,22 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       ack?.(res);
     });
 
-    socket.on('combat:barrelHit', (payload, ack) => {
+    socket.on('combat:smokeThrow', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleBarrelHit(room, room.players.get(socket.id), payload, Date.now(), io, applyDamageAndKill, isFriendlyFireBlocked));
+      ack?.(handleSmokeThrow(room, room.players.get(socket.id), payload, Date.now(), io));
+    });
+
+    socket.on('combat:pavisePlace', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      ack?.(handlePavisePlace(room, room.players.get(socket.id), payload, Date.now(), io));
+    });
+
+    socket.on('combat:paviseHit', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      ack?.(handlePaviseHit(room, room.players.get(socket.id), payload, Date.now(), io));
     });
 
     socket.on('combat:javelinPickup', (payload, ack) => {
@@ -283,7 +295,7 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       if (room.status !== 'playing') continue;
       stepRoomLogs(room, now, io);
       stepRoomBurns(room, now, io, applyDamageAndKill);
-      stepRoomBarrels(room, now, io);
+      stepRoomWeather(room, now, io);
       stepRoomFlags(room, now, io, endMatch);
       evaluateMatchProgress(room, now, io);
       if (room.status === 'playing') {

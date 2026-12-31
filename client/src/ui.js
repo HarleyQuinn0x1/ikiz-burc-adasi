@@ -14,7 +14,9 @@ export function createUI(callbacks) {
   const healthCardEl = document.querySelector('.health-card'), hpDeltaPopEl = $('hp-delta-pop');
   const healthTrailEl = $('health-bar-trail'), healthFillEl = $('health-bar-fill'), healthValueEl = $('health-value');
   const shieldCardEl = document.querySelector('.shield-card'), shieldFillEl = $('shield-bar-fill'), shieldValueEl = $('shield-value');
-  const spawnProtectPillEl = $('spawn-protect-pill'), cannonPromptEl = $('cannon-prompt');
+  const spawnProtectPillEl = $('spawn-protect-pill'), cannonPromptEl = $('cannon-prompt'), crownPillEl = $('crown-pill');
+  const gadgetSmokeEl = $('gadget-smoke'), gadgetPaviseEl = $('gadget-pavise');
+  const freezeCamEl = $('freeze-cam'), fcKillerEl = $('fc-killer'), fcCaptionEl = $('fc-caption');
   const staminaFillEl = $('stamina-bar-fill'), staminaValueEl = $('stamina-value');
   const crosshairEl = $('crosshair'), hitmarkerEl = $('hitmarker');
   const weaponMeterEl = $('weapon-meter'), weaponMeterLabelEl = $('weapon-meter-label'), weaponMeterFillEl = $('weapon-meter-fill');
@@ -29,7 +31,8 @@ export function createUI(callbacks) {
   const screenEntry = $('screen-entry'), screenLobby = $('screen-lobby'), overlayEl = $('overlay'), screenMatchOver = $('screen-match-over');
   const connBadge = $('conn-badge'), nickInput = $('nick-input'), roomCodeInput = $('room-code-input'), entryError = $('entry-error');
   const lobbyCodeEl = $('lobby-code'), lobbyError = $('lobby-error');
-  const settingMode = $('setting-mode'), settingFF = $('setting-ff'), settingWeapon = $('setting-weapon');
+  const settingMode = $('setting-mode'), settingMap = $('setting-map'), settingFF = $('setting-ff'), settingWeapon = $('setting-weapon');
+  const soloMapSel = $('solo-map');
   const lobbyTeamsEl = $('lobby-teams'), lobbyFfaEl = $('lobby-ffa'), rosterBlue = $('roster-blue'), rosterRed = $('roster-red');
   const btnReady = $('btn-ready'), btnStart = $('btn-start-match'), btnRematch = $('btn-rematch');
 
@@ -69,10 +72,12 @@ export function createUI(callbacks) {
       cannonPromptEl?.classList.add('hidden');
       cannonPromptEl?.classList.remove('visible', 'cooling');
       ctfHudEl?.classList.add('hidden');
+      crownPillEl?.classList.add('hidden');
+      freezeCamEl?.classList.add('hidden');
       if (combatBannerEl) combatBannerEl.classList.remove('visible', 'parry');
       if (roundBannerEl) roundBannerEl.classList.remove('visible');
     }
-    hudEl?.classList.toggle('in-showcase', name === 'matchOver');
+    hudEl?.classList.toggle('in-showcase', name === 'matchOver'); hudEl?.classList.toggle('in-menu', name === 'entry' || name === 'lobby');
   };
 
   const isBotTest = Boolean(callbacks.isBotTest);
@@ -89,11 +94,12 @@ export function createUI(callbacks) {
   });
   $('btn-bot-create')?.addEventListener('click', () => { entryError.textContent = ''; callbacks.onBotCreateTest?.(getNick()); });
   $('btn-bot-join')?.addEventListener('click', () => { entryError.textContent = ''; callbacks.onJoinRoom?.('TEST', getNick()); });
-  $('btn-solo').addEventListener('click', () => { setScreen('playing'); matchHudEl.classList.add('hidden'); callbacks.onSoloStart?.(); });
+  $('btn-solo').addEventListener('click', () => { setScreen('playing'); matchHudEl.classList.add('hidden'); callbacks.onSoloStart?.(soloMapSel?.value || 'classic'); });
 
   $('btn-copy-code').addEventListener('click', () => { navigator.clipboard?.writeText(lobbyCodeEl.textContent).catch(() => {}); });
   $('btn-leave-room').addEventListener('click', () => { callbacks.onLeaveRoom?.(); setScreen('entry'); });
   settingMode.addEventListener('change', () => callbacks.onUpdateSettings?.({ mode: settingMode.value }));
+  settingMap?.addEventListener('change', () => callbacks.onUpdateSettings?.({ map: settingMap.value }));
   settingFF.addEventListener('change', () => callbacks.onUpdateSettings?.({ friendlyFire: settingFF.value === 'true' }));
   settingWeapon.addEventListener('change', () => callbacks.onUpdateSettings?.({ weaponMode: settingWeapon.value }));
   $('btn-join-blue').addEventListener('click', () => callbacks.onSwitchTeam?.('blue'));
@@ -258,9 +264,10 @@ export function createUI(callbacks) {
     const isHost = room.hostId === selfId, isTeam = room.settings.mode !== 'FFA';
     settingMode.value = room.settings.mode; settingFF.value = String(Boolean(room.settings.friendlyFire));
     settingWeapon.value = room.settings.weaponMode;
+    if (settingMap) { settingMap.value = room.settings.map || 'classic'; settingMap.disabled = !isHost; }
     settingMode.disabled = !isHost; settingFF.disabled = !isHost; settingWeapon.disabled = !isHost;
     lobbyTeamsEl.classList.toggle('hidden', !isTeam); lobbyFfaEl.classList.toggle('hidden', isTeam);
-    const rowHtml = (p) => `<div class="roster-item"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}${p.id === room.hostId ? ' 👑' : ''}</span>${p.ready ? '<span class="badge-ready">Hazır</span>' : '<span class="badge-wait">Bekliyor</span>'}</div>`;
+    const rowHtml = (p) => `<div class="roster-item"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}${p.id === room.hostId ? ' 👑' : ''}${p.epithet ? ` <span class="lobby-epithet">${esc(p.epithet)}</span>` : ''}</span>${p.ready ? '<span class="badge-ready">Hazır</span>' : '<span class="badge-wait">Bekliyor</span>'}</div>`;
     if (isTeam) {
       rosterBlue.innerHTML = room.players.filter((p) => p.team === 'blue').map(rowHtml).join('') || '<div class="badge-wait">Boş</div>';
       rosterRed.innerHTML = room.players.filter((p) => p.team === 'red').map(rowHtml).join('') || '<div class="badge-wait">Boş</div>';
@@ -311,6 +318,30 @@ export function createUI(callbacks) {
     weaponSlots[1]?.classList.toggle('cooldown', sec > 0);
   }
 
+  function setDuelMode(isDuel) { shieldCardEl?.classList.toggle('hidden', Boolean(isDuel)); }
+  function setCrownBadge(active) { crownPillEl?.classList.toggle('hidden', !active || activeScreen !== 'playing'); }
+  function updateGadgets(smokeCd, paviseCd) {
+    if (gadgetSmokeEl) {
+      const s = Math.ceil(smokeCd || 0);
+      gadgetSmokeEl.classList.toggle('cooling', s > 0);
+      const sp = gadgetSmokeEl.querySelector('span'); if (sp) sp.textContent = s > 0 ? `Sis (${s}s)` : 'Sis';
+    }
+    if (gadgetPaviseEl) {
+      const p = Math.ceil(paviseCd || 0);
+      gadgetPaviseEl.classList.toggle('cooling', p > 0);
+      const sp = gadgetPaviseEl.querySelector('span'); if (sp) sp.textContent = p > 0 ? `Siper (${p}s)` : 'Siper';
+    }
+  }
+  function showFreezeCam(killerName, caption) {
+    if (!freezeCamEl) return;
+    freezeCamEl.classList.remove('hidden', 'flash-done');
+    void freezeCamEl.offsetWidth;
+    freezeCamEl.classList.add('flash-done');
+    if (fcKillerEl) fcKillerEl.textContent = killerName || 'Düşman';
+    if (fcCaptionEl) fcCaptionEl.textContent = caption || 'Fotoğrafın çekildi!';
+  }
+  function hideFreezeCam() { freezeCamEl?.classList.add('hidden'); }
+
   function addKillFeed(data) {
     const icon = WEAPON_ICONS[data.weapon] || '⚔️';
     const kc = data.killerTeam === 'blue' ? 'kf-blue' : data.killerTeam === 'red' ? 'kf-red' : '';
@@ -344,7 +375,7 @@ export function createUI(callbacks) {
 
   return {
     updateFPS, updateVitals, updateShield, triggerShieldGain, setSpawnProtect, setCannonPrompt,
-    updateCtfHUD, setSpearCooldown,
+    updateCtfHUD, setSpearCooldown, setDuelMode, setCrownBadge, updateGadgets, showFreezeCam, hideFreezeCam,
     setPointerLocked, setPauseVisible, setConnectionStatus,
     getActiveScreen: () => activeScreen, showEntry: () => setScreen('entry'),
     showLobby, enterMatchUI, updateMatchHUD, updateScoreboard, addKillFeed, showMatchOver,

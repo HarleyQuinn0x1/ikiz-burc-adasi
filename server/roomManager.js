@@ -1,3 +1,4 @@
+import { CAPES, HATS, MAPS, pickLobbyEpithet } from './tactics.js';
 import {
   FFA_COLORS,
   TEAM_COLORS,
@@ -51,13 +52,15 @@ function makePlayer(socketId, name, room, team, isHost) {
     team: mode.isTeam ? team : 'ffa',
     color,
     ready: isHost,
-    kills: 0, deaths: 0, headshots: 0, bestKillDist: 0, taunts: 0, captures: 0, barrelKills: 0, javelinKills: 0,
+    kills: 0, deaths: 0, streak: 0, headshots: 0, bestKillDist: 0, taunts: 0, captures: 0, javelinKills: 0,
+    hat: 'none', cape: 'none', epithet: pickLobbyEpithet(room.players.size),
     ping: 0,
     x: 0, y: 0, z: 0, yaw: 0, pitch: -0.04, onGround: true,
     hp: 100, shield: 0, spawnProtectUntil: 0, alive: true,
     weaponSlot: -1, ownedSlots: new Set(), swinging: false, parrying: false, bowCharge: 0,
     parryUntil: 0, parryStartedAt: 0, parryCooldownUntil: 0, stunUntil: 0, respawnAt: 0,
     burnUntil: 0, burnNextTick: 0, javelinThrownUntil: 0, tauntUntil: 0, tauntCooldownUntil: 0,
+    smokeCooldownUntil: 0, paviseCooldownUntil: 0,
     lastAttackAt: 0, lastBowAt: 0, lastCrossbowAt: 0,
     lastAttackerId: null, lastAttackWeapon: null, lastAttackTime: 0,
   };
@@ -89,7 +92,7 @@ export function createRoom(socketId, nickname, requestedCode) {
     code,
     hostId: socketId,
     status: 'lobby',
-    settings: { mode: 'TDM_2V2', friendlyFire: false, weaponMode: 'ALL' },
+    settings: { mode: 'TDM_2V2', map: 'classic', friendlyFire: false, weaponMode: 'ALL' },
     players: new Map(),
     scores: { blue: 0, red: 0 },
     round: 1,
@@ -99,8 +102,11 @@ export function createRoom(socketId, nickname, requestedCode) {
     hearts: [],
     shield: null,
     cannons: [],
-    barrels: [],
     flags: null,
+    pavises: [],
+    crownPlayerId: null,
+    weather: 'day',
+    nextWeatherAt: 0,
   };
   const host = makePlayer(socketId, nickname, room, 'blue', true);
   room.players.set(socketId, host);
@@ -158,6 +164,9 @@ export function updateSettings(room, socketId, patch) {
   if (patch?.weaponMode && getWeaponMode(patch.weaponMode)) {
     room.settings.weaponMode = patch.weaponMode;
   }
+  if (patch?.map && MAPS[patch.map]) {
+    room.settings.map = patch.map;
+  }
 
   const mode = getMode(room.settings.mode);
   if (modeChanged) {
@@ -206,6 +215,15 @@ export function toggleReady(room, socketId) {
   return { ok: true, room };
 }
 
+export function setCosmetics(room, socketId, patch) {
+  if (!room) return { ok: false };
+  const p = room.players.get(socketId);
+  if (!p) return { ok: false };
+  if (patch?.hat && HATS.includes(patch.hat)) p.hat = patch.hat;
+  if (patch?.cape && CAPES.includes(patch.cape)) p.cape = patch.cape;
+  return { ok: true, hat: p.hat, cape: p.cape };
+}
+
 export function canStartMatch(room, socketId) {
   if (!room || room.hostId !== socketId) return { ok: false, error: 'Sadece oda kurucusu başlatabilir.' };
   const mode = getMode(room.settings.mode);
@@ -230,11 +248,11 @@ export function startMatch(room) {
   room.roundPhase = 'playing';
   room.nextRoundAt = 0;
   for (const p of room.players.values()) {
-    p.kills = 0; p.deaths = 0; p.headshots = 0; p.bestKillDist = 0;
-    p.taunts = 0; p.captures = 0; p.barrelKills = 0; p.javelinKills = 0;
+    p.kills = 0; p.deaths = 0; p.streak = 0; p.headshots = 0; p.bestKillDist = 0;
+    p.taunts = 0; p.captures = 0; p.javelinKills = 0;
   }
-  const { spawns, pickups, hearts, shield, cannons, logs, barrels, flags } = resetPlayersForRound(room);
-  return { spawns, pickups, hearts, shield, cannons, logs, barrels, flags };
+  const { spawns, pickups, hearts, shield, cannons, logs, flags, weather, pavises } = resetPlayersForRound(room);
+  return { spawns, pickups, hearts, shield, cannons, logs, flags, weather, pavises };
 }
 
 export function returnToLobby(room) {
@@ -249,8 +267,11 @@ export function returnToLobby(room) {
   room.cannons = [];
   room.logs = [];
   room.activeLogs = [];
-  room.barrels = [];
   room.flags = null;
+  room.pavises = [];
+  room.crownPlayerId = null;
+  room.weather = 'day';
+  room.nextWeatherAt = 0;
   for (const p of room.players.values()) {
     p.ready = p.id === room.hostId;
     p.alive = true;
@@ -275,14 +296,9 @@ export function serializeRoom(room) {
     round: room.round,
     roundPhase: room.roundPhase,
     players: Array.from(room.players.values()).map((p) => ({
-      id: p.id,
-      name: p.name,
-      team: p.team,
-      color: p.color,
-      ready: p.ready,
-      kills: p.kills,
-      deaths: p.deaths,
-      ping: p.ping,
+      id: p.id, name: p.name, team: p.team, color: p.color,
+      hat: p.hat || 'none', cape: p.cape || 'none', epithet: p.epithet || 'Bela Siken',
+      ready: p.ready, kills: p.kills, deaths: p.deaths, ping: p.ping,
     })),
   };
 }
@@ -309,6 +325,7 @@ export function serializeSnapshot(room, now) {
       burning: now < (p.burnUntil || 0),
       taunting: now < (p.tauntUntil || 0),
       carryingFlag: room.flags ? (room.flags.blue.carrierId === p.id ? 'blue' : room.flags.red.carrierId === p.id ? 'red' : null) : null,
+      hat: p.hat || 'none', cape: p.cape || 'none', hasCrown: room.crownPlayerId === p.id, streak: p.streak || 0,
       kills: p.kills,
       deaths: p.deaths,
       ping: p.ping,
@@ -320,6 +337,8 @@ export function serializeSnapshot(room, now) {
     round: room.round,
     roundPhase: room.roundPhase,
     scores: { ...room.scores },
+    weather: room.weather || 'day',
+    crownPlayerId: room.crownPlayerId || null,
     players,
   };
 }
