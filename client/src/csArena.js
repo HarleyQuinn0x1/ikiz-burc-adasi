@@ -56,7 +56,7 @@ export function createCsArena() {
   }
   const addCrate = (x, y, z, s = 1.35, mat = mats.crate) => {
     addBox(x - s * 0.5, x + s * 0.5, y, y + s, z - s * 0.5, z + s * 0.5, mat, { material: 'wood' });
-    addBox(x - s * 0.52, x + s * 0.52, y + s * 0.88, y + s, z - s * 0.52, z + s * 0.52, mats.trim, { collide: false, castShadow: false });
+    addBox(x - s * 0.52, x + s * 0.52, y + s * 0.86, y + s * 0.985, z - s * 0.52, z + s * 0.52, mats.trim, { collide: false, castShadow: false });
   };
 
   function addLetter(cx, y, cz, letter, rotY = 0) {
@@ -69,8 +69,8 @@ export function createCsArena() {
   function buildGeometry() {
     // Ground floor & outer desert perimeter
     addBox(-24, 24, -1.0, 0, -26, 26, mats.sand, { castShadow: false });
-    addBox(-24, 24, 0, 7.6, -26, -24.5, mats.wall);
-    addBox(-24, 24, 0, 7.6, 24.5, 26, mats.wall);
+    addBox(-23, 23, 0, 7.6, -26, -24.5, mats.wall);
+    addBox(-23, 23, 0, 7.6, 24.5, 26, mats.wall);
     addBox(-24.8, -23, 0, 7.6, -26, 26, mats.wall);
     addBox(23, 24.8, 0, 7.6, -26, 26, mats.wall);
     addBox(-24.5, 24.5, 7.2, 7.8, -26, -24.3, mats.trim, { collide: false, castShadow: false });
@@ -78,7 +78,7 @@ export function createCsArena() {
 
     // T Spawn elevated balcony (South, Y = 1.6) + two ramps to Mid/Long/Tunnels
     addBox(-11.5, 11.5, 0, 1.6, 15.8, 24.5, mats.siteFloor);
-    addBox(-11.5, 11.5, 1.48, 1.62, 15.65, 24.5, mats.trim, { collide: false, castShadow: false });
+    addBox(-11.6, 11.6, 1.42, 1.57, 15.65, 24.5, mats.trim, { collide: false, castShadow: false });
     addRamp(-3.8, 3.8, 11.4, 15.8, 0, 1.6, 'z', 1, mats.siteFloor);
     addRamp(-11.5, -6.5, 12.0, 15.8, 0, 1.6, 'z', 1, mats.siteFloor);
     addRamp(6.5, 11.5, 12.0, 15.8, 0, 1.6, 'z', 1, mats.siteFloor);
@@ -99,13 +99,13 @@ export function createCsArena() {
     addBox(-5.0, -0.85, 0, 3.6, -8.9, -8.1, mats.door, { material: 'wood' });
     addBox(0.85, 5.0, 0, 3.6, -8.9, -8.1, mats.door, { material: 'wood' });
     addBox(-5.0, 5.0, 3.6, 5.0, -9.0, -8.0, mats.wall);
-    addBox(-1.1, -0.82, 0, 3.6, -9.02, -7.98, mats.trim, { collide: false, castShadow: false });
-    addBox(0.82, 1.1, 0, 3.6, -9.02, -7.98, mats.trim, { collide: false, castShadow: false });
+    addBox(-1.1, -0.82, 0, 3.58, -9.02, -7.98, mats.trim, { collide: false, castShadow: false });
+    addBox(0.82, 1.1, 0, 3.58, -9.02, -7.98, mats.trim, { collide: false, castShadow: false });
 
     // Xbox & Catwalk (A Short, Y = 2.0) overlooking Mid -> A Site
     addCrate(-2.1, 0, 1.6, 1.4, mats.crate);
     addBox(-10.2, -4.8, 0, 2.0, -12.0, -2.0, mats.siteFloor);
-    addBox(-10.2, -4.8, 1.88, 2.02, -12.0, -2.0, mats.trim, { collide: false, castShadow: false });
+    addBox(-10.28, -4.72, 1.82, 1.97, -12.05, -1.95, mats.trim, { collide: false, castShadow: false });
     addBox(-5.2, -4.8, 2.0, 2.85, -10.8, -5.0, mats.wall);
     addRamp(-10.2, -5.2, -2.0, 3.5, 0, 2.0, 'z', -1, mats.siteFloor);
     addRamp(-12.5, -10.2, -11.5, -8.0, 1.6, 2.0, 'x', 1, mats.siteFloor);

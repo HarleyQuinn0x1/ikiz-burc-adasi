@@ -115,7 +115,7 @@ export function createArena() {
       addBox(-2.6, 2.6, -0.02, 0.02, 9 * s, 26 * s, mats.stoneTile, { collide: false, castShadow: false });
       addBox(-21, 21, -0.02, 0.015, 14.5 * s, 17.2 * s, mats.stoneTile, { collide: false, castShadow: false });
       for (const xs of [-1, 1]) {
-        addBox(14.5 * xs, 19.2 * xs, -0.02, 0.015, 9 * s, 17 * s, mats.stoneTile, { collide: false, castShadow: false });
+        addBox(14.5 * xs, 19.2 * xs, -0.02, 0.015, 9 * s, 14.5 * s, mats.stoneTile, { collide: false, castShadow: false });
         addBox(24 * xs, 25.1 * xs, -5.5, -1.6, 12 * s, 32 * s, mats.cliff, { collide: false, castShadow: false });
       }
     }
@@ -140,13 +140,13 @@ export function createArena() {
     }
     for (const [s, tMat] of [[-1, mats.blue], [1, mats.red]]) {
       addBox(-11, 11, 0, 3.4, 26 * s, 35 * s, mats.wallStone);
-      addBox(-11.15, 11.15, 3.2, 3.4, 25.92 * s, 35.12 * s, mats.stoneTrim, { collide: false, castShadow: false });
+      addBox(-11.15, 11.15, 3.16, 3.36, 25.92 * s, 35.12 * s, mats.stoneTrim, { collide: false, castShadow: false });
       addBox(-11, 11, 3.4, 4.35, 26 * s, 26.6 * s, mats.wallStone); addBox(-11, 11, 3.4, 4.4, 34.4 * s, 35.0 * s, mats.wallStone);
       for (const mx of [-9.4, -6.2, -3.0, 3.0, 6.2, 9.4]) addBox(mx - 0.8, mx + 0.8, 4.35, 5.1, 25.92 * s, 26.68 * s, mats.wallCap);
       for (const bx of [-8.8, -5.2, 5.2, 8.8]) addBox(bx - 0.45, bx + 0.45, 0, 3.1, 25.4 * s, 26 * s, mats.stoneTrim, { collide: false, castShadow: false });
-      addBox(-3.4, 3.4, 3.6, 4.7, 25.4 * s, 26.2 * s, mats.stoneTrim, { collide: false, castShadow: false });
-      addBox(-3.6, 3.6, 4.55, 4.95, 25.3 * s, 26.3 * s, mats.roofDark, { collide: false, castShadow: false });
-      addBox(-2.2, 2.2, 3.4, 4.95, 25.4 * s, 28.0 * s, mats.wallStone); addBox(-2.3, 2.3, 4.82, 4.95, 25.35 * s, 28.08 * s, mats.stoneTrim, { collide: false, castShadow: false });
+      addBox(-2.2, 2.2, 3.6, 4.7, 25.4 * s, 26.2 * s, mats.stoneTrim, { collide: false, castShadow: false });
+      addBox(-3.6, 3.6, 4.55, 4.90, 25.3 * s, 26.3 * s, mats.roofDark, { collide: false, castShadow: false });
+      addBox(-2.2, 2.2, 3.4, 4.95, 25.4 * s, 28.0 * s, mats.wallStone); addBox(-2.3, 2.3, 4.78, 4.91, 25.35 * s, 28.08 * s, mats.stoneTrim, { collide: false, castShadow: false });
       addBox(-2.2, 2.2, 0, 3.6, 25.88 * s, 26.0 * s, mats.iron, { collide: false, castShadow: false });
       for (const gx of [-1.5, -0.75, 0, 0.75, 1.5]) addBox(gx - 0.08, gx + 0.08, 0.1, 3.55, 25.78 * s, 25.88 * s, mats.roofDark, { collide: false, castShadow: false });
       addBox(-1.3, 1.3, 3.7, 4.6, 25.25 * s, 25.42 * s, tMat, { collide: false, castShadow: false });
@@ -163,7 +163,7 @@ export function createArena() {
         addBox(6.0 * xs, 8.2 * xs, 3.0, 3.2, 25.78 * s, 26.0 * s, mats.iron, { collide: false, castShadow: false });
         addBox(11 * xs, 15 * xs, 0, 3.4, 26 * s, 32 * s, mats.wallStone);
         addBox(14.5 * xs, 15 * xs, 3.4, 4.35, 26 * s, 32 * s, mats.wallStone);
-        addBox(11 * xs, 15 * xs, 3.4, 4.35, 31.5 * s, 32 * s, mats.wallStone);
+        addBox(11 * xs, 14.5 * xs, 3.4, 4.35, 31.5 * s, 32 * s, mats.wallStone);
         addRamp(11 * xs, 15 * xs, 17 * s, 26 * s, 0, 3.4, s, mats.bridge, mats.wallCap);
         const tx = 11.2 * xs, tz = 33.8 * s;
         colliders.push({ minX: Math.min(9.2 * xs, 13.2 * xs), maxX: Math.max(9.2 * xs, 13.2 * xs), minY: 0, maxY: 11.5, minZ: Math.min(31.8 * s, 35.8 * s), maxZ: Math.max(31.8 * s, 35.8 * s), material: 'stone' });

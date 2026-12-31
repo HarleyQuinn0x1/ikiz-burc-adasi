@@ -10,24 +10,34 @@ function getExtraGeos() {
   if (!cachedSaberExtra) {
     // Central fuller groove (kan oluğu) along curved Turkish saber spine
     const fShape = new THREE.Shape();
-    fShape.moveTo(-0.008, 0.08);
-    fShape.quadraticCurveTo(-0.003, 0.36, 0.022, 0.62);
-    fShape.lineTo(0.036, 0.61);
-    fShape.quadraticCurveTo(0.011, 0.35, 0.006, 0.08);
+    fShape.moveTo(-0.010, 0.08);
+    fShape.lineTo(-0.012, 0.22);
+    fShape.lineTo(-0.005, 0.44);
+    fShape.lineTo(0.010, 0.62);
+    fShape.lineTo(0.020, 0.62);
+    fShape.lineTo(0.006, 0.44);
+    fShape.lineTo(0.000, 0.22);
+    fShape.lineTo(0.002, 0.08);
     fShape.closePath();
-    const fuller = new THREE.ExtrudeGeometry(fShape, { depth: 0.018, bevelEnabled: false, curveSegments: 8 });
-    fuller.translate(0, 0, -0.009);
+    const fuller = new THREE.ExtrudeGeometry(fShape, { depth: 0.0212, bevelEnabled: false, curveSegments: 1 });
+    fuller.translate(0, 0, -0.0106);
 
     // Bright honed cutting edge strip tracing outer saber curve
     const eShape = new THREE.Shape();
-    eShape.moveTo(0.024, 0.02);
-    eShape.quadraticCurveTo(0.034, 0.34, 0.094, 0.69);
-    eShape.lineTo(0.114, 0.8);
-    eShape.lineTo(0.102, 0.802);
-    eShape.lineTo(0.076, 0.688);
-    eShape.quadraticCurveTo(0.02, 0.34, 0.014, 0.02);
+    eShape.moveTo(0.0272, 0.01);
+    eShape.lineTo(0.0232, 0.16);
+    eShape.lineTo(0.0252, 0.36);
+    eShape.lineTo(0.0392, 0.56);
+    eShape.lineTo(0.0612, 0.72);
+    eShape.lineTo(0.067, 0.86);
+    eShape.lineTo(0.055, 0.81);
+    eShape.lineTo(0.049, 0.72);
+    eShape.lineTo(0.028, 0.56);
+    eShape.lineTo(0.014, 0.36);
+    eShape.lineTo(0.012, 0.16);
+    eShape.lineTo(0.016, 0.01);
     eShape.closePath();
-    const edge = new THREE.ExtrudeGeometry(eShape, { depth: 0.006, bevelEnabled: false, curveSegments: 10 });
+    const edge = new THREE.ExtrudeGeometry(eShape, { depth: 0.006, bevelEnabled: false, curveSegments: 1 });
     edge.translate(0, 0, -0.003);
 
     cachedSaberExtra = { fuller, edge };
