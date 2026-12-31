@@ -74,6 +74,16 @@
         </div>
       </div>
 
+      <div id="cs-flash-overlay" aria-hidden="true"></div>
+      <div id="cs-scope" class="hidden" aria-hidden="true">
+        <div class="cs-scope-h"></div>
+        <div class="cs-scope-v"></div>
+        <div class="cs-scope-tick cs-t-l1"></div><div class="cs-scope-tick cs-t-l2"></div>
+        <div class="cs-scope-tick cs-t-r1"></div><div class="cs-scope-tick cs-t-r2"></div>
+        <div class="cs-scope-tick cs-t-u1"></div><div class="cs-scope-tick cs-t-d1"></div>
+        <div class="cs-scope-dot"></div>
+      </div>
+
       <div id="gadget-bar">
         <div id="gadget-smoke" class="gadget-slot"><kbd>Q</kbd><span>Sis</span></div>
         <div id="gadget-pavise" class="gadget-slot"><kbd>C</kbd><span>Siper</span></div>
@@ -84,6 +94,19 @@
         <div class="weapon-slot unowned"><kbd>3</kbd><span>Yay</span></div>
         <div class="weapon-slot unowned"><kbd>4</kbd><span>Arbalet</span></div>
         <div class="weapon-slot bat-slot unowned"><kbd>5</kbd><span>Majör Sopası</span></div>
+      </div>
+      <div id="cs-ammo-card">
+        <span id="cs-gun-name">AWP</span>
+        <strong id="cs-ammo-text">5 / 20</strong>
+        <small id="cs-reload-hint"></small>
+      </div>
+      <div id="cs-weapon-bar">
+        <div class="weapon-slot cs-slot active"><kbd>1</kbd><span>AWP</span></div>
+        <div class="weapon-slot cs-slot"><kbd>2</kbd><span>SMG</span></div>
+        <div class="weapon-slot cs-slot"><kbd>3</kbd><span>Tabanca</span></div>
+        <div class="weapon-slot cs-slot"><kbd>4</kbd><span>HE (1)</span></div>
+        <div class="weapon-slot cs-slot"><kbd>5</kbd><span>Flaş (2)</span></div>
+        <div class="weapon-slot cs-slot"><kbd>6</kbd><span>Sis (1)</span></div>
       </div>
 
       <div id="scoreboard" class="hidden">
@@ -97,7 +120,11 @@
       <div class="overlay-panel">
         <div class="team-accent-bar"><span class="accent-blue"></span><span class="accent-red"></span></div>
         <h1>101 WARS</h1>
-        <p class="subtitle">Jandarma Asayiş vs TSK Kara Kuvvetleri — Ada Savaşı</p>
+        <p class="subtitle">Jandarma Asayiş vs TSK Kara Kuvvetleri</p>
+        <div class="game-switcher">
+          <button id="game-tab-medieval" class="game-tab active" type="button">⚔️ 101 Wars</button>
+          <button id="game-tab-cs" class="game-tab" type="button">🔫 101 CS (Dust 2 Mini)</button>
+        </div>
         <div id="conn-badge" class="conn-badge offline">Sunucuya bağlanılıyor...</div>
 
         <div class="form-stack">
@@ -141,6 +168,13 @@
         </div>
 
         <div class="settings-grid">
+          <label>
+            <span>Oyun</span>
+            <select id="setting-game">
+              <option value="medieval">101 Wars</option>
+              <option value="cs">101 CS (Dust 2 Mini)</option>
+            </select>
+          </label>
           <label>
             <span>Oyun Modu</span>
             <select id="setting-mode">

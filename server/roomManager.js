@@ -61,7 +61,8 @@ function makePlayer(socketId, name, room, team, isHost) {
     parryUntil: 0, parryStartedAt: 0, parryCooldownUntil: 0, stunUntil: 0, respawnAt: 0,
     burnUntil: 0, burnNextTick: 0, javelinThrownUntil: 0, tauntUntil: 0, tauntCooldownUntil: 0,
     smokeCooldownUntil: 0, paviseCooldownUntil: 0,
-    lastAttackAt: 0, lastBowAt: 0, lastCrossbowAt: 0,
+    lastAttackAt: 0, lastBowAt: 0, lastCrossbowAt: 0, lastCsShotAt: 0,
+    csNades: { he: 1, flash: 2, smoke: 1 },
     lastAttackerId: null, lastAttackWeapon: null, lastAttackTime: 0,
   };
 }
@@ -79,7 +80,7 @@ export function getAllRooms() {
   return rooms.values();
 }
 
-export function createRoom(socketId, nickname, requestedCode) {
+export function createRoom(socketId, nickname, requestedCode, requestedGameType = 'medieval') {
   leaveRoom(socketId);
   const wantTest = String(requestedCode || '').trim().toUpperCase() === 'TEST';
   let code;
@@ -88,11 +89,12 @@ export function createRoom(socketId, nickname, requestedCode) {
   } else {
     code = generateCode();
   }
+  const gameType = requestedGameType === 'cs' ? 'cs' : 'medieval';
   const room = {
     code,
     hostId: socketId,
     status: 'lobby',
-    settings: { mode: 'TDM_2V2', crumblingBridge: false, friendlyFire: false, weaponMode: 'ALL' },
+    settings: { gameType, mode: 'TDM_2V2', crumblingBridge: false, friendlyFire: false, weaponMode: 'ALL' },
     players: new Map(),
     scores: { blue: 0, red: 0 },
     round: 1,
@@ -106,6 +108,7 @@ export function createRoom(socketId, nickname, requestedCode) {
     pavises: [],
     bridge: null,
     majorBat: null,
+    explodedNades: new Set(),
     crownPlayerId: null,
     weather: 'day',
     nextWeatherAt: 0,
@@ -165,6 +168,9 @@ export function updateSettings(room, socketId, patch) {
   }
   if (patch?.weaponMode && getWeaponMode(patch.weaponMode)) {
     room.settings.weaponMode = patch.weaponMode;
+  }
+  if (patch?.gameType === 'cs' || patch?.gameType === 'medieval') {
+    room.settings.gameType = patch.gameType;
   }
   if (typeof patch?.crumblingBridge === 'boolean') {
     room.settings.crumblingBridge = patch.crumblingBridge;

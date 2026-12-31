@@ -1,4 +1,6 @@
-const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', javelin: '🔱', bow: '🏹', crossbow: '🎯', major_bat: '⚾', cannon: '💣', log: '🪵', barrel: '🛢️', burn: '🔥', deflect: '⚡', pit: '🌊' };
+import { createCsHud } from './csHud.js';
+
+const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', javelin: '🔱', bow: '🏹', crossbow: '🎯', major_bat: '⚾', awp: '🎯', smg: '🔫', pistol: '🔫', he: '💣', flash: '⚡', cannon: '💣', log: '🪵', barrel: '🛢️', burn: '🔥', deflect: '⚡', pit: '🌊' };
 const MODE_LABELS = {
   FFA: 'FFA (Serbest)', TDM_2V2: '2v2 TDM', TDM_3V3: '3v3 TDM',
   DUEL_1V1: '1v1 Düello', DUEL_2V2: '2v2 Düello', DUEL_3V3: '3v3 Düello',
@@ -31,8 +33,9 @@ export function createUI(callbacks) {
   const screenEntry = $('screen-entry'), screenLobby = $('screen-lobby'), overlayEl = $('overlay'), screenMatchOver = $('screen-match-over');
   const connBadge = $('conn-badge'), nickInput = $('nick-input'), roomCodeInput = $('room-code-input'), entryError = $('entry-error');
   const lobbyCodeEl = $('lobby-code'), lobbyError = $('lobby-error');
-  const settingMode = $('setting-mode'), settingBridge = $('setting-bridge'), settingFF = $('setting-ff'), settingWeapon = $('setting-weapon');
-  const soloBridgeSel = $('solo-bridge');
+  const settingGame = $('setting-game'), settingMode = $('setting-mode'), settingBridge = $('setting-bridge'), settingFF = $('setting-ff'), settingWeapon = $('setting-weapon');
+  const soloBridgeSel = $('solo-bridge'), tabMed = $('game-tab-medieval'), tabCs = $('game-tab-cs'), csHud = createCsHud();
+  let selectedGame = 'medieval', csVolCb = null;
   const lobbyTeamsEl = $('lobby-teams'), lobbyFfaEl = $('lobby-ffa'), rosterBlue = $('roster-blue'), rosterRed = $('roster-red');
   const btnReady = $('btn-ready'), btnStart = $('btn-start-match'), btnRematch = $('btn-rematch');
 
@@ -53,32 +56,20 @@ export function createUI(callbacks) {
     }
   }
 
-  const setScreen = (name) => {
+  function setScreen(name) {
     activeScreen = name;
-    screenEntry.classList.toggle('hidden', name !== 'entry');
-    screenLobby.classList.toggle('hidden', name !== 'lobby');
-    screenMatchOver.classList.toggle('hidden', name !== 'matchOver');
-    matchHudEl.classList.toggle('hidden', name !== 'playing');
+    screenEntry.classList.toggle('hidden', name !== 'entry'); screenLobby.classList.toggle('hidden', name !== 'lobby');
+    screenMatchOver.classList.toggle('hidden', name !== 'matchOver'); matchHudEl.classList.toggle('hidden', name !== 'playing');
     if (name !== 'playing') {
-      overlayEl.classList.add('hidden');
-      crosshairEl.classList.remove('visible');
-      scoreboardEl.classList.add('hidden');
-      spectatorBannerEl.classList.remove('visible');
-      hudEl?.classList.remove('spectating');
-      dmgVignetteEl?.classList.remove('hit', 'low-hp');
-      spawnProtectPillEl?.classList.add('hidden');
-      spawnProtectPillEl?.classList.remove('visible');
-      healthCardEl?.classList.remove('protected');
-      cannonPromptEl?.classList.add('hidden');
-      cannonPromptEl?.classList.remove('visible', 'cooling');
-      ctfHudEl?.classList.add('hidden');
-      crownPillEl?.classList.add('hidden');
-      freezeCamEl?.classList.add('hidden');
-      if (combatBannerEl) combatBannerEl.classList.remove('visible', 'parry');
-      if (roundBannerEl) roundBannerEl.classList.remove('visible');
+      overlayEl.classList.add('hidden'); crosshairEl.classList.remove('visible'); scoreboardEl.classList.add('hidden');
+      spectatorBannerEl.classList.remove('visible'); hudEl?.classList.remove('spectating'); dmgVignetteEl?.classList.remove('hit', 'low-hp');
+      spawnProtectPillEl?.classList.add('hidden'); spawnProtectPillEl?.classList.remove('visible'); healthCardEl?.classList.remove('protected');
+      cannonPromptEl?.classList.add('hidden'); cannonPromptEl?.classList.remove('visible', 'cooling');
+      ctfHudEl?.classList.add('hidden'); crownPillEl?.classList.add('hidden'); freezeCamEl?.classList.add('hidden'); csHud.reset();
+      combatBannerEl?.classList.remove('visible', 'parry'); roundBannerEl?.classList.remove('visible');
     }
     hudEl?.classList.toggle('in-showcase', name === 'matchOver'); hudEl?.classList.toggle('in-menu', name === 'entry' || name === 'lobby');
-  };
+  }
 
   const isBotTest = Boolean(callbacks.isBotTest);
   const botTestBar = $('bot-test-bar');
@@ -94,24 +85,29 @@ export function createUI(callbacks) {
   });
   $('btn-bot-create')?.addEventListener('click', () => { entryError.textContent = ''; callbacks.onBotCreateTest?.(getNick()); });
   $('btn-bot-join')?.addEventListener('click', () => { entryError.textContent = ''; callbacks.onJoinRoom?.('TEST', getNick()); });
-  $('btn-solo').addEventListener('click', () => { setScreen('playing'); matchHudEl.classList.add('hidden'); callbacks.onSoloStart?.(soloBridgeSel?.value === 'true'); });
-
-  $('btn-copy-code').addEventListener('click', () => { navigator.clipboard?.writeText(lobbyCodeEl.textContent).catch(() => {}); });
+  const setGameType = (t) => {
+    selectedGame = t === 'cs' ? 'cs' : 'medieval'; const isCs = selectedGame === 'cs';
+    tabMed?.classList.toggle('active', !isCs); tabCs?.classList.toggle('active', isCs); hudEl?.classList.toggle('cs-mode', isCs);
+    if (soloBridgeSel) soloBridgeSel.style.visibility = isCs ? 'hidden' : 'visible';
+    if (settingBridge?.parentElement) settingBridge.parentElement.style.display = isCs ? 'none' : '';
+    if (settingGame) settingGame.value = selectedGame;
+    const opts = settingWeapon?.options;
+    if (opts?.length >= 3) { opts[1].text = isCs ? 'Sadece AWP' : 'Sadece Yakın Dövüş'; opts[2].text = isCs ? 'Sadece Tabanca' : 'Sadece Ok-Arbalet'; }
+  };
+  tabMed?.addEventListener('click', () => { setGameType('medieval'); callbacks.onSelectGame?.('medieval'); });
+  tabCs?.addEventListener('click', () => { setGameType('cs'); callbacks.onSelectGame?.('cs'); });
+  $('btn-solo').addEventListener('click', () => { setScreen('playing'); matchHudEl.classList.add('hidden'); callbacks.onSoloStart?.(soloBridgeSel?.value === 'true', selectedGame); });
+  $('btn-copy-code').addEventListener('click', () => navigator.clipboard?.writeText(lobbyCodeEl.textContent).catch(() => {}));
   $('btn-leave-room').addEventListener('click', () => { callbacks.onLeaveRoom?.(); setScreen('entry'); });
+  settingGame?.addEventListener('change', () => { setGameType(settingGame.value); callbacks.onUpdateSettings?.({ gameType: settingGame.value }); });
   settingMode.addEventListener('change', () => callbacks.onUpdateSettings?.({ mode: settingMode.value }));
   settingBridge?.addEventListener('change', () => callbacks.onUpdateSettings?.({ crumblingBridge: settingBridge.value === 'true' }));
   settingFF.addEventListener('change', () => callbacks.onUpdateSettings?.({ friendlyFire: settingFF.value === 'true' }));
   settingWeapon.addEventListener('change', () => callbacks.onUpdateSettings?.({ weaponMode: settingWeapon.value }));
-  $('btn-join-blue').addEventListener('click', () => callbacks.onSwitchTeam?.('blue'));
-  $('btn-join-red').addEventListener('click', () => callbacks.onSwitchTeam?.('red'));
-  btnReady.addEventListener('click', () => callbacks.onToggleReady?.());
-  btnStart.addEventListener('click', () => { lobbyError.textContent = ''; callbacks.onStartMatch?.(); });
-
-  $('play-btn').addEventListener('click', () => callbacks.onResumeClick?.());
-  overlayEl.addEventListener('click', (e) => { if (e.target === overlayEl) callbacks.onResumeClick?.(); });
-  $('btn-pause-menu').addEventListener('click', () => callbacks.onReturnMenu?.());
-  btnRematch.addEventListener('click', () => callbacks.onRematch?.());
-  $('btn-return-lobby').addEventListener('click', () => callbacks.onReturnLobby?.());
+  $('btn-join-blue').addEventListener('click', () => callbacks.onSwitchTeam?.('blue')); $('btn-join-red').addEventListener('click', () => callbacks.onSwitchTeam?.('red'));
+  btnReady.addEventListener('click', () => callbacks.onToggleReady?.()); btnStart.addEventListener('click', () => { lobbyError.textContent = ''; callbacks.onStartMatch?.(); });
+  $('play-btn').addEventListener('click', () => callbacks.onResumeClick?.()); overlayEl.addEventListener('click', (e) => { if (e.target === overlayEl) callbacks.onResumeClick?.(); });
+  $('btn-pause-menu').addEventListener('click', () => callbacks.onReturnMenu?.()); btnRematch.addEventListener('click', () => callbacks.onRematch?.()); $('btn-return-lobby').addEventListener('click', () => callbacks.onReturnLobby?.());
 
   function updateFPS(nowMs) {
     frameCount += 1;
@@ -265,6 +261,8 @@ export function createUI(callbacks) {
     settingMode.value = room.settings.mode; settingFF.value = String(Boolean(room.settings.friendlyFire));
     settingWeapon.value = room.settings.weaponMode;
     if (settingBridge) { settingBridge.value = String(Boolean(room.settings.crumblingBridge)); settingBridge.disabled = !isHost; }
+    if (settingGame) { settingGame.value = room.settings.gameType || 'medieval'; settingGame.disabled = !isHost; }
+    setGameType(room.settings.gameType || 'medieval');
     settingMode.disabled = !isHost; settingFF.disabled = !isHost; settingWeapon.disabled = !isHost;
     lobbyTeamsEl.classList.toggle('hidden', !isTeam); lobbyFfaEl.classList.toggle('hidden', isTeam);
     const rowHtml = (p) => `<div class="roster-item"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}${p.id === room.hostId ? ' 👑' : ''}${p.epithet ? ` <span class="lobby-epithet">${esc(p.epithet)}</span>` : ''}</span>${p.ready ? '<span class="badge-ready">Hazır</span>' : '<span class="badge-wait">Bekliyor</span>'}</div>`;
@@ -373,6 +371,10 @@ export function createUI(callbacks) {
   return {
     updateFPS, updateVitals, updateShield, triggerShieldGain, setSpawnProtect, setCannonPrompt,
     updateCtfHUD, setSpearCooldown, setDuelMode, setCrownBadge, updateGadgets, showFreezeCam, hideFreezeCam,
+    setGameType, getSelectedGame: () => selectedGame, setCsAudioVolHook: (fn) => { csVolCb = fn; }, setAudioVolume: (v) => csVolCb?.(v),
+    setCsScope: (on) => csHud.setScope(on, activeScreen === 'playing'),
+    triggerCsFlash: (s) => csHud.triggerFlash(s),
+    updateCsHud: (st) => csHud.update(st),
     setPointerLocked, setPauseVisible, setConnectionStatus,
     getActiveScreen: () => activeScreen, showEntry: () => setScreen('entry'),
     showLobby, enterMatchUI, updateMatchHUD, updateScoreboard, addKillFeed, showMatchOver,

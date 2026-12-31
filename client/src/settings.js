@@ -57,6 +57,7 @@ export function createSettings(player, audio, ui, onCosmeticsChange) {
     player?.setSensitivity?.(prefs.sensitivity);
     player?.setBaseFov?.(prefs.fov);
     audio?.setVolume?.(prefs.volume);
+    ui?.setAudioVolume?.(prefs.volume);
     if (sensInput) sensInput.value = String(prefs.sensitivity);
     if (sensVal) sensVal.textContent = `${Number(prefs.sensitivity).toFixed(2)}x`;
     if (volInput) volInput.value = String(Math.round(prefs.volume * 100));

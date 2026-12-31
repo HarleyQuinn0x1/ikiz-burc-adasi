@@ -1,5 +1,6 @@
 import { buildTop4Showcase, initRoomFlags } from './features.js';
 import { initRoomTactics } from './tactics.js';
+import { getCsSpawnPoint, resetCsPlayerLoadout } from './csMode.js';
 
 export const TEAM_COLORS = { blue: '#2b6cb0', red: '#d93838' };
 export const FFA_COLORS = ['#ff7b1c', '#1cc978', '#a34dff', '#ffd026', '#14c8e8', '#ff3d9a', '#8be024', '#ff5252'];
@@ -159,7 +160,8 @@ export function isWeaponAllowed(weaponModeKey, weaponName) {
   return getWeaponMode(weaponModeKey).names.includes(weaponName);
 }
 
-export function getSpawnPoint(modeKey, team, slotIndex = 0) {
+export function getSpawnPoint(modeKey, team, slotIndex = 0, gameType = 'medieval') {
+  if (gameType === 'cs') return getCsSpawnPoint(modeKey, team, slotIndex);
   const mode = getMode(modeKey);
   if (!mode.isTeam) {
     const sp = FFA_SPAWNS[slotIndex % FFA_SPAWNS.length];
@@ -174,14 +176,17 @@ export function resetPlayersForRound(room) {
   const spawns = {};
   const now = Date.now();
   const isTeam = getMode(room.settings.mode).isTeam;
+  const isCs = room.settings.gameType === 'cs';
+  if (isCs) room.explodedNades = new Set();
 
   for (const p of room.players.values()) {
     const idx = isTeam ? (p.team === 'blue' ? blueIdx++ : redIdx++) : ffaIdx++;
-    const sp = getSpawnPoint(room.settings.mode, p.team, idx);
+    const sp = getSpawnPoint(room.settings.mode, p.team, idx, room.settings.gameType);
     p.x = sp.x; p.y = sp.y; p.z = sp.z; p.yaw = sp.yaw; p.pitch = -0.04;
     p.onGround = true; p.hp = 100; p.shield = 0; p.alive = true;
     p.spawnProtectUntil = now + SPAWN_PROTECT_MS;
-    resetPlayerLoadout(p, room.settings.weaponMode);
+    if (isCs) resetCsPlayerLoadout(p, room.settings.weaponMode);
+    else resetPlayerLoadout(p, room.settings.weaponMode);
     p.swinging = false; p.parrying = false; p.bowCharge = 0;
     p.parryUntil = 0; p.parryStartedAt = 0; p.stunUntil = 0; p.respawnAt = 0;
     p.burnUntil = 0; p.burnNextTick = 0; p.javelinThrownUntil = 0; p.tauntUntil = 0; p.tauntCooldownUntil = 0;
@@ -191,11 +196,15 @@ export function resetPlayersForRound(room) {
     spawns[p.id] = sp;
   }
   const mode = getMode(room.settings.mode);
+  const flags = initRoomFlags(room, Boolean(mode.isCtf));
+  if (isCs) {
+    room.pickups = []; room.hearts = []; room.shield = null; room.cannons = []; room.logs = []; room.activeLogs = []; room.bridge = null; room.majorBat = null; room.pavises = []; room.weather = 'day';
+    return { spawns, pickups: [], hearts: [], shield: null, cannons: [], logs: [], flags, weather: 'day', pavises: [], bridge: null, majorBat: null };
+  }
   const pickups = spawnRoomPickups(room), hearts = spawnRoomHearts(room);
   const shield = mode.isDuel ? null : spawnRoomShield(room);
   if (mode.isDuel) room.shield = null;
   const cannons = initRoomCannons(room), logs = initRoomLogs(room);
-  const flags = initRoomFlags(room, Boolean(mode.isCtf));
   initRoomTactics(room, now);
   return { spawns, pickups, hearts, shield, cannons, logs, flags, weather: room.weather, pavises: room.pavises, bridge: room.bridge, majorBat: room.majorBat };
 }
@@ -349,12 +358,13 @@ export function evaluateMatchProgress(room, now, io) {
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
     if (!p.alive && p.respawnAt > 0 && now >= p.respawnAt) {
-      const sp = getSpawnPoint(room.settings.mode, p.team, i);
+      const sp = getSpawnPoint(room.settings.mode, p.team, i, room.settings.gameType);
       p.x = sp.x; p.y = sp.y; p.z = sp.z; p.yaw = sp.yaw; p.pitch = -0.04;
       p.hp = 100; p.shield = 0; p.alive = true; p.respawnAt = 0; p.stunUntil = 0; p.parryUntil = 0;
       p.spawnProtectUntil = now + SPAWN_PROTECT_MS;
       p.lastAttackerId = null;
-      resetPlayerLoadout(p, room.settings.weaponMode);
+      if (room.settings.gameType === 'cs') resetCsPlayerLoadout(p, room.settings.weaponMode);
+      else resetPlayerLoadout(p, room.settings.weaponMode);
       io.to(room.code).emit('player:respawn', {
         playerId: p.id,
         spawn: sp,

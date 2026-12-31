@@ -1,0 +1,129 @@
+export const CS_BLUE_SPAWNS = [
+  { x: -3.5, y: 0, z: -21, yaw: Math.PI },
+  { x: 0, y: 0, z: -21, yaw: Math.PI },
+  { x: 3.5, y: 0, z: -21, yaw: Math.PI },
+];
+
+export const CS_RED_SPAWNS = [
+  { x: -3.5, y: 1.6, z: 21, yaw: 0 },
+  { x: 0, y: 1.6, z: 21, yaw: 0 },
+  { x: 3.5, y: 1.6, z: 21, yaw: 0 },
+];
+
+export const CS_FFA_SPAWNS = [
+  { x: 0, y: 0, z: -21, yaw: Math.PI },
+  { x: 0, y: 1.6, z: 21, yaw: 0 },
+  { x: -16, y: 1.6, z: -12, yaw: -Math.PI * 0.65 },
+  { x: -17, y: 0, z: 10, yaw: -Math.PI * 0.25 },
+  { x: 16, y: 0, z: -12, yaw: Math.PI * 0.65 },
+  { x: 16, y: 0, z: 8, yaw: Math.PI * 0.2 },
+  { x: -7, y: 2.0, z: -7, yaw: -Math.PI * 0.4 },
+  { x: 0, y: 0, z: 4, yaw: 0 },
+];
+
+export const CS_WEAPON_SPECS = {
+  awp: { slot: 0, minIntervalMs: 1150, bodyDmg: 105, headDmg: 240, kbH: 4.5, kbY: 1.2 },
+  smg: { slot: 1, minIntervalMs: 65, bodyDmg: 22, headDmg: 48, kbH: 1.2, kbY: 0.2 },
+  pistol: { slot: 2, minIntervalMs: 140, bodyDmg: 34, headDmg: 85, kbH: 2.0, kbY: 0.4 },
+};
+
+const CS_MODE_SLOTS = {
+  ALL: [0, 1, 2, 3, 4, 5],
+  MELEE_ONLY: [0, 3, 4, 5], // Maps to AWP_ONLY in CS UI
+  RANGED_ONLY: [2, 3, 4, 5], // Maps to PISTOL_ONLY in CS UI
+};
+
+export function getCsSpawnPoint(modeKey, team, slotIndex = 0) {
+  const isTeam = modeKey !== 'FFA';
+  if (!isTeam) return { ...CS_FFA_SPAWNS[slotIndex % CS_FFA_SPAWNS.length] };
+  const arr = team === 'blue' ? CS_BLUE_SPAWNS : CS_RED_SPAWNS;
+  return { ...arr[slotIndex % arr.length] };
+}
+
+export function resetCsPlayerLoadout(player, weaponModeKey = 'ALL') {
+  const allowed = CS_MODE_SLOTS[weaponModeKey] || CS_MODE_SLOTS.ALL;
+  player.ownedSlots = new Set(allowed);
+  player.weaponSlot = allowed[0];
+  player.csNades = { he: 1, flash: 2, smoke: 1 };
+  player.lastCsShotAt = 0;
+}
+
+export function handleCsShoot(room, attacker, payload, socket, now, io, applyDamageFn, ffBlockedFn) {
+  if (!room || room.settings.gameType !== 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!attacker || !attacker.alive || now < (attacker.stunUntil || 0)) return { ok: false };
+  const weapon = CS_WEAPON_SPECS[payload?.weapon] ? payload.weapon : null;
+  if (!weapon) return { ok: false, reason: 'invalid_weapon' };
+  const spec = CS_WEAPON_SPECS[weapon];
+  if (!attacker.ownedSlots?.has(spec.slot)) return { ok: false, reason: 'not_owned' };
+  if (now - (attacker.lastCsShotAt || 0) < spec.minIntervalMs) return { ok: false, reason: 'cooldown' };
+  attacker.lastCsShotAt = now;
+
+  socket.to(room.code).emit('cs:tracer', {
+    ownerId: attacker.id,
+    weapon,
+    origin: payload?.origin,
+    endPoint: payload?.endPoint,
+  });
+
+  if (!payload?.targetId) return { ok: true, hit: false };
+  const victim = room.players.get(payload.targetId);
+  if (!victim || !victim.alive || victim.id === attacker.id) return { ok: false };
+  if (now < (victim.spawnProtectUntil || 0)) return { ok: false, reason: 'spawn_protected' };
+  if (ffBlockedFn(room, attacker, victim)) return { ok: false, reason: 'friendly_fire_off' };
+
+  const headshot = Boolean(payload?.headshot);
+  const damage = headshot ? spec.headDmg : spec.bodyDmg;
+  const dir = payload?.dir || {};
+  const dLen = Math.hypot(dir.x || 0, dir.z || 0) || 1;
+  const kb = { x: ((dir.x || 0) / dLen) * spec.kbH, y: spec.kbY, z: ((dir.z || 0) / dLen) * spec.kbH };
+  const pt = payload?.point || { x: victim.x, y: victim.y + (headshot ? 1.55 : 1.05), z: victim.z };
+  applyDamageFn(room, attacker, victim, damage, weapon, kb, pt, now, io, { headshot });
+  return { ok: true, hit: true, damage, headshot };
+}
+
+export function handleCsGrenadeThrow(room, attacker, payload, now, io) {
+  if (!room || room.settings.gameType !== 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!attacker || !attacker.alive || now < (attacker.stunUntil || 0)) return { ok: false };
+  const kind = payload?.kind;
+  if (kind !== 'he' && kind !== 'flash' && kind !== 'smoke') return { ok: false, reason: 'invalid_kind' };
+  if (!attacker.csNades) attacker.csNades = { he: 1, flash: 2, smoke: 1 };
+  if ((attacker.csNades[kind] || 0) <= 0) return { ok: false, reason: 'empty' };
+  const o = payload?.origin, v = payload?.vel;
+  if (!o || !v || !Number.isFinite(o.x) || !Number.isFinite(o.y) || !Number.isFinite(o.z)) return { ok: false, reason: 'invalid_payload' };
+  attacker.csNades[kind] -= 1;
+  const id = `gn_${now}_${Math.floor(Math.random() * 9999)}`;
+  io.to(room.code).emit('cs:grenadeSpawn', {
+    id, ownerId: attacker.id, kind,
+    origin: { x: o.x, y: o.y, z: o.z },
+    vel: { x: v.x, y: v.y, z: v.z },
+  });
+  return { ok: true, id, left: attacker.csNades[kind] };
+}
+
+export function handleCsHeExplode(room, attacker, payload, now, io, applyDamageFn, ffBlockedFn) {
+  if (!room || room.settings.gameType !== 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  const id = String(payload?.id || '');
+  const pt = payload?.point;
+  if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y) || !Number.isFinite(pt.z)) return { ok: false };
+  if (!room.explodedNades) room.explodedNades = new Set();
+  if (id && room.explodedNades.has(id)) return { ok: false, reason: 'dup' };
+  if (id) room.explodedNades.add(id);
+
+  const point = { x: pt.x, y: pt.y, z: pt.z };
+  io.to(room.code).emit('cs:heExplode', { id, ownerId: attacker?.id || null, point });
+  const radius = 6.2;
+  for (const p of Array.from(room.players.values())) {
+    if (!p.alive || now < (p.spawnProtectUntil || 0)) continue;
+    if (attacker && p.id !== attacker.id && ffBlockedFn(room, attacker, p)) continue;
+    const dx = p.x - point.x, dy = (p.y + 0.9) - point.y, dz = p.z - point.z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d > radius) continue;
+    const ratio = 1 - d / radius;
+    const rawDmg = Math.round(18 + 74 * ratio);
+    const dmg = attacker && p.id === attacker.id ? Math.round(rawDmg * 0.45) : rawDmg;
+    const hLen = Math.hypot(dx, dz) || 1;
+    const kb = { x: (dx / hLen) * (11 * ratio + 2), y: 4.2, z: (dz / hLen) * (11 * ratio + 2) };
+    applyDamageFn(room, attacker, p, dmg, 'he', kb, point, now, io, { headshot: false });
+  }
+  return { ok: true };
+}

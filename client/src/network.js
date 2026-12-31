@@ -5,7 +5,7 @@ import { buildKnightMesh, getKnightAssets } from './knightMesh.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-31-v12';
+const MAP_VERSION = '2026-12-31-v13';
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -37,7 +37,8 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
   const remotes = new Map();
   let selfId = null, roomState = null, inMatch = false, localAlive = true, lastServerProtected = false;
   let sendAccum = 0, pingAccum = 0, currentPing = 0, cannonHandlers = {}, logHandlers = {}, fxTime = 0;
-  let freezeGuardUntil = 0, pendingDuelSpec = false, settingsRef = null;
+  let freezeGuardUntil = 0, pendingDuelSpec = false, settingsRef = null, csMod = null;
+  const isCsRoom = () => (roomState?.settings?.gameType || 'medieval') === 'cs';
   const myId = () => socket.id || selfId;
   const disposeRemote = (r) => { scene.remove(r.mesh.root); r.mesh.teamMat.dispose(); r.mesh.hitBoxMat.dispose(); r.tag?.el.remove(); };
   const clearRemotes = () => { for (const r of remotes.values()) disposeRemote(r); remotes.clear(); };
@@ -82,23 +83,26 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     player.setPositionAndYaw(spawn.x, spawn.y, spawn.z, spawn.yaw ?? 0);
     player.setHealth(100); player.setShield?.(0); player.setSpawnProtect?.(3.0); lastServerProtected = true;
     player.setSpectator(false); player.setStunned(0); player.setFlagCarrying?.(false);
-    weapons.setFlagLocked?.(false); weapons.setCombatEnabled(true);
+    const cs = isCsRoom();
+    weapons.setFlagLocked?.(false); weapons.setCombatEnabled(!cs); csMod?.csWeapons?.setEnabled?.(cs);
   }
 
   function startMatchLocally(data) {
     inMatch = true; localAlive = true; roomState = data.room; clearRemotes(); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.();
-    const isDuel = Boolean(data.room.settings.mode?.startsWith('DUEL_'));
-    arena.setDummiesVisible(false); weapons.setWeaponMode(data.room.settings.weaponMode);
-    weapons.resetInventory(true);
-    maps?.setCrumblingBridge?.(Boolean(data.room.settings.crumblingBridge)); maps?.syncBridgeTiles?.(data.bridge || []);
-    maps?.setMajorBat?.(data.majorBat || null); maps?.setWeather?.(data.weather || 'day');
-    gadgets?.resetAll?.(); gadgets?.setPavises?.(data.pavises || []);
-    arena.setPickups?.(data.pickups || []); arena.setHearts?.(data.hearts || []); arena.setShield?.(isDuel ? null : data.shield);
-    props?.setFlags?.(data.flags || null); ui.updateCtfHUD?.(data.flags || null);
-    ui.setDuelMode?.(isDuel); ui.setCrownBadge?.(false);
+    const cs = (data.room.settings.gameType || 'medieval') === 'cs', isDuel = Boolean(data.room.settings.mode?.startsWith('DUEL_'));
+    csMod?.onSwitchGame?.(cs ? 'cs' : 'medieval');
+    arena.setDummiesVisible(false); csMod?.csArena?.setDummiesVisible?.(false);
+    if (cs) { csMod?.csGrenades?.resetAll?.(); csMod?.csWeapons?.resetLoadout?.(data.room.settings.weaponMode); }
+    else {
+      weapons.setWeaponMode(data.room.settings.weaponMode); weapons.resetInventory(true);
+      maps?.setCrumblingBridge?.(Boolean(data.room.settings.crumblingBridge)); maps?.syncBridgeTiles?.(data.bridge || []);
+      maps?.setMajorBat?.(data.majorBat || null); maps?.setWeather?.(data.weather || 'day');
+      gadgets?.resetAll?.(); gadgets?.setPavises?.(data.pavises || []);
+      arena.setPickups?.(data.pickups || []); arena.setHearts?.(data.hearts || []); arena.setShield?.(isDuel ? null : data.shield);
+    }
+    props?.setFlags?.(data.flags || null); ui.updateCtfHUD?.(data.flags || null); ui.setDuelMode?.(isDuel); ui.setCrownBadge?.(false);
     logHandlers.onReset?.(); cannonHandlers.onReset?.();
-    weapons.setCombatEnabled(true); player.setOnlineMode(true, () => socket.emit('player:pitFall'));
-    player.setPlayable?.(true); applySpawn(data.spawns?.[myId()]);
+    player.setOnlineMode(true, () => socket.emit('player:pitFall')); player.setPlayable?.(true); applySpawn(data.spawns?.[myId()]);
     ui.enterMatchUI(data.room); ui.setSpectatorBanner(false); ui.setRoundBanner('');
     if (!player.isBotTestMode?.()) player.requestLock();
   }
@@ -112,12 +116,14 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
       inMatch = false; clearRemotes(); lastServerProtected = false; showcase?.hideTop4?.();
       player.setOnlineMode(false, null); player.setPlayable?.(false); player.setSpectator(false); player.setSpawnProtect?.(0);
       player.setFlagCarrying?.(false); weapons.setFlagLocked?.(false);
-      weapons.setCombatEnabled(false); weapons.setWeaponMode('ALL'); arena.setDummiesVisible(false);
+      const gt = state.settings.gameType || 'medieval', cs = gt === 'cs';
+      csMod?.onSwitchGame?.(gt); weapons.setCombatEnabled(false); weapons.setWeaponMode('ALL'); csMod?.csWeapons?.setEnabled?.(false); csMod?.csGrenades?.resetAll?.();
+      arena.setDummiesVisible(false); csMod?.csArena?.setDummiesVisible?.(false);
       maps?.setWeather?.('day'); gadgets?.resetAll?.(); props?.resetSolo?.(); ui.updateCtfHUD?.(null); ui.setCrownBadge?.(false);
       if (document.pointerLockElement) document.exitPointerLock?.();
       const me = state.players.find((p) => p.id === myId());
       const prefs = settingsRef?.syncTeamSkins?.(me?.team || 'blue') || { hat: me?.hat || 'none', skin: me?.skin || 'j_asayis' };
-      showcase?.showLobbyPreview?.({ team: me?.team || 'blue', color: me?.color || '#2b6cb0', hat: prefs.hat, skin: prefs.skin });
+      showcase?.showLobbyPreview?.({ team: me?.team || 'blue', color: me?.color || '#2b6cb0', hat: prefs.hat, skin: prefs.skin, isCs: cs, anchor: cs ? csMod?.csArena?.previewAnchor : null });
       ui.showLobby(state, myId());
     } else ui.updateLobbySilent?.(state, myId());
   });
@@ -127,10 +133,13 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     localAlive = true; roomState.round = data.round; roomState.scores = data.scores;
     const isDuel = Boolean(roomState.settings.mode?.startsWith('DUEL_'));
     showcase?.stopFreezeCam?.(false);
-    weapons.resetInventory(true); gadgets?.resetAll?.(); gadgets?.setPavises?.(data.pavises || []);
-    maps?.setCrumblingBridge?.(Boolean(roomState.settings.crumblingBridge)); maps?.syncBridgeTiles?.(data.bridge || []);
-    maps?.setMajorBat?.(data.majorBat || null); maps?.setWeather?.(data.weather || 'day');
-    arena.setPickups?.(data.pickups || []); arena.setHearts?.(data.hearts || []); arena.setShield?.(isDuel ? null : data.shield);
+    if (isCsRoom()) { csMod?.csGrenades?.resetAll?.(); csMod?.csWeapons?.resetLoadout?.(roomState.settings.weaponMode); }
+    else {
+      weapons.resetInventory(true); gadgets?.resetAll?.(); gadgets?.setPavises?.(data.pavises || []);
+      maps?.setCrumblingBridge?.(Boolean(roomState.settings.crumblingBridge)); maps?.syncBridgeTiles?.(data.bridge || []);
+      maps?.setMajorBat?.(data.majorBat || null); maps?.setWeather?.(data.weather || 'day');
+      arena.setPickups?.(data.pickups || []); arena.setHearts?.(data.hearts || []); arena.setShield?.(isDuel ? null : data.shield);
+    }
     props?.setFlags?.(data.flags || null); ui.updateCtfHUD?.(data.flags || null); ui.setDuelMode?.(isDuel);
     logHandlers.onReset?.(); cannonHandlers.onReset?.();
     applySpawn(data.spawns?.[myId()]); ui.setSpectatorBanner(false); ui.setRoundBanner(`Raund ${data.round} Başladı!`, 1200);
@@ -145,6 +154,9 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     if (d.playerId === myId()) { weapons.grantWeapon(4, true); audio?.playPickup?.(); ui.showCombatBanner?.('⚾ MAJÖR SOPASI ALDIN! (Tek Kullanımlık)', true); }
   });
   socket.on('majorBat:consumed', (d) => { if (!d?.playerId || d.playerId === myId()) weapons.consumeMajorBat?.(); });
+  socket.on('cs:tracer', (d) => { if (inMatch && d.ownerId !== myId()) { csMod?.csWeapons?.spawnTracer?.(d.origin, d.endPoint); d.weapon === 'awp' ? csMod?.csAudio?.playAwpShot?.() : d.weapon === 'smg' ? csMod?.csAudio?.playSmgShot?.() : csMod?.csAudio?.playPistolShot?.(); } });
+  socket.on('cs:grenadeSpawn', (d) => { if (inMatch) csMod?.csGrenades?.spawnGrenade?.(d); });
+  socket.on('cs:heExplode', (d) => { if (inMatch && d?.point) csMod?.csGrenades?.spawnBoom?.(d.point); });
   socket.on('weather:change', (d) => { maps?.setWeather?.(d.weather); audio?.playWeatherShift?.(); if (d.text) ui.showCombatBanner?.(d.text, true); });
   socket.on('combat:smokeSpawn', (d) => gadgets?.spawnRemoteSmoke?.(d));
   socket.on('combat:paviseSync', (d) => gadgets?.setPavises?.(d.pavises || []));
@@ -174,7 +186,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
   socket.on('match:over', (data) => {
     inMatch = false; lastServerProtected = false; clearRemotes();
     player.setPlayable?.(false); player.setSpawnProtect?.(0); player.setFlagCarrying?.(false);
-    weapons.setFlagLocked?.(false); weapons.setCombatEnabled(false); player.setSpectator(false);
+    player.setFlagCarrying?.(false); weapons.setFlagLocked?.(false); weapons.setCombatEnabled(false); csMod?.csWeapons?.setEnabled?.(false); player.setSpectator(false);
     ui.setCrownBadge?.(false);
     if (document.pointerLockElement) document.exitPointerLock?.();
     showcase?.hideLobbyPreview?.(); showcase?.showTop4?.(data.top4 || []);
@@ -203,12 +215,12 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
         lastServerProtected = prot;
         if (!p.alive) {
           if (weapons.getState().activeSlot !== -1 || weapons.getOwnedSlots().length > 0) weapons.resetInventory(false);
-          weapons.setCombatEnabled(false); player.setFlagCarrying?.(false); weapons.setFlagLocked?.(false);
+          weapons.setCombatEnabled(false); csMod?.csWeapons?.setEnabled?.(false); player.setFlagCarrying?.(false); weapons.setFlagLocked?.(false);
           if (isDuel && !player.isSpectator() && !showcase?.isFreezeActive?.() && performance.now() >= freezeGuardUntil) { player.setSpectator(true); ui.setSpectatorBanner(true); }
           else if (localAlive && !isDuel) ui.setRoundBanner('Öldün! 3sn içinde doğuyorsun...', 2800);
           localAlive = false;
         } else if (!localAlive || player.isSpectator()) {
-          localAlive = true; player.setSpectator(false); weapons.setCombatEnabled(true); ui.setSpectatorBanner(false);
+          localAlive = true; player.setSpectator(false); const cs = isCsRoom(); weapons.setCombatEnabled(!cs); csMod?.csWeapons?.setEnabled?.(cs); ui.setSpectatorBanner(false);
         }
         continue;
       }
@@ -265,7 +277,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     const rv = remotes.get(data.victimId);
     if (rv) showcase?.spawnRagdoll?.({ x: rv.renderPos.x, y: rv.renderPos.y, z: rv.renderPos.z, yaw: rv.renderYaw, color: rv.color, team: rv.team, hat: rv.hat, skin: rv.skin, knockback: data.knockback, headshot: Boolean(data.headshot) });
     if (data.victimId === myId()) {
-      weapons.resetInventory(false); weapons.setCombatEnabled(false); player.setFlagCarrying?.(false); weapons.setFlagLocked?.(false);
+      weapons.resetInventory(false); weapons.setCombatEnabled(false); csMod?.csWeapons?.setEnabled?.(false); player.setFlagCarrying?.(false); weapons.setFlagLocked?.(false);
       if (data.killerId && data.killerId !== myId()) {
         const startPos = { x: player.state.position.x, y: player.state.position.y + 1.62, z: player.state.position.z };
         freezeGuardUntil = performance.now() + 2400; pendingDuelSpec = Boolean(roomState?.settings?.mode?.startsWith('DUEL_'));
@@ -285,7 +297,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     if (!inMatch) return;
     fxTime += dt; sendAccum += dt;
     if (sendAccum >= SEND_INTERVAL) {
-      sendAccum = 0; const tr = player.getTransform(), ws = weapons.getState();
+      sendAccum = 0; const tr = player.getTransform(), ws = isCsRoom() ? (csMod?.csWeapons?.getState?.() || weapons.getState()) : weapons.getState();
       socket.volatile.emit('player:state', { x: tr.x, y: tr.y, z: tr.z, yaw: tr.yaw, pitch: tr.pitch, onGround: tr.onGround, weaponSlot: ws.activeSlot, swinging: ws.swinging, parrying: ws.parryTimer > 0, bowCharge: ws.bowCharge });
     }
     pingAccum += dt;
@@ -299,7 +311,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
       r.renderPos.x += dx * alpha; r.renderPos.y += (r.targetPos.y - r.renderPos.y) * alpha; r.renderPos.z += dz * alpha;
       r.renderYaw = lerpAngle(r.renderYaw, r.targetYaw, alpha);
       r.mesh.root.position.set(r.renderPos.x, r.renderPos.y, r.renderPos.z); r.mesh.root.rotation.y = r.renderYaw;
-      for (let i = 0; i < r.mesh.heldWeapons.length; i++) r.mesh.heldWeapons[i].visible = i === r.weaponSlot;
+      r.mesh.setHeldWeapon?.(r.weaponSlot, isCsRoom());
       r.stride += horizStep * 2.4;
       const legSwing = Math.sin(r.stride) * Math.min(0.65, horizStep * 5.0);
       r.mesh.leftLeg.rotation.x = legSwing; r.mesh.rightLeg.rotation.x = -legSwing;
@@ -325,7 +337,8 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
         if (r.tag.nameEl.textContent !== display) r.tag.nameEl.textContent = display;
         r.tag.el.classList.toggle('crowned', r.hasCrown);
         const headPt = { x: r.renderPos.x, y: r.renderPos.y + 1.65, z: r.renderPos.z };
-        const occluded = (!player.isSpectator?.() && raycastSegmentWorld(camera.position, headPt, arena, []) !== null) || Boolean(gadgets?.isSegmentInSmoke?.(camera.position, headPt));
+        const activeWorld = isCsRoom() ? (csMod?.csArena || arena) : arena;
+        const occluded = (!player.isSpectator?.() && raycastSegmentWorld(camera.position, headPt, activeWorld, []) !== null) || Boolean(gadgets?.isSegmentInSmoke?.(camera.position, headPt)) || Boolean(csMod?.csGrenades?.isSegmentInSmoke?.(camera.position, headPt));
         projVec.set(r.renderPos.x, r.renderPos.y + 2.35, r.renderPos.z).project(camera);
         if (occluded || projVec.z > 1 || projVec.z < -1) r.tag.el.style.display = 'none';
         else {
@@ -353,12 +366,16 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     sendPaviseHit: (paviseId, damage, weapon) => { if (inMatch) socket.emit('combat:paviseHit', { paviseId, damage, weapon }); },
     setCosmetics: (hat, skin) => { socket.emit('room:setCosmetics', { hat, skin }); },
     setSettingsRef: (s) => { settingsRef = s; },
+    setCsModules: (m) => { csMod = m; },
+    sendCsShoot: (p) => { if (inMatch) socket.emit('cs:shoot', p); },
+    sendCsGrenadeThrow: (kind, origin, vel) => { if (inMatch) socket.emit('cs:grenadeThrow', { kind, origin, vel }); },
+    sendCsHeExplode: (id, point) => { if (inMatch) socket.emit('cs:heExplode', { id, point }); },
     sendCannonFire: (cannonId, origin, vel, yaw, pitch) => { if (inMatch) socket.emit('combat:cannonFire', { cannonId, origin, vel, yaw, pitch }); },
     sendCannonLaunch: (cannonId, origin, vel, yaw, pitch) => { if (inMatch) socket.emit('combat:cannonLaunch', { cannonId, origin, vel, yaw, pitch }); },
     sendCannonExplode: (cannonId, point) => { if (inMatch) socket.emit('combat:cannonExplode', { cannonId, point }); },
     sendLogTrigger: (logId) => { if (inMatch) socket.emit('combat:logTrigger', { logId }); },
     setCannonHandlers: (h) => { cannonHandlers = h || {}; }, setLogHandlers: (h) => { logHandlers = h || {}; },
-    createRoom: (nickname, code) => new Promise((res) => socket.emit('room:create', { nickname, code }, res)),
+    createRoom: (nickname, code, gameType = 'medieval') => new Promise((res) => socket.emit('room:create', { nickname, code, gameType }, res)),
     joinRoom: (code, nickname) => new Promise((res) => socket.emit('room:join', { code, nickname }, res)),
     leaveRoom: () => {
       inMatch = false; clearRemotes(); lastServerProtected = false; arena.setDummiesVisible(true); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.();

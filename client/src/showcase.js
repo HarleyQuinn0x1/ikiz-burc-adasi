@@ -33,7 +33,8 @@ export function createShowcase(scene, camera, audio, ui, player) {
   plinth.position.set(0, 0.08, 7.6); plinth.receiveShadow = true; previewGroup.add(plinth);
   const plinthRing = new THREE.Mesh(new THREE.CylinderGeometry(0.99, 0.99, 0.05, 8), plinthTrimMat);
   plinthRing.position.set(0, 0.14, 7.6); previewGroup.add(plinthRing);
-  let previewActive = false, previewActor = null, previewTeam = '', previewColor = '', previewSkin = '';
+  let previewActive = false, previewActor = null, previewTeam = '', previewColor = '', previewSkin = '', previewIsCs = false;
+  let previewAnchor = { x: 0, y: 0, z: 7.6 };
   let previewYaw = Math.PI + 0.25, previewTargetYaw = null, previewSpinPause = 0, previewPop = 0, previewTime = 0;
   let dragging = false, lastDragX = 0;
 
@@ -58,18 +59,22 @@ export function createShowcase(scene, camera, audio, ui, player) {
     previewActor = null; previewTeam = ''; previewColor = ''; previewSkin = '';
   }
 
-  function showLobbyPreview({ team = 'blue', color = '#2b6cb0', hat = 'none', skin = '' } = {}) {
+  function showLobbyPreview({ team = 'blue', color = '#2b6cb0', hat = 'none', skin = '', isCs = false, anchor = null } = {}) {
     const resolvedSkin = skin || (team === 'red' ? 'k_kamuflaj' : 'j_asayis');
+    previewIsCs = Boolean(isCs);
+    previewAnchor = anchor || (previewIsCs ? { x: 0, y: 1.6, z: 18.2 } : { x: 0, y: 0, z: 7.6 });
+    plinth.position.set(previewAnchor.x, previewAnchor.y + 0.08, previewAnchor.z);
+    plinthRing.position.set(previewAnchor.x, previewAnchor.y + 0.14, previewAnchor.z);
     previewActive = true; previewGroup.visible = true;
     if (!previewActor || previewTeam !== team || previewColor !== color || previewSkin !== resolvedSkin) {
       disposePreviewActor();
       previewActor = buildKnightMesh(previewGroup, color, team, { hat, skin: resolvedSkin });
       previewTeam = team; previewColor = color; previewSkin = resolvedSkin;
-      previewActor.root.position.set(0, 0.16, 7.6);
+      previewActor.root.position.set(previewAnchor.x, previewAnchor.y + 0.16, previewAnchor.z);
       previewActor.root.rotation.y = previewYaw;
-      for (let i = 0; i < previewActor.heldWeapons.length; i++) previewActor.heldWeapons[i].visible = i === 0;
       previewActor.hitBox.visible = false;
     } else previewActor.applyCosmetics?.(hat);
+    previewActor.setHeldWeapon?.(0, previewIsCs);
   }
 
   function updateLobbyCosmetics(hat = 'none', skin = '') {
@@ -221,11 +226,11 @@ export function createShowcase(scene, camera, audio, ui, player) {
       const d = 3.25;
       const halfW = d * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * camera.aspect;
       const shiftX = (typeof window !== 'undefined' && window.innerWidth >= 900) ? halfW * 0.52 : 0;
-      camera.position.set(-shiftX, 1.52, 7.6 + d);
+      camera.position.set(previewAnchor.x - shiftX, previewAnchor.y + 1.52, previewAnchor.z + d);
       camera.rotation.order = 'YXZ';
-      camera.lookAt(-shiftX, 1.22, 7.6);
+      camera.lookAt(previewAnchor.x - shiftX, previewAnchor.y + 1.22, previewAnchor.z);
       const bounce = Math.sin((previewPop / 0.28) * Math.PI) * 0.14;
-      previewActor.root.position.set(0, 0.16 + bounce, 7.6);
+      previewActor.root.position.set(previewAnchor.x, previewAnchor.y + 0.16 + bounce, previewAnchor.z);
       previewActor.root.rotation.y = previewYaw;
       previewActor.armPivot.rotation.set(0.14 + Math.sin(previewTime * 2.1) * 0.06, 0, 0.08);
       previewActor.leftArmPivot.rotation.set(Math.sin(previewTime * 1.8) * 0.05, 0, -0.06);

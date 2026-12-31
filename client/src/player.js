@@ -8,12 +8,9 @@ const MOUSE_SENSITIVITY = 0.0022, MAX_PITCH = Math.PI / 2 - 0.02;
 const BASE_FOV = 75, SPRINT_FOV = 81, DEFAULT_PITCH = -0.04, MAX_MOUSE_GLITCH = 1200, MAX_MOUSE_STEP = 380;
 
 export function createPlayer(camera, domElement, arena, ui) {
-  const state = {
-    position: { x: arena.spawnPoint.x, y: arena.spawnPoint.y, z: arena.spawnPoint.z },
-    velocity: { x: 0, y: 0, z: 0 },
-    onGround: false,
-  };
-  let yaw = arena.spawnPoint.yaw, pitch = DEFAULT_PITCH, mouseSensitivity = MOUSE_SENSITIVITY, baseFov = BASE_FOV;
+  let world = arena;
+  const state = { position: { x: world.spawnPoint.x, y: world.spawnPoint.y, z: world.spawnPoint.z }, velocity: { x: 0, y: 0, z: 0 }, onGround: false };
+  let yaw = world.spawnPoint.yaw, pitch = DEFAULT_PITCH, mouseSensitivity = MOUSE_SENSITIVITY, scopeSensMul = 1.0, baseFov = BASE_FOV;
   const maxHealth = 100, maxShield = 50, maxStamina = 100;
   let health = maxHealth, shield = 0, spawnProtectTimer = 0, stamina = maxStamina, exhausted = false, staminaRegenTimer = 0;
   let speedMultiplier = 1.0, flagCarryMul = 1.0, fovOffset = 0, stunTimer = 0;
@@ -122,8 +119,8 @@ export function createPlayer(camera, domElement, arena, ui) {
     if (!isLocked || Math.abs(e.movementX) > MAX_MOUSE_GLITCH || Math.abs(e.movementY) > MAX_MOUSE_GLITCH) return;
     const dx = Math.max(-MAX_MOUSE_STEP, Math.min(MAX_MOUSE_STEP, e.movementX));
     const dy = Math.max(-MAX_MOUSE_STEP, Math.min(MAX_MOUSE_STEP, e.movementY));
-    yaw -= dx * mouseSensitivity;
-    pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - dy * mouseSensitivity));
+    yaw -= dx * mouseSensitivity * scopeSensMul;
+    pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - dy * mouseSensitivity * scopeSensMul));
     if (mountedCannon) clampCannonAngles();
   };
   const onKeyDown = (e) => {
@@ -156,7 +153,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     unmountCannon(); cannonFlight = false; cannonFlightTimer = 0;
     health = maxHealth; shield = 0; spawnProtectTimer = 3.0;
     ui.updateShield?.(shield, maxShield); ui.setSpawnProtect?.(true, spawnProtectTimer);
-    setPositionAndYaw(arena.spawnPoint.x, arena.spawnPoint.y, arena.spawnPoint.z, arena.spawnPoint.yaw);
+    setPositionAndYaw(world.spawnPoint.x, world.spawnPoint.y, world.spawnPoint.z, world.spawnPoint.yaw);
     if (fromPit) ui.showRespawnNotice();
   }
 
@@ -283,7 +280,7 @@ export function createPlayer(camera, domElement, arena, ui) {
         clampCannonAngles();
       }
       state.velocity.x = 0; state.velocity.z = 0;
-      moveAndCollide(state, 0, 0, dt, arena);
+      moveAndCollide(state, 0, 0, dt, world);
       if (spawnProtectTimer > 0) {
         spawnProtectTimer = Math.max(0, spawnProtectTimer - dt);
         ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer);
@@ -318,7 +315,7 @@ export function createPlayer(camera, domElement, arena, ui) {
         if (coyoteTimer > 0 && stunTimer <= 0) { state.velocity.y = JUMP_VELOCITY; state.onGround = false; coyoteTimer = 0; jumpBufferTimer = 0; }
       }
     }
-    const result = moveAndCollide(state, state.velocity.x * dt, state.velocity.z * dt, dt, arena);
+    const result = moveAndCollide(state, state.velocity.x * dt, state.velocity.z * dt, dt, world);
     if (cannonFlight && (state.onGround || cannonFlightTimer <= 0)) {
       const landed = state.onGround; cannonFlight = false; cannonFlightTimer = 0;
       if (landed) { addShake(0.24, 0.14); onCannonLandCb?.(); }
@@ -378,6 +375,8 @@ export function createPlayer(camera, domElement, arena, ui) {
     mountCannon, unmountCannon, launchFromCannon,
     launchPad: (vx, vy, vz) => { cannonFlight = true; cannonFlightTimer = 4.2; state.velocity.x = vx; state.velocity.y = vy; state.velocity.z = vz; state.onGround = false; jumpBufferTimer = 0; addShake(0.22, 0.14); },
     setSensitivity: (m) => { mouseSensitivity = MOUSE_SENSITIVITY * Math.max(0.2, Math.min(3.0, Number(m) || 1.0)); },
+    setScopeSensMul: (m) => { scopeSensMul = Math.max(0.15, Math.min(1.0, Number(m) || 1.0)); },
+    setArena: (a) => { if (a) world = a; },
     setBaseFov: (deg) => { baseFov = Math.max(65, Math.min(100, Number(deg) || BASE_FOV)); camera.fov = baseFov; camera.updateProjectionMatrix(); },
     getBaseFov: () => baseFov,
     isMountedCannon: () => Boolean(mountedCannon), getMountedCannon: () => mountedCannon,

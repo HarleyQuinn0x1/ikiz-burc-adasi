@@ -344,6 +344,37 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .weapon-slot.bat-slot { border-color: #ffd43b; color: #ffe57f; }
 .weapon-slot.bat-slot.unowned { display: none; }
 
+/* 101 CS Mode Switcher, Ammo Card, Weapon Bar, Redmatch 2 Scope & Flashbang */
+.game-switcher { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.game-tab { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); color: var(--text-muted); padding: 9px 10px; font-size: 12px; font-weight: 800; }
+.game-tab.active { background: linear-gradient(180deg, #d9822b, #a8520e); border-color: #ffd466; color: #fff8e7; box-shadow: 0 0 14px rgba(242, 160, 50, 0.35); }
+#cs-ammo-card, #cs-weapon-bar { display: none; }
+#hud.cs-mode #weapon-bar, #hud.cs-mode #gadget-bar { display: none !important; }
+#hud.cs-mode #cs-ammo-card { position: absolute; right: 18px; bottom: 60px; display: flex; align-items: baseline; gap: 10px; padding: 7px 14px; border-radius: 7px; background: var(--bg-panel); border: 1px solid var(--border-gold); }
+#cs-gun-name { font-size: 11px; font-weight: 800; color: var(--text-muted); letter-spacing: 0.08em; }
+#cs-ammo-text { font-family: ui-monospace, Consolas, monospace; font-size: 22px; font-weight: 900; color: #ffe380; }
+#cs-reload-hint { font-size: 10px; font-weight: 800; color: #ff8e72; }
+#hud.cs-mode #cs-weapon-bar { position: absolute; right: 18px; bottom: 18px; display: flex; gap: 5px; }
+#hud.in-menu #cs-ammo-card, #hud.in-menu #cs-weapon-bar, #hud.spectating #cs-ammo-card, #hud.spectating #cs-weapon-bar,
+#hud.in-showcase #cs-ammo-card, #hud.in-showcase #cs-weapon-bar, #hud.in-freezecam #cs-ammo-card, #hud.in-freezecam #cs-weapon-bar { display: none !important; }
+.weapon-slot.cs-slot.empty { opacity: 0.35; }
+#hud.scoped #crosshair { opacity: 0 !important; }
+#cs-scope {
+  position: fixed; inset: 0; pointer-events: none; z-index: 24;
+  background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0%, rgba(0,0,0,0) min(41vh, 41vw), rgba(0,0,0,0.98) min(42vh, 42vw), #000 100%);
+}
+.cs-scope-h { position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: rgba(10, 12, 16, 0.96); }
+.cs-scope-v { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: rgba(10, 12, 16, 0.96); }
+.cs-scope-dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 10px rgba(255, 59, 59, 0.95); }
+.cs-scope-tick { position: absolute; background: rgba(10, 12, 16, 0.95); }
+.cs-t-l1, .cs-t-l2, .cs-t-r1, .cs-t-r2 { top: 50%; width: 2px; height: 14px; margin-top: -7px; }
+.cs-t-l1 { left: calc(50% - 75px); } .cs-t-l2 { left: calc(50% - 150px); }
+.cs-t-r1 { left: calc(50% + 73px); } .cs-t-r2 { left: calc(50% + 148px); }
+.cs-t-u1, .cs-t-d1 { left: 50%; width: 14px; height: 2px; margin-left: -7px; }
+.cs-t-u1 { top: calc(50% - 75px); } .cs-t-d1 { top: calc(50% + 73px); }
+#cs-flash-overlay { position: fixed; inset: 0; background: #ffffff; opacity: 0; pointer-events: none; z-index: 42; transition: opacity 0.06s linear; }
+.settings-grid { grid-template-columns: repeat(5, 1fr); }
+
 /* Live 3D Lobby Character Preview beside left-aligned Lobby panel */
 #lobby-preview-badge {
   display: none; position: fixed; right: clamp(18px, 5vw, 68px); bottom: 26px; pointer-events: none;

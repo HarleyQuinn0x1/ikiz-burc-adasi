@@ -92,6 +92,10 @@ export function getKnightAssets() {
     fieldCap: box(0.44, 0.14, 0.44), fieldVisor: box(0.3, 0.035, 0.2), fieldPatch: box(0.18, 0.09, 0.18),
     bereTop: cyl(0.29, 0.23, 0.12, 8), bereRim: cyl(0.235, 0.24, 0.055, 8), bereBadge: box(0.065, 0.075, 0.04),
     berePatch: box(0.14, 0.07, 0.14),
+    // CS 3rd-person weapon geometries
+    csStock: box(0.08, 0.1, 0.65), csBarrel: cyl(0.018, 0.02, 0.56, 6), csScope: cyl(0.028, 0.028, 0.3, 6),
+    csSmgBody: box(0.07, 0.1, 0.4), csPisBody: box(0.05, 0.08, 0.24), csNadeCyl: cyl(0.06, 0.06, 0.14, 7),
+    csOlive: mkMat(0x4b5d3f, 0.78, 0.12),
     // Status & FX
     stun: box(0.7, 0.07, 0.07), hitBox: box(0.92, 1.9, 0.92),
     burnCone: cone(0.36, 0.95, 6), flagPole: cyl(0.03, 0.035, 1.95, 5), flagCloth: box(0.06, 0.56, 0.82),
@@ -243,6 +247,24 @@ export function buildKnightMesh(parentScene, hexColor, team, cosmetics = {}) {
   part(wBat, G.batBarrel, shared.batChrome, 0, 0, -0.56, Math.PI * 0.5, 0, 0);
   part(wBat, G.batCap, shared.gold, 0, 0, -0.94, Math.PI * 0.5, 0, 0);
 
+  // 3rd-person CS Guns: [awp, smg, pistol, nade]
+  const csAwp = new THREE.Group(); csAwp.position.set(0, -0.34, -0.45); armPivot.add(csAwp);
+  part(csAwp, G.csStock, shared.csOlive, 0, 0, 0); part(csAwp, G.csBarrel, shared.darkSteel, 0, 0.03, -0.55, Math.PI * 0.5, 0, 0);
+  part(csAwp, G.csScope, shared.visor, 0, 0.09, -0.05, Math.PI * 0.5, 0, 0); csAwp.visible = false;
+  const csSmg = new THREE.Group(); csSmg.position.set(0, -0.36, -0.38); armPivot.add(csSmg);
+  part(csSmg, G.csSmgBody, shared.visor, 0, 0, 0); part(csSmg, G.csBarrel, shared.darkSteel, 0, 0.01, -0.34, Math.PI * 0.5, 0, 0); csSmg.visible = false;
+  const csPis = new THREE.Group(); csPis.position.set(0, -0.36, -0.32); armPivot.add(csPis);
+  part(csPis, G.csPisBody, shared.darkSteel, 0, 0, 0); csPis.visible = false;
+  const csNade = new THREE.Group(); csNade.position.set(0, -0.38, -0.28); armPivot.add(csNade);
+  part(csNade, G.csNadeCyl, shared.tOlive, 0, 0, 0); csNade.visible = false;
+  const csWeapons = [csAwp, csSmg, csPis, csNade];
+  const heldWeapons = [wSword, wSpear, wBow, wXbow, wBat];
+  function setHeldWeapon(slot, isCs = false) {
+    for (let i = 0; i < heldWeapons.length; i++) heldWeapons[i].visible = !isCs && i === slot;
+    const csIdx = slot >= 3 ? 3 : slot;
+    for (let i = 0; i < csWeapons.length; i++) csWeapons[i].visible = isCs && i === csIdx;
+  }
+
   const stunRing = part(root, G.stun, shared.stunGold, 0, 2.08, 0); stunRing.visible = false;
   const burnFlame = new THREE.Mesh(G.burnCone, shared.flameMat); burnFlame.position.set(0, 1.35, 0); burnFlame.visible = false; root.add(burnFlame);
   const backFlag = new THREE.Group(); backFlag.position.set(0, 1.25, 0.28); backFlag.visible = false; root.add(backFlag);
@@ -256,8 +278,7 @@ export function buildKnightMesh(parentScene, hexColor, team, cosmetics = {}) {
   return {
     root, leftLeg, rightLeg, cape: null, leftArmPivot, armPivot, teamMat, hitBox, hitBoxMat,
     stunRing, burnFlame, backFlag, backFlagCloth, hornMesh, crownGroup,
-    heldWeapons: [wSword, wSpear, wBow, wXbow, wBat],
-    applyCosmetics,
+    heldWeapons, csWeapons, setHeldWeapon, applyCosmetics,
     setBackFlag: (ft) => {
       backFlag.visible = ft === 'blue' || ft === 'red';
       if (backFlag.visible) backFlagCloth.material = ft === 'blue' ? shared.flagBlue : shared.flagRed;

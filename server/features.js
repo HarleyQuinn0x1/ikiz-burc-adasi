@@ -245,6 +245,36 @@ export function buildKillMessage({ killerName, victimName, weapon, headshot, dis
       `${killerName}, ${victimName}'nin kıçına ok sapladı amına koyayım! 🏹`,
     ]);
   }
+  if (weapon === 'awp' && headshot) {
+    return pick([
+      `🎯 ${killerName}, ${victimName}'nin kafasını ${distance}m'den AWP ile uçurdu amk!`,
+      `🎯 ${killerName}, ${victimName}'ye ${distance}m'den dürbünlü sikiş çekti!`,
+    ]);
+  }
+  if (weapon === 'awp') {
+    return pick([
+      `🎯 ${killerName}, ${victimName}'yi AWP ile duvara yapıştırdı amına koyayım!`,
+      `🎯 ${killerName}, ${victimName}'nin götünden mermiyi çıkardı!`,
+    ]);
+  }
+  if (weapon === 'smg') {
+    return pick([
+      `🔫 ${killerName}, ${victimName}'yi SMG ile kevgire çevirdi amk!`,
+      `🔫 ${killerName}, ${victimName}'ye tarayarak anasını ağlattı!`,
+    ]);
+  }
+  if (weapon === 'pistol') {
+    return pick([
+      `🔫 ${killerName}, ${victimName}'yi tabancayla sikip attı!`,
+      `🔫 ${killerName}, ${victimName}'ye tek kurşunla ayarı verdi amk!`,
+    ]);
+  }
+  if (weapon === 'he') {
+    return pick([
+      `💣 ${killerName}, ${victimName}'nin götünde el bombası patlattı amına koyayım!`,
+      `💣 BOOM! ${killerName}, ${victimName}'yi parçalarına ayırdı!`,
+    ]);
+  }
   if (weapon === 'spear') {
     return pick([
       `${killerName}, ${victimName}'yi mızrakla şiş kebap sikti! 🔱`,

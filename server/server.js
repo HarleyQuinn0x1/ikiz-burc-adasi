@@ -16,6 +16,7 @@ import {
 import {
   handlePaviseHit, handlePavisePlace, handleSmokeThrow, stepRoomBridge, stepRoomMajorBat, stepRoomPavises, stepRoomWeather,
 } from './tactics.js';
+import { handleCsGrenadeThrow, handleCsHeExplode, handleCsShoot } from './csMode.js';
 import { endMatch, evaluateMatchProgress } from './gameModes.js';
 import {
   canStartMatch, createRoom, getAllRooms, getRoomBySocket, joinRoom,
@@ -24,7 +25,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-31-v12';
+const MAP_VERSION = '2026-12-31-v13';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -57,7 +58,7 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
   io.on('connection', (socket) => {
     socket.emit('server:version', { version: MAP_VERSION });
     socket.on('room:create', (payload, ack) => {
-      const room = createRoom(socket.id, payload?.nickname, payload?.code);
+      const room = createRoom(socket.id, payload?.nickname, payload?.code, payload?.gameType);
       socket.join(room.code);
       ack?.({ ok: true, room: serializeRoom(room) });
       broadcastRoom(room);
@@ -268,6 +269,24 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       ack?.(handleTaunt(room, room.players.get(socket.id), Date.now(), io));
     });
 
+    socket.on('cs:shoot', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      ack?.(handleCsShoot(room, room.players.get(socket.id), payload, socket, Date.now(), io, applyDamageAndKill, isFriendlyFireBlocked));
+    });
+
+    socket.on('cs:grenadeThrow', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      ack?.(handleCsGrenadeThrow(room, room.players.get(socket.id), payload, Date.now(), io));
+    });
+
+    socket.on('cs:heExplode', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      ack?.(handleCsHeExplode(room, room.players.get(socket.id), payload, Date.now(), io, applyDamageAndKill, isFriendlyFireBlocked));
+    });
+
     socket.on('ping:check', (reportedPing, ack) => {
       const room = getRoomBySocket(socket.id);
       const p = room?.players.get(socket.id);
@@ -293,12 +312,14 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
     const now = Date.now();
     for (const room of getAllRooms()) {
       if (room.status !== 'playing') continue;
-      stepRoomLogs(room, now, io);
-      stepRoomBurns(room, now, io, applyDamageAndKill);
-      stepRoomPavises(room, now, io);
-      stepRoomBridge(room, now, io);
-      stepRoomMajorBat(room, now, io);
-      stepRoomWeather(room, now, io);
+      if (room.settings.gameType !== 'cs') {
+        stepRoomLogs(room, now, io);
+        stepRoomBurns(room, now, io, applyDamageAndKill);
+        stepRoomPavises(room, now, io);
+        stepRoomBridge(room, now, io);
+        stepRoomMajorBat(room, now, io);
+        stepRoomWeather(room, now, io);
+      }
       stepRoomFlags(room, now, io, endMatch);
       evaluateMatchProgress(room, now, io);
       if (room.status === 'playing') {
