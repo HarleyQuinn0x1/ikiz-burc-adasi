@@ -9,6 +9,7 @@ import {
   KILL_Y,
   handleCannonExplode,
   handleCannonFire,
+  handleCannonLaunch,
   handleLogTrigger,
   handleMeleeAttack,
   handleParryStart,
@@ -35,7 +36,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-30-v6';
+const MAP_VERSION = '2026-12-30-v7';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -231,6 +232,13 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
       const res = handleCannonFire(room, room.players.get(socket.id), payload, Date.now(), io);
+      ack?.(res);
+    });
+
+    socket.on('combat:cannonLaunch', (payload, ack) => {
+      const room = getRoomBySocket(socket.id);
+      if (!room) return;
+      const res = handleCannonLaunch(room, room.players.get(socket.id), payload, Date.now(), io);
       ack?.(res);
     });
 

@@ -21,6 +21,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   let coyoteTimer = 0, jumpBufferTimer = 0, bobPhase = 0, currentFov = BASE_FOV;
   let isLocked = false, spectator = false, onlineMode = false, onPitFallCb = null, onLocalDeathCb = null;
   let botTestMode = false, playable = false, mountedCannon = null, savedYaw = 0, savedPitch = 0;
+  let cannonFlight = false, cannonFlightTimer = 0, onCannonLandCb = null;
   const isActiveInput = () => isLocked || (botTestMode && playable);
   const keys = new Set();
   camera.rotation.order = 'YXZ';
@@ -67,9 +68,15 @@ export function createPlayer(camera, domElement, arena, ui) {
 
   function unmountCannon() {
     if (!mountedCannon) return;
-    mountedCannon = null;
-    yaw = savedYaw; pitch = savedPitch;
-    syncCamera(0);
+    mountedCannon = null; yaw = savedYaw; pitch = savedPitch; syncCamera(0);
+  }
+  function launchFromCannon(origin, vel, launchYaw, launchPitch) {
+    mountedCannon = null; cannonFlight = true; cannonFlightTimer = 4.5;
+    keys.clear(); jumpBufferTimer = 0; coyoteTimer = 0;
+    state.position.x = origin.x; state.position.y = origin.y; state.position.z = origin.z;
+    state.velocity.x = vel.x; state.velocity.y = vel.y; state.velocity.z = vel.z;
+    state.onGround = false; yaw = launchYaw; pitch = Math.max(-0.2, Math.min(0.38, launchPitch));
+    addShake(0.36, 0.22); syncCamera(0);
   }
 
   function addShake(intensity, duration = 0.14) {
@@ -138,18 +145,17 @@ export function createPlayer(camera, domElement, arena, ui) {
   }
 
   function setPositionAndYaw(x, y, z, nextYaw = 0) {
+    cannonFlight = false; cannonFlightTimer = 0;
     state.position.x = x; state.position.y = y; state.position.z = z;
     state.velocity.x = 0; state.velocity.y = 0; state.velocity.z = 0;
     state.onGround = false; yaw = nextYaw; pitch = DEFAULT_PITCH;
     stamina = maxStamina; exhausted = false; staminaRegenTimer = 0;
     coyoteTimer = 0; jumpBufferTimer = 0; syncCamera(0);
   }
-
   function respawn(fromPit = false) {
-    unmountCannon();
+    unmountCannon(); cannonFlight = false; cannonFlightTimer = 0;
     health = maxHealth; shield = 0; spawnProtectTimer = 3.0;
-    ui.updateShield?.(shield, maxShield);
-    ui.setSpawnProtect?.(true, spawnProtectTimer);
+    ui.updateShield?.(shield, maxShield); ui.setSpawnProtect?.(true, spawnProtectTimer);
     setPositionAndYaw(arena.spawnPoint.x, arena.spawnPoint.y, arena.spawnPoint.z, arena.spawnPoint.yaw);
     if (fromPit) ui.showRespawnNotice();
   }
@@ -173,15 +179,8 @@ export function createPlayer(camera, domElement, arena, ui) {
     return gained;
   }
 
-  function setShield(v) {
-    shield = Math.max(0, Math.min(maxShield, v || 0));
-    ui.updateShield?.(shield, maxShield);
-  }
-
-  function setSpawnProtect(sec) {
-    spawnProtectTimer = Math.max(0, sec || 0);
-    ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer);
-  }
+  function setShield(v) { shield = Math.max(0, Math.min(maxShield, v || 0)); ui.updateShield?.(shield, maxShield); }
+  function setSpawnProtect(sec) { spawnProtectTimer = Math.max(0, sec || 0); ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer); }
 
   function heal(amount) {
     const gained = Math.min(maxHealth - health, Math.max(0, amount));
@@ -194,7 +193,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   function setSpectator(enabled) {
     spectator = Boolean(enabled);
     if (spectator) {
-      unmountCannon();
+      unmountCannon(); cannonFlight = false; cannonFlightTimer = 0;
       state.position.x = 0; state.position.y = 12; state.position.z = 0;
       state.velocity.x = 0; state.velocity.y = 0; state.velocity.z = 0;
       pitch = -0.55; syncCamera(0);
@@ -286,30 +285,34 @@ export function createPlayer(camera, domElement, arena, ui) {
       return;
     }
 
-    const wantsSprint = active && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
-    const isSprinting = updateStamina(dt, wantsSprint, isMoving);
     const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
     const wishX = -sinY * moveForward + cosY * moveRight;
     const wishZ = -cosY * moveForward - sinY * moveRight;
-    const stunFactor = stunTimer > 0 ? 0.35 : 1.0;
-    const targetSpeed = (isSprinting ? SPRINT_SPEED : WALK_SPEED) * speedMultiplier * stunFactor;
-    const blend = Math.min(1, (state.onGround ? GROUND_ACCEL : AIR_ACCEL) * dt);
-    state.velocity.x += (wishX * targetSpeed - state.velocity.x) * blend;
-    state.velocity.z += (wishZ * targetSpeed - state.velocity.z) * blend;
-    if (!isMoving && state.onGround && Math.hypot(state.velocity.x, state.velocity.z) < 0.02) {
-      state.velocity.x = 0; state.velocity.z = 0;
-    }
-
-    coyoteTimer = state.onGround ? COYOTE_TIME : Math.max(0, coyoteTimer - dt);
-    if (jumpBufferTimer > 0) {
-      jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
-      if (coyoteTimer > 0 && stunTimer <= 0) {
-        state.velocity.y = JUMP_VELOCITY;
-        state.onGround = false; coyoteTimer = 0; jumpBufferTimer = 0;
+    let isSprinting = false;
+    if (cannonFlight) {
+      cannonFlightTimer = Math.max(0, cannonFlightTimer - dt);
+      const steer = 4.0 * dt;
+      state.velocity.x += wishX * steer; state.velocity.z += wishZ * steer;
+      jumpBufferTimer = 0;
+    } else {
+      isSprinting = updateStamina(dt, active && (keys.has('ShiftLeft') || keys.has('ShiftRight')), isMoving);
+      const stunFactor = stunTimer > 0 ? 0.35 : 1.0;
+      const targetSpeed = (isSprinting ? SPRINT_SPEED : WALK_SPEED) * speedMultiplier * stunFactor;
+      const blend = Math.min(1, (state.onGround ? GROUND_ACCEL : AIR_ACCEL) * dt);
+      state.velocity.x += (wishX * targetSpeed - state.velocity.x) * blend;
+      state.velocity.z += (wishZ * targetSpeed - state.velocity.z) * blend;
+      if (!isMoving && state.onGround && Math.hypot(state.velocity.x, state.velocity.z) < 0.02) { state.velocity.x = 0; state.velocity.z = 0; }
+      coyoteTimer = state.onGround ? COYOTE_TIME : Math.max(0, coyoteTimer - dt);
+      if (jumpBufferTimer > 0) {
+        jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+        if (coyoteTimer > 0 && stunTimer <= 0) { state.velocity.y = JUMP_VELOCITY; state.onGround = false; coyoteTimer = 0; jumpBufferTimer = 0; }
       }
     }
-
     const result = moveAndCollide(state, state.velocity.x * dt, state.velocity.z * dt, dt, arena);
+    if (cannonFlight && (state.onGround || cannonFlightTimer <= 0)) {
+      const landed = state.onGround; cannonFlight = false; cannonFlightTimer = 0;
+      if (landed) { addShake(0.24, 0.14); onCannonLandCb?.(); }
+    }
     if (result.fellInPit) {
       if (onlineMode) onPitFallCb?.();
       else { onLocalDeathCb?.(); respawn(true); }
@@ -322,7 +325,7 @@ export function createPlayer(camera, domElement, arena, ui) {
       bobOffset = Math.sin(bobPhase) * (isSprinting ? 0.055 : 0.032);
     } else bobPhase = 0;
 
-    const targetFov = (isSprinting ? SPRINT_FOV : BASE_FOV) + fovOffset;
+    const targetFov = (cannonFlight ? BASE_FOV + 12 : isSprinting ? SPRINT_FOV : BASE_FOV) + fovOffset;
     if (Math.abs(targetFov - currentFov) > 0.02) {
       currentFov += (targetFov - currentFov) * Math.min(1, dt * 10);
       camera.fov = currentFov; camera.updateProjectionMatrix();
@@ -361,14 +364,11 @@ export function createPlayer(camera, domElement, arena, ui) {
     isActiveInput,
     isBotTestMode: () => botTestMode,
     setBotTestMode: (v) => { botTestMode = Boolean(v); },
-    setPlayable: (v) => { playable = Boolean(v); if (!playable) { keys.clear(); unmountCannon(); } },
-    mountCannon, unmountCannon,
-    isMountedCannon: () => Boolean(mountedCannon),
-    getMountedCannon: () => mountedCannon,
-    isSpectator: () => spectator,
-    isStunned: () => stunTimer > 0,
-    setSpectator,
-    setStunned: (sec) => { stunTimer = Math.max(0, sec); },
+    setPlayable: (v) => { playable = Boolean(v); if (!playable) { keys.clear(); unmountCannon(); cannonFlight = false; cannonFlightTimer = 0; } },
+    mountCannon, unmountCannon, launchFromCannon,
+    isMountedCannon: () => Boolean(mountedCannon), getMountedCannon: () => mountedCannon,
+    isInCannonFlight: () => cannonFlight, setCannonLandHandler: (cb) => { onCannonLandCb = cb || null; },
+    isSpectator: () => spectator, isStunned: () => stunTimer > 0, setSpectator, setStunned: (sec) => { stunTimer = Math.max(0, sec); },
     setPositionAndYaw,
     setHealth: (hp) => { health = Math.max(0, Math.min(maxHealth, hp)); },
     getHealth: () => health,

@@ -253,6 +253,31 @@ export function handleCannonFire(room, attacker, payload, now, io) {
   return { ok: true, cooldownMs: CANNON_COOLDOWN_MS };
 }
 
+export function handleCannonLaunch(room, attacker, payload, now, io) {
+  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
+  const list = Array.isArray(room.cannons) && room.cannons.length ? room.cannons : CANNON_SPOTS;
+  const cannon = list.find((c) => c.id === payload?.cannonId);
+  if (!cannon) return { ok: false, reason: 'invalid_cannon' };
+  if (Math.hypot(attacker.x - cannon.x, attacker.z - cannon.z) > 5.0 || Math.abs(attacker.y - cannon.y) > 2.8) {
+    return { ok: false, reason: 'out_of_range' };
+  }
+  if (now < (cannon.cooldownUntil || 0)) {
+    return { ok: false, reason: 'cooldown', cooldownMs: cannon.cooldownUntil - now };
+  }
+  cannon.cooldownUntil = now + CANNON_COOLDOWN_MS;
+  io.to(room.code).emit('combat:cannonLaunch', {
+    ownerId: attacker.id,
+    cannonId: cannon.id,
+    origin: payload?.origin,
+    vel: payload?.vel,
+    yaw: payload?.yaw,
+    pitch: payload?.pitch,
+    cooldownMs: CANNON_COOLDOWN_MS,
+  });
+  return { ok: true, cooldownMs: CANNON_COOLDOWN_MS };
+}
+
 export function handleCannonExplode(room, attacker, payload, now, io) {
   if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   const pt = payload?.point;

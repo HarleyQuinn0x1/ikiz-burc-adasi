@@ -4,7 +4,7 @@ import { raycastSegmentWorld } from './physics.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-30-v6';
+const MAP_VERSION = '2026-12-30-v7';
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -177,7 +177,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     arena.setDummiesVisible(false); weapons.setWeaponMode(data.room.settings.weaponMode);
     weapons.resetInventory(true);
     arena.setPickups?.(data.pickups || []); arena.setHearts?.(data.hearts || []); arena.setShield?.(data.shield);
-    logHandlers.onReset?.();
+    logHandlers.onReset?.(); cannonHandlers.onReset?.();
     weapons.setCombatEnabled(true); player.setOnlineMode(true, () => socket.emit('player:pitFall'));
     player.setPlayable?.(true); applySpawn(data.spawns?.[myId()]);
     ui.enterMatchUI(data.room); ui.setSpectatorBanner(false); ui.setRoundBanner('');
@@ -202,7 +202,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     if (!roomState) return;
     localAlive = true; roomState.round = data.round; roomState.scores = data.scores;
     weapons.resetInventory(true); arena.setPickups?.(data.pickups || []); arena.setHearts?.(data.hearts || []); arena.setShield?.(data.shield);
-    logHandlers.onReset?.();
+    logHandlers.onReset?.(); cannonHandlers.onReset?.();
     applySpawn(data.spawns?.[myId()]); ui.setSpectatorBanner(false); ui.setRoundBanner(`Raund ${data.round} Başladı!`, 1200);
   });
   socket.on('loot:sync', (d) => arena.setPickups?.(d.pickups || []));
@@ -234,6 +234,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     if (d.playerId === myId()) { localAlive = true; weapons.resetInventory(true); applySpawn(d.spawn); ui.setSpectatorBanner(false); }
   });
   socket.on('combat:cannonSpawn', (d) => cannonHandlers.onSpawn?.(d));
+  socket.on('combat:cannonLaunch', (d) => cannonHandlers.onLaunch?.(d));
   socket.on('combat:explosion', (d) => cannonHandlers.onExplosion?.(d));
   socket.on('combat:logSpawn', (d) => logHandlers.onSpawn?.(d));
 
@@ -370,6 +371,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio) 
     sendProjectileFire: (weapon, origin, vel, charge = 1) => { if (inMatch) socket.emit('combat:projectileFire', { weapon, origin, vel, charge }); },
     sendProjectileHit: (targetId, weapon, charge, point, dir) => { if (inMatch) socket.emit('combat:projectileHit', { targetId, weapon, charge, point, dir }); },
     sendCannonFire: (cannonId, origin, vel, yaw, pitch) => { if (inMatch) socket.emit('combat:cannonFire', { cannonId, origin, vel, yaw, pitch }); },
+    sendCannonLaunch: (cannonId, origin, vel, yaw, pitch) => { if (inMatch) socket.emit('combat:cannonLaunch', { cannonId, origin, vel, yaw, pitch }); },
     sendCannonExplode: (cannonId, point) => { if (inMatch) socket.emit('combat:cannonExplode', { cannonId, point }); },
     sendLogTrigger: (logId) => { if (inMatch) socket.emit('combat:logTrigger', { logId }); },
     setCannonHandlers: (h) => { cannonHandlers = h || {}; },

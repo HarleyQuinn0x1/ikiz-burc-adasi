@@ -247,6 +247,17 @@ export function createAudio() {
     playNoiseSweep('lowpass', 1400, 180, 1.2, 0.32, 0.55);
   }
 
+  function playCannonLaunch() {
+    playTone('triangle', 115, 30, 0.36, 0.68);
+    playNoiseSweep('lowpass', 1500, 220, 1.2, 0.34, 0.56);
+    playNoiseSweep('bandpass', 420, 1350, 2.0, 0.55, 0.34, 0.08);
+  }
+
+  function playCannonLand() {
+    playTone('triangle', 120, 40, 0.16, 0.44);
+    playNoiseSweep('lowpass', 650, 150, 1.5, 0.14, 0.34);
+  }
+
   function playExplosion() {
     playTone('sawtooth', 95, 24, 0.48, 0.46);
     playTone('triangle', 82, 26, 0.42, 0.5);
@@ -294,6 +305,8 @@ export function createAudio() {
     playHeal,
     playBowCancel,
     playCannonFire,
+    playCannonLaunch,
+    playCannonLand,
     playExplosion,
     playShieldPickup,
     playLogRelease,
