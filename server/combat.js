@@ -1,25 +1,22 @@
 import {
-  CANNON_COOLDOWN_MS,
-  CANNON_SPOTS,
-  LOG_COOLDOWN_MS,
-  LOG_DAMAGE,
-  LOG_SPOTS,
-  WEAPON_NAME_BY_SLOT,
-  evaluateMatchProgress,
-  getMode,
-  isWeaponAllowed,
+  CANNON_COOLDOWN_MS, CANNON_SPOTS, LOG_COOLDOWN_MS, LOG_DAMAGE, LOG_SPOTS,
+  WEAPON_NAME_BY_SLOT, evaluateMatchProgress, getMode, isWeaponAllowed,
 } from './gameModes.js';
+import { JAVELIN_COOLDOWN_MS, applyBurn, buildKillMessage, dropFlagForPlayer } from './features.js';
 
-export const PARRY_WINDOW_MS = 250;
+export const PARRY_WINDOW_MS = 280;
+export const PERFECT_PARRY_MS = 130;
 export const PARRY_STUN_MS = 600;
 export const RESPAWN_DELAY_MS = 3000;
 export const PIT_CREDIT_MS = 4000;
 export const KILL_Y = -4.5;
-const BOW_MIN_CHARGE = 0.4;
-const BOW_MIN_INTERVAL_MS = 360;
-const LOG_DROP_SEC = 0.18;
-const LOG_SPEED = 11.5;
-const LOG_ROLL_DIST = 16.8;
+const BOW_MIN_CHARGE = 0.4, BOW_MIN_INTERVAL_MS = 360;
+const LOG_DROP_SEC = 0.18, LOG_SPEED = 11.5, LOG_ROLL_DIST = 16.8;
+
+export const isFriendlyFireBlocked = (room, attacker, victim) => {
+  const mode = getMode(room.settings.mode);
+  return Boolean(attacker && victim && attacker.id !== victim.id && mode.isTeam && attacker.team === victim.team && !room.settings.friendlyFire);
+};
 
 function ownsWeapon(player, weapon) {
   const slot = WEAPON_NAME_BY_SLOT.indexOf(weapon);
@@ -33,68 +30,40 @@ function dist3(a, b) {
   return Math.hypot((a.x || 0) - (b.x || 0), (a.y || 0) - (b.y || 0), (a.z || 0) - (b.z || 0));
 }
 
-function applyDamageAndKill(room, attacker, victim, damage, weapon, knockback, point, now, io) {
+export function applyDamageAndKill(room, attacker, victim, damage, weapon, knockback, point, now, io, meta = {}) {
   if (!victim) return;
   if (weapon !== 'pit' && now < (victim.spawnProtectUntil || 0)) return;
   const mode = getMode(room.settings.mode);
-  if (weapon === 'pit') {
-    victim.shield = 0;
-    victim.hp = 0;
-  } else {
-    const absorbed = Math.min(victim.shield || 0, damage);
-    victim.shield = (victim.shield || 0) - absorbed;
-    victim.hp = Math.max(0, victim.hp - (damage - absorbed));
-  }
-  if (attacker && attacker.id !== victim.id) {
-    victim.lastAttackerId = attacker.id;
-    victim.lastAttackWeapon = weapon;
-    victim.lastAttackTime = now;
-  }
-
+  if (weapon === 'pit') { victim.shield = 0; victim.hp = 0; }
+  else { const ab = Math.min(victim.shield || 0, damage); victim.shield = (victim.shield || 0) - ab; victim.hp = Math.max(0, victim.hp - (damage - ab)); }
+  if (attacker && attacker.id !== victim.id) { victim.lastAttackerId = attacker.id; victim.lastAttackWeapon = weapon; victim.lastAttackTime = now; }
+  const headshot = Boolean(meta.headshot);
   io.to(room.code).emit('combat:hit', {
-    attackerId: attacker ? attacker.id : null,
-    victimId: victim.id,
-    damage,
-    hp: victim.hp,
-    shield: victim.shield || 0,
-    weapon,
-    knockback: knockback || { x: 0, y: 0, z: 0 },
-    point: point || { x: victim.x, y: victim.y + 1.1, z: victim.z },
+    attackerId: attacker ? attacker.id : null, victimId: victim.id, damage, hp: victim.hp, shield: victim.shield || 0,
+    weapon, headshot, knockback: knockback || { x: 0, y: 0, z: 0 }, point: point || { x: victim.x, y: victim.y + 1.1, z: victim.z },
   });
-
   if (victim.hp <= 0 && victim.alive) {
-    victim.alive = false;
-    victim.deaths += 1;
-    victim.shield = 0;
-    victim.spawnProtectUntil = 0;
-    victim.parryUntil = 0;
-    victim.stunUntil = 0;
-    victim.ownedSlots = new Set();
-    victim.weaponSlot = -1;
-
-    const isTeamKill =
-      attacker && mode.isTeam && attacker.id !== victim.id && attacker.team === victim.team;
+    victim.alive = false; victim.deaths += 1; victim.shield = 0; victim.spawnProtectUntil = 0;
+    victim.parryUntil = 0; victim.stunUntil = 0; victim.burnUntil = 0; victim.javelinThrownUntil = 0;
+    victim.ownedSlots = new Set(); victim.weaponSlot = -1;
+    dropFlagForPlayer(room, victim, Boolean(meta.fellInPit || weapon === 'pit'), now, io);
+    const isTeamKill = attacker && mode.isTeam && attacker.id !== victim.id && attacker.team === victim.team;
+    const distance = attacker && attacker.id !== victim.id ? Math.round(dist3(attacker, victim)) : 0;
     if (attacker && attacker.id !== victim.id && !isTeamKill) {
       attacker.kills += 1;
-      if (mode.isTeam && !mode.isDuel && (attacker.team === 'blue' || attacker.team === 'red')) {
-        room.scores[attacker.team] += 1;
-      }
+      if (headshot) attacker.headshots = (attacker.headshots || 0) + 1;
+      if (weapon === 'barrel') attacker.barrelKills = (attacker.barrelKills || 0) + 1;
+      if (weapon === 'javelin') attacker.javelinKills = (attacker.javelinKills || 0) + 1;
+      attacker.bestKillDist = Math.max(attacker.bestKillDist || 0, distance);
+      if (mode.isTeam && !mode.isDuel && !mode.isCtf && (attacker.team === 'blue' || attacker.team === 'red')) room.scores[attacker.team] += 1;
     }
-
-    if (!mode.isDuel) {
-      victim.respawnAt = now + RESPAWN_DELAY_MS;
-    }
-
+    if (!mode.isDuel) victim.respawnAt = now + RESPAWN_DELAY_MS;
+    const funnyText = buildKillMessage({ killerName: attacker ? attacker.name : null, victimName: victim.name, weapon, headshot, distance, fellInPit: Boolean(meta.fellInPit || weapon === 'pit'), deflected: Boolean(meta.deflected) });
     io.to(room.code).emit('combat:kill', {
-      killerId: attacker ? attacker.id : null,
-      killerName: attacker ? attacker.name : null,
-      killerTeam: attacker ? attacker.team : null,
-      victimId: victim.id,
-      victimName: victim.name,
-      victimTeam: victim.team,
-      weapon,
+      killerId: attacker ? attacker.id : null, killerName: attacker ? attacker.name : null, killerTeam: attacker ? attacker.team : null,
+      victimId: victim.id, victimName: victim.name, victimTeam: victim.team, weapon, headshot, distance, funnyText,
+      knockback: knockback || { x: 0, y: 0, z: 0 },
     });
-
     evaluateMatchProgress(room, now, io);
   }
 }
@@ -102,130 +71,95 @@ function applyDamageAndKill(room, attacker, victim, damage, weapon, knockback, p
 export function handleParryStart(room, player, now) {
   if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return false;
   if (!player || !player.alive || now < player.stunUntil) return false;
-  if (!isWeaponAllowed(room.settings.weaponMode, 'sword')) return false;
-  if (!ownsWeapon(player, 'sword')) return false;
+  if (!isWeaponAllowed(room.settings.weaponMode, 'sword') || !ownsWeapon(player, 'sword')) return false;
   if (now < player.parryCooldownUntil) return false;
-  player.parryUntil = now + PARRY_WINDOW_MS;
-  player.parryCooldownUntil = now + 380;
+  player.parryStartedAt = now; player.parryUntil = now + PARRY_WINDOW_MS; player.parryCooldownUntil = now + 380;
   return true;
 }
 
 export function handleMeleeAttack(room, attacker, payload, now, io) {
   if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
-
   const weapon = payload?.weapon === 'spear' ? 'spear' : 'sword';
   if (!isWeaponAllowed(room.settings.weaponMode, weapon)) return { ok: false, reason: 'weapon_disallowed' };
   if (!ownsWeapon(attacker, weapon)) return { ok: false, reason: 'not_owned' };
-
-  const cooldown = weapon === 'spear' ? 450 : 300;
-  if (now - attacker.lastAttackAt < cooldown) return { ok: false, reason: 'cooldown' };
+  if (weapon === 'spear' && now < (attacker.javelinThrownUntil || 0)) return { ok: false, reason: 'javelin_thrown' };
+  if (now - attacker.lastAttackAt < (weapon === 'spear' ? 450 : 300)) return { ok: false, reason: 'cooldown' };
   attacker.lastAttackAt = now;
-
   const victim = room.players.get(payload?.targetId);
   if (!victim || !victim.alive || victim.id === attacker.id) return { ok: false };
   if (now < (victim.spawnProtectUntil || 0)) return { ok: false, reason: 'spawn_protected' };
-
-  const maxRange = weapon === 'spear' ? 5.8 : 4.0;
-  if (dist3(attacker, victim) > maxRange) return { ok: false, reason: 'out_of_range' };
-
-  const mode = getMode(room.settings.mode);
-  if (mode.isTeam && attacker.team === victim.team && !room.settings.friendlyFire) {
-    return { ok: false, reason: 'friendly_fire_off' };
-  }
-
-  // Server-authoritative 250ms Parry check -> 600ms attacker stun
+  if (dist3(attacker, victim) > (weapon === 'spear' ? 5.8 : 4.0)) return { ok: false, reason: 'out_of_range' };
+  if (isFriendlyFireBlocked(room, attacker, victim)) return { ok: false, reason: 'friendly_fire_off' };
   if (now <= victim.parryUntil) {
-    attacker.stunUntil = now + PARRY_STUN_MS;
-    victim.parryUntil = 0;
-    victim.parryCooldownUntil = now + 120;
-    const clashPoint = payload?.point || {
-      x: (attacker.x + victim.x) * 0.5,
-      y: (attacker.y + victim.y) * 0.5 + 1.35,
-      z: (attacker.z + victim.z) * 0.5,
-    };
-    io.to(room.code).emit('combat:parry', {
-      attackerId: attacker.id,
-      defenderId: victim.id,
-      point: clashPoint,
-    });
+    attacker.stunUntil = now + PARRY_STUN_MS; victim.parryUntil = 0; victim.parryCooldownUntil = now + 120;
+    const clashPoint = payload?.point || { x: (attacker.x + victim.x) * 0.5, y: (attacker.y + victim.y) * 0.5 + 1.35, z: (attacker.z + victim.z) * 0.5 };
+    io.to(room.code).emit('combat:parry', { attackerId: attacker.id, defenderId: victim.id, point: clashPoint });
     return { ok: true, parried: true };
   }
-
-  const damage = weapon === 'spear' ? 30 : 35;
-  const dir = payload?.dir || {};
-  const dx = victim.x - attacker.x;
-  const dz = victim.z - attacker.z;
-  const dLen = Math.hypot(dx, dz) || 1;
-  const fx = typeof dir.x === 'number' ? dir.x : dx / dLen;
-  const fz = typeof dir.z === 'number' ? dir.z : dz / dLen;
-  const fLen = Math.hypot(fx, fz) || 1;
-  const kbH = weapon === 'spear' ? 16.5 : 3.5;
-  const kbY = weapon === 'spear' ? 2.6 : 0.4;
-  const knockback = { x: (fx / fLen) * kbH, y: kbY, z: (fz / fLen) * kbH };
-
-  applyDamageAndKill(room, attacker, victim, damage, weapon, knockback, payload?.point, now, io);
-  return { ok: true, parried: false, damage };
+  const headshot = Boolean(payload?.point && payload.point.y >= victim.y + 1.38);
+  const base = weapon === 'spear' ? 30 : 35, damage = headshot ? Math.round(base * 1.45) : base;
+  const dir = payload?.dir || {}, dx = victim.x - attacker.x, dz = victim.z - attacker.z, dLen = Math.hypot(dx, dz) || 1;
+  const fx = typeof dir.x === 'number' ? dir.x : dx / dLen, fz = typeof dir.z === 'number' ? dir.z : dz / dLen, fLen = Math.hypot(fx, fz) || 1;
+  const kbH = (weapon === 'spear' ? 16.5 : 3.5) * (headshot ? 1.25 : 1), kbY = weapon === 'spear' ? 2.6 : 0.4;
+  applyDamageAndKill(room, attacker, victim, damage, weapon, { x: (fx / fLen) * kbH, y: kbY, z: (fz / fLen) * kbH }, payload?.point, now, io, { headshot });
+  return { ok: true, parried: false, damage, headshot };
 }
 
 export function handleProjectileFire(room, attacker, payload, socket, now) {
   if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
-
-  const weapon = payload?.weapon === 'crossbow' ? 'crossbow' : 'bow';
-  if (!isWeaponAllowed(room.settings.weaponMode, weapon)) return { ok: false, reason: 'weapon_disallowed' };
-  if (!ownsWeapon(attacker, weapon)) return { ok: false, reason: 'not_owned' };
-
+  const weapon = payload?.weapon === 'crossbow' ? 'crossbow' : payload?.weapon === 'javelin' ? 'javelin' : 'bow';
+  const reqW = weapon === 'javelin' ? 'spear' : weapon;
+  if (!isWeaponAllowed(room.settings.weaponMode, reqW)) return { ok: false, reason: 'weapon_disallowed' };
+  if (!ownsWeapon(attacker, reqW)) return { ok: false, reason: 'not_owned' };
   if (weapon === 'crossbow') {
     if (now - attacker.lastCrossbowAt < 2200) return { ok: false, reason: 'reloading' };
     attacker.lastCrossbowAt = now;
+  } else if (weapon === 'javelin') {
+    if (now < (attacker.javelinThrownUntil || 0)) return { ok: false, reason: 'cooldown' };
+    attacker.javelinThrownUntil = now + JAVELIN_COOLDOWN_MS;
   } else {
     const charge = clamp(Number(payload?.charge) || 0, 0, 1);
     if (charge < BOW_MIN_CHARGE) return { ok: false, reason: 'undercharged' };
     if (now - (attacker.lastBowAt || 0) < BOW_MIN_INTERVAL_MS) return { ok: false, reason: 'cooldown' };
     attacker.lastBowAt = now;
   }
-
-  socket.to(room.code).emit('combat:projectileSpawn', {
-    ownerId: attacker.id,
-    weapon,
-    origin: payload?.origin,
-    vel: payload?.vel,
-  });
+  socket.to(room.code).emit('combat:projectileSpawn', { ownerId: attacker.id, weapon, origin: payload?.origin, vel: payload?.vel, flaming: Boolean(payload?.flaming), javelinId: payload?.javelinId });
   return { ok: true };
 }
 
 export function handleProjectileHit(room, attacker, payload, now, io) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
-  if (!attacker) return { ok: false };
-
-  const weapon = payload?.weapon === 'crossbow' ? 'crossbow' : 'bow';
-  if (!isWeaponAllowed(room.settings.weaponMode, weapon)) return { ok: false, reason: 'weapon_disallowed' };
-  if (!ownsWeapon(attacker, weapon)) return { ok: false, reason: 'not_owned' };
-
+  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing' || !attacker) return { ok: false };
+  const weapon = payload?.weapon === 'crossbow' ? 'crossbow' : payload?.weapon === 'javelin' ? 'javelin' : 'bow';
+  const deflected = Boolean(payload?.deflected);
+  const reqW = weapon === 'javelin' ? 'spear' : weapon;
+  if (!deflected && (!isWeaponAllowed(room.settings.weaponMode, reqW) || !ownsWeapon(attacker, reqW))) return { ok: false, reason: 'not_owned' };
   const victim = room.players.get(payload?.targetId);
   if (!victim || !victim.alive || victim.id === attacker.id) return { ok: false };
   if (now < (victim.spawnProtectUntil || 0)) return { ok: false, reason: 'spawn_protected' };
-
-  const mode = getMode(room.settings.mode);
-  if (mode.isTeam && attacker.team === victim.team && !room.settings.friendlyFire) {
-    return { ok: false, reason: 'friendly_fire_off' };
-  }
-
+  if (isFriendlyFireBlocked(room, attacker, victim)) return { ok: false, reason: 'friendly_fire_off' };
   const charge = clamp(Number(payload?.charge) || 0, 0, 1);
-  if (weapon === 'bow' && charge < BOW_MIN_CHARGE) return { ok: false, reason: 'undercharged' };
-  const damage = weapon === 'crossbow' ? 75 : Math.round(20 + 35 * charge);
-  const dir = payload?.dir || {};
-  const dLen = Math.hypot(dir.x || 0, dir.z || 0) || 1;
-  const kbH = weapon === 'crossbow' ? 6.5 : 3.2;
-  const knockback = {
-    x: ((dir.x || 0) / dLen) * kbH,
-    y: 0.4,
-    z: ((dir.z || 0) / dLen) * kbH,
-  };
-
-  applyDamageAndKill(room, attacker, victim, damage, weapon, knockback, payload?.point, now, io);
-  return { ok: true, damage };
+  if (!deflected && weapon === 'bow' && charge < BOW_MIN_CHARGE) return { ok: false, reason: 'undercharged' };
+  const pt = payload?.point || { x: victim.x, y: victim.y + 1.1, z: victim.z };
+  if (!deflected && now <= victim.parryUntil) {
+    const perfect = (now - (victim.parryStartedAt || 0)) <= PERFECT_PARRY_MS;
+    victim.parryUntil = 0; victim.parryCooldownUntil = now + 120;
+    const dx = attacker.x - pt.x, dy = (attacker.y + 1.2) - pt.y, dz = attacker.z - pt.z, dLen = Math.hypot(dx, dy, dz) || 1;
+    const spd = weapon === 'crossbow' ? 68 : 44;
+    const reflectVel = perfect ? { x: (dx / dLen) * spd, y: (dy / dLen) * spd + 1.8, z: (dz / dLen) * spd } : null;
+    io.to(room.code).emit('combat:deflect', { attackerId: attacker.id, defenderId: victim.id, weapon, perfect, point: pt, origin: pt, vel: reflectVel, flaming: Boolean(payload?.flaming) });
+    return { ok: true, deflected: true, perfect };
+  }
+  const headshot = Boolean(payload?.point && payload.point.y >= victim.y + 1.38);
+  const base = weapon === 'crossbow' || weapon === 'javelin' ? 75 : Math.round(20 + 35 * charge);
+  const damage = headshot ? Math.round(base * 1.6) : base;
+  const dir = payload?.dir || {}, dLen = Math.hypot(dir.x || 0, dir.z || 0) || 1;
+  const kbH = (weapon === 'javelin' ? 11.0 : weapon === 'crossbow' ? 6.5 : 3.2) * (headshot ? 1.5 : 1);
+  const kbY = weapon === 'javelin' ? 2.2 : headshot ? 1.8 : 0.4;
+  if (payload?.flaming && weapon === 'bow') applyBurn(victim, attacker.id, now);
+  applyDamageAndKill(room, attacker, victim, damage, weapon, { x: ((dir.x || 0) / dLen) * kbH, y: kbY, z: ((dir.z || 0) / dLen) * kbH }, pt, now, io, { headshot, deflected });
+  return { ok: true, damage, headshot };
 }
 
 export function handleCannonFire(room, attacker, payload, now, io) {
@@ -389,5 +323,5 @@ export function handlePitFall(room, victim, now, io) {
   }
   victim.shield = 0;
   victim.spawnProtectUntil = 0;
-  applyDamageAndKill(room, killer, victim, victim.hp, weapon, null, { x: victim.x, y: KILL_Y, z: victim.z }, now, io);
+  applyDamageAndKill(room, killer, victim, victim.hp, weapon, null, { x: victim.x, y: KILL_Y, z: victim.z }, now, io, { fellInPit: true });
 }

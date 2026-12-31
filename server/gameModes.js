@@ -1,18 +1,7 @@
-export const TEAM_COLORS = {
-  blue: '#2b6cb0',
-  red: '#d93838',
-};
+import { buildTop4Showcase, initRoomBarrels, initRoomFlags } from './features.js';
 
-export const FFA_COLORS = [
-  '#ff7b1c',
-  '#1cc978',
-  '#a34dff',
-  '#ffd026',
-  '#14c8e8',
-  '#ff3d9a',
-  '#8be024',
-  '#ff5252',
-];
+export const TEAM_COLORS = { blue: '#2b6cb0', red: '#d93838' };
+export const FFA_COLORS = ['#ff7b1c', '#1cc978', '#a34dff', '#ffd026', '#14c8e8', '#ff3d9a', '#8be024', '#ff5252'];
 
 export const MODES = {
   FFA: { label: 'FFA (Serbest)', isTeam: false, isDuel: false, maxPlayers: 8, teamSize: 0, targetScore: 15 },
@@ -21,6 +10,9 @@ export const MODES = {
   DUEL_1V1: { label: '1v1 Düello', isTeam: true, isDuel: true, maxPlayers: 2, teamSize: 1, targetScore: 5 },
   DUEL_2V2: { label: '2v2 Düello', isTeam: true, isDuel: true, maxPlayers: 4, teamSize: 2, targetScore: 5 },
   DUEL_3V3: { label: '3v3 Düello', isTeam: true, isDuel: true, maxPlayers: 6, teamSize: 3, targetScore: 5 },
+  CTF_1V1: { label: '1v1 Bayrak Kapmaca', isTeam: true, isDuel: false, isCtf: true, maxPlayers: 2, teamSize: 1, targetScore: 3 },
+  CTF_2V2: { label: '2v2 Bayrak Kapmaca', isTeam: true, isDuel: false, isCtf: true, maxPlayers: 4, teamSize: 2, targetScore: 3 },
+  CTF_3V3: { label: '3v3 Bayrak Kapmaca', isTeam: true, isDuel: false, isCtf: true, maxPlayers: 6, teamSize: 3, targetScore: 3 },
 };
 
 export const WEAPON_MODES = {
@@ -190,17 +182,16 @@ export function resetPlayersForRound(room) {
     p.spawnProtectUntil = now + SPAWN_PROTECT_MS;
     resetPlayerLoadout(p, room.settings.weaponMode);
     p.swinging = false; p.parrying = false; p.bowCharge = 0;
-    p.parryUntil = 0; p.stunUntil = 0; p.respawnAt = 0;
+    p.parryUntil = 0; p.parryStartedAt = 0; p.stunUntil = 0; p.respawnAt = 0;
+    p.burnUntil = 0; p.burnNextTick = 0; p.javelinThrownUntil = 0; p.tauntUntil = 0; p.tauntCooldownUntil = 0;
     p.lastAttackAt = 0; p.lastBowAt = 0; p.lastCrossbowAt = 0;
     p.lastAttackerId = null; p.lastAttackWeapon = null; p.lastAttackTime = 0;
     spawns[p.id] = sp;
   }
-  const pickups = spawnRoomPickups(room);
-  const hearts = spawnRoomHearts(room);
-  const shield = spawnRoomShield(room);
-  const cannons = initRoomCannons(room);
-  const logs = initRoomLogs(room);
-  return { spawns, pickups, hearts, shield, cannons, logs };
+  const pickups = spawnRoomPickups(room), hearts = spawnRoomHearts(room), shield = spawnRoomShield(room);
+  const cannons = initRoomCannons(room), logs = initRoomLogs(room);
+  const barrels = initRoomBarrels(room), flags = initRoomFlags(room, Boolean(getMode(room.settings.mode).isCtf));
+  return { spawns, pickups, hearts, shield, cannons, logs, barrels, flags };
 }
 
 export function buildStandings(room) {
@@ -219,23 +210,15 @@ export function buildStandings(room) {
 
 export function endMatch(room, winner, io) {
   if (room.status === 'finished') return;
-  room.status = 'finished';
-  room.roundPhase = 'ended';
-  room.nextRoundAt = 0;
+  room.status = 'finished'; room.roundPhase = 'ended'; room.nextRoundAt = 0;
   const mode = getMode(room.settings.mode);
   let winnerLabel = 'Berabere!';
-  if (mode.isTeam) {
-    if (winner === 'blue') winnerLabel = 'Jandarma Asayiş Kazandı!';
-    else if (winner === 'red') winnerLabel = 'TSK Kara Kuvvetleri Kazandı!';
-  } else if (winner && typeof winner === 'object') {
-    winnerLabel = `${winner.name} Kazandı!`;
-  }
+  if (mode.isTeam) { winnerLabel = winner === 'blue' ? 'Jandarma Asayiş Kazandı!' : winner === 'red' ? 'TSK Kara Kuvvetleri Kazandı!' : winnerLabel; }
+  else if (winner && typeof winner === 'object') winnerLabel = `${winner.name} Kazandı!`;
   io.to(room.code).emit('match:over', {
     winner: typeof winner === 'string' ? winner : winner?.id || 'draw',
-    winnerLabel,
-    mode: room.settings.mode,
-    scores: { ...room.scores },
-    standings: buildStandings(room),
+    winnerLabel, mode: room.settings.mode, scores: { ...room.scores },
+    standings: buildStandings(room), top4: buildTop4Showcase(room),
   });
 }
 
@@ -350,16 +333,8 @@ export function evaluateMatchProgress(room, now, io) {
       room.round += 1;
       room.roundPhase = 'playing';
       room.nextRoundAt = 0;
-      const { spawns, pickups, hearts, shield, cannons } = resetPlayersForRound(room);
-      io.to(room.code).emit('match:roundStart', {
-        round: room.round,
-        spawns,
-        pickups,
-        hearts,
-        shield,
-        cannons,
-        scores: { ...room.scores },
-      });
+      const { spawns, pickups, hearts, shield, cannons, barrels, flags } = resetPlayersForRound(room);
+      io.to(room.code).emit('match:roundStart', { round: room.round, spawns, pickups, hearts, shield, cannons, barrels, flags, scores: { ...room.scores } });
     }
     return;
   }
@@ -385,10 +360,10 @@ export function evaluateMatchProgress(room, now, io) {
     }
   }
 
-  if (mode.isTeam) {
+  if (mode.isTeam && !mode.isCtf) {
     if (room.scores.blue >= mode.targetScore) endMatch(room, 'blue', io);
     else if (room.scores.red >= mode.targetScore) endMatch(room, 'red', io);
-  } else {
+  } else if (!mode.isTeam) {
     const leader = players.find((p) => p.kills >= mode.targetScore);
     if (leader) endMatch(room, leader, io);
   }

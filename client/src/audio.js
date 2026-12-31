@@ -258,6 +258,46 @@ export function createAudio() {
     playNoiseSweep('lowpass', 650, 150, 1.5, 0.14, 0.34);
   }
 
+  function playFireIgnite() {
+    playNoiseSweep('bandpass', 520, 2100, 1.8, 0.24, 0.42);
+    playTone('triangle', 320, 680, 0.14, 0.22, 0.02);
+  }
+
+  function playDeflect(perfect = false) {
+    playTone('triangle', perfect ? 1980 : 1240, perfect ? 2960 : 880, perfect ? 0.32 : 0.16, 0.38);
+    playTone('sine', perfect ? 2960 : 1680, perfect ? 3420 : 1320, perfect ? 0.28 : 0.1, 0.26, 0.015);
+    playNoiseSweep('highpass', 3200, 1800, 2.0, 0.09, 0.24);
+  }
+
+  function playJavelinThrow() {
+    playNoiseSweep('bandpass', 640, 180, 2.2, 0.32, 0.48);
+    playTone('triangle', 220, 78, 0.16, 0.32);
+  }
+
+  function playHeadshotDing() {
+    playTone('sine', 2600, 2680, 0.26, 0.42);
+    playTone('triangle', 3900, 3820, 0.2, 0.3, 0.01);
+  }
+
+  function playWarHorn() {
+    playTone('sawtooth', 196, 198, 0.22, 0.18, 0.0);
+    playTone('sawtooth', 294, 296, 0.26, 0.22, 0.16);
+    playTone('sawtooth', 392, 388, 0.56, 0.24, 0.34);
+    playNoiseSweep('lowpass', 920, 480, 1.4, 0.72, 0.22, 0.05);
+  }
+
+  function playFlagEvent(captured = false) {
+    if (captured) {
+      playTone('triangle', 523, 523, 0.16, 0.24, 0.0);
+      playTone('triangle', 659, 659, 0.16, 0.25, 0.12);
+      playTone('triangle', 784, 784, 0.18, 0.26, 0.24);
+      playTone('sine', 1047, 1060, 0.38, 0.28, 0.38);
+    } else {
+      playTone('triangle', 440, 587, 0.18, 0.24, 0.0);
+      playTone('triangle', 587, 494, 0.2, 0.2, 0.12);
+    }
+  }
+
   function playExplosion() {
     playTone('sawtooth', 95, 24, 0.48, 0.46);
     playTone('triangle', 82, 26, 0.42, 0.5);
@@ -311,5 +351,11 @@ export function createAudio() {
     playShieldPickup,
     playLogRelease,
     playLogImpact,
+    playFireIgnite,
+    playDeflect,
+    playJavelinThrow,
+    playHeadshotDing,
+    playWarHorn,
+    playFlagEvent,
   };
 }

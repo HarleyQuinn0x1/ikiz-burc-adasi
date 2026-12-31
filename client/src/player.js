@@ -16,7 +16,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   let yaw = arena.spawnPoint.yaw, pitch = DEFAULT_PITCH;
   const maxHealth = 100, maxShield = 50, maxStamina = 100;
   let health = maxHealth, shield = 0, spawnProtectTimer = 0, stamina = maxStamina, exhausted = false, staminaRegenTimer = 0;
-  let speedMultiplier = 1.0, fovOffset = 0, stunTimer = 0;
+  let speedMultiplier = 1.0, flagCarryMul = 1.0, fovOffset = 0, stunTimer = 0;
   let shakeIntensity = 0, shakeTime = 0, shakeDuration = 0, shakeSeed = 0;
   let coyoteTimer = 0, jumpBufferTimer = 0, bobPhase = 0, currentFov = BASE_FOV;
   let isLocked = false, spectator = false, onlineMode = false, onPitFallCb = null, onLocalDeathCb = null;
@@ -200,6 +200,16 @@ export function createPlayer(camera, domElement, arena, ui) {
     }
   }
 
+  function consumeStamina(amount) {
+    if (stamina < amount) return false;
+    stamina = Math.max(0, stamina - amount); staminaRegenTimer = STAMINA_REGEN_DELAY;
+    if (stamina <= 0) exhausted = true;
+    return true;
+  }
+  function addStamina(amount) {
+    stamina = Math.min(maxStamina, stamina + Math.max(0, amount));
+    if (exhausted && stamina >= EXHAUST_RECOVERY) exhausted = false;
+  }
   function updateStamina(dt, wantsSprint, isMoving) {
     if (wantsSprint && isMoving && !exhausted && stamina > 0 && speedMultiplier >= 1.0 && stunTimer <= 0) {
       stamina = Math.max(0, stamina - STAMINA_DRAIN * dt);
@@ -297,7 +307,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     } else {
       isSprinting = updateStamina(dt, active && (keys.has('ShiftLeft') || keys.has('ShiftRight')), isMoving);
       const stunFactor = stunTimer > 0 ? 0.35 : 1.0;
-      const targetSpeed = (isSprinting ? SPRINT_SPEED : WALK_SPEED) * speedMultiplier * stunFactor;
+      const targetSpeed = (isSprinting ? SPRINT_SPEED : WALK_SPEED) * speedMultiplier * flagCarryMul * stunFactor;
       const blend = Math.min(1, (state.onGround ? GROUND_ACCEL : AIR_ACCEL) * dt);
       state.velocity.x += (wishX * targetSpeed - state.velocity.x) * blend;
       state.velocity.z += (wishZ * targetSpeed - state.velocity.z) * blend;
@@ -378,9 +388,9 @@ export function createPlayer(camera, domElement, arena, ui) {
     },
     setOnlineMode: (enabled, cb) => { onlineMode = Boolean(enabled); onPitFallCb = cb || null; },
     setLocalDeathHandler: (cb) => { onLocalDeathCb = cb || null; },
-    setSpeedMultiplier: (m) => { speedMultiplier = m; },
-    getSpeedMultiplier: () => speedMultiplier,
-    setFovOffset: (deg) => { fovOffset = deg; },
+    setSpeedMultiplier: (m) => { speedMultiplier = m; }, getSpeedMultiplier: () => speedMultiplier,
+    setFlagCarrying: (v) => { flagCarryMul = v ? 0.85 : 1.0; }, isFlagCarrying: () => flagCarryMul < 1,
+    consumeStamina, addStamina, setFovOffset: (deg) => { fovOffset = deg; },
     getTransform: () => ({ x: state.position.x, y: state.position.y, z: state.position.z, yaw, pitch, onGround: state.onGround }),
   };
 }

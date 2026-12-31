@@ -22,6 +22,10 @@
         </div>
         <div class="mh-team mh-red"><span class="mh-dot"></span><span id="mh-red-score">0</span></div>
       </div>
+      <div id="ctf-hud" class="hidden">
+        <span id="ctf-blue" class="ctf-pill ctf-b">🚩 Jandarma: Üste</span>
+        <span id="ctf-red" class="ctf-pill ctf-r">🚩 TSK: Üste</span>
+      </div>
 
       <div id="kill-feed"></div>
       <div id="respawn-toast" aria-live="polite">Denize düştünüz — Başlangıç noktasına dönüldü</div>
@@ -125,6 +129,9 @@
               <option value="DUEL_1V1">1v1 Düello</option>
               <option value="DUEL_2V2">2v2 Düello</option>
               <option value="DUEL_3V3">3v3 Düello</option>
+              <option value="CTF_1V1">1v1 Bayrak Kapmaca</option>
+              <option value="CTF_2V2">2v2 Bayrak Kapmaca</option>
+              <option value="CTF_3V3">3v3 Bayrak Kapmaca</option>
             </select>
           </label>
           <label>
@@ -174,7 +181,9 @@
           <div class="control-item"><kbd>SPACE</kbd><span>Zıpla</span></div>
           <div class="control-item"><kbd>SHIFT</kbd><span>Koş</span></div>
           <div class="control-item"><kbd>1-4</kbd><span>Silah</span></div>
-          <div class="control-item"><kbd>E</kbd><span>Top Ateşle</span></div>
+          <div class="control-item"><kbd>E</kbd><span>Top / Tomruk</span></div>
+          <div class="control-item"><kbd>RMB</kbd><span>Parry / Mızrak At</span></div>
+          <div class="control-item"><kbd>T</kbd><span>Borazan</span></div>
           <div class="control-item"><kbd>TAB</kbd><span>Skor</span></div>
         </div>
 
@@ -185,13 +194,15 @@
       </div>
     </div>
 
-    <!-- MATCH OVER SCREEN -->
-    <div id="screen-match-over" class="modal-backdrop hidden">
-      <div class="overlay-panel lobby-panel">
+    <!-- MATCH OVER SCREEN: CS2-Style Live 3D Top-4 K/D Showcase -->
+    <div id="screen-match-over" class="cs-showcase hidden">
+      <div class="cs-top-bar">
         <h1 id="mo-winner">MAÇ BİTTİ</h1>
         <p id="mo-score" class="subtitle"></p>
-        <div id="mo-standings" class="mo-standings"></div>
-        <div class="lobby-actions">
+      </div>
+      <div class="cs-bottom-area">
+        <div id="mo-cards" class="cs-cards"></div>
+        <div class="lobby-actions cs-actions">
           <button id="btn-rematch" class="btn-gold" type="button">Tekrar Oyna</button>
           <button id="btn-return-lobby" class="btn-slate" type="button">Lobiye Dön</button>
         </div>

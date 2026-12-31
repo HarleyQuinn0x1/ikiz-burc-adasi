@@ -51,29 +51,15 @@ function makePlayer(socketId, name, room, team, isHost) {
     team: mode.isTeam ? team : 'ffa',
     color,
     ready: isHost,
-    kills: 0,
-    deaths: 0,
+    kills: 0, deaths: 0, headshots: 0, bestKillDist: 0, taunts: 0, captures: 0, barrelKills: 0, javelinKills: 0,
     ping: 0,
     x: 0, y: 0, z: 0, yaw: 0, pitch: -0.04, onGround: true,
-    hp: 100,
-    shield: 0,
-    spawnProtectUntil: 0,
-    alive: true,
-    weaponSlot: -1,
-    ownedSlots: new Set(),
-    swinging: false,
-    parrying: false,
-    bowCharge: 0,
-    parryUntil: 0,
-    parryCooldownUntil: 0,
-    stunUntil: 0,
-    respawnAt: 0,
-    lastAttackAt: 0,
-    lastBowAt: 0,
-    lastCrossbowAt: 0,
-    lastAttackerId: null,
-    lastAttackWeapon: null,
-    lastAttackTime: 0,
+    hp: 100, shield: 0, spawnProtectUntil: 0, alive: true,
+    weaponSlot: -1, ownedSlots: new Set(), swinging: false, parrying: false, bowCharge: 0,
+    parryUntil: 0, parryStartedAt: 0, parryCooldownUntil: 0, stunUntil: 0, respawnAt: 0,
+    burnUntil: 0, burnNextTick: 0, javelinThrownUntil: 0, tauntUntil: 0, tauntCooldownUntil: 0,
+    lastAttackAt: 0, lastBowAt: 0, lastCrossbowAt: 0,
+    lastAttackerId: null, lastAttackWeapon: null, lastAttackTime: 0,
   };
 }
 
@@ -113,6 +99,8 @@ export function createRoom(socketId, nickname, requestedCode) {
     hearts: [],
     shield: null,
     cannons: [],
+    barrels: [],
+    flags: null,
   };
   const host = makePlayer(socketId, nickname, room, 'blue', true);
   room.players.set(socketId, host);
@@ -242,11 +230,11 @@ export function startMatch(room) {
   room.roundPhase = 'playing';
   room.nextRoundAt = 0;
   for (const p of room.players.values()) {
-    p.kills = 0;
-    p.deaths = 0;
+    p.kills = 0; p.deaths = 0; p.headshots = 0; p.bestKillDist = 0;
+    p.taunts = 0; p.captures = 0; p.barrelKills = 0; p.javelinKills = 0;
   }
-  const { spawns, pickups, hearts, shield, cannons } = resetPlayersForRound(room);
-  return { spawns, pickups, hearts, shield, cannons };
+  const { spawns, pickups, hearts, shield, cannons, logs, barrels, flags } = resetPlayersForRound(room);
+  return { spawns, pickups, hearts, shield, cannons, logs, barrels, flags };
 }
 
 export function returnToLobby(room) {
@@ -261,6 +249,8 @@ export function returnToLobby(room) {
   room.cannons = [];
   room.logs = [];
   room.activeLogs = [];
+  room.barrels = [];
+  room.flags = null;
   for (const p of room.players.values()) {
     p.ready = p.id === room.hostId;
     p.alive = true;
@@ -316,6 +306,9 @@ export function serializeSnapshot(room, now) {
       swinging: p.swinging,
       parrying: p.parrying || now <= p.parryUntil,
       stunned: now < p.stunUntil,
+      burning: now < (p.burnUntil || 0),
+      taunting: now < (p.tauntUntil || 0),
+      carryingFlag: room.flags ? (room.flags.blue.carrierId === p.id ? 'blue' : room.flags.red.carrierId === p.id ? 'red' : null) : null,
       kills: p.kills,
       deaths: p.deaths,
       ping: p.ping,

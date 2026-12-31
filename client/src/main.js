@@ -8,6 +8,8 @@ import { createWeapons } from './weapons.js';
 import { createNetwork } from './network.js';
 import { createLogs } from './logs.js';
 import { createCannons } from './cannons.js';
+import { createProps } from './props.js';
+import { createShowcase } from './showcase.js';
 
 const container = document.getElementById('app');
 
@@ -46,7 +48,7 @@ scene.add(arena.group);
 
 const isBotTest = new URLSearchParams(window.location.search).get('botTest') === '1';
 const audio = createAudio();
-let player, weapons, network, ui, logs, cannons;
+let player, weapons, network, ui, logs, cannons, props, showcase;
 let pauseOpen = false;
 
 ui = createUI({
@@ -79,6 +81,10 @@ ui = createUI({
     arena.spawnSoloShield?.();
     logs?.resetAll?.();
     cannons?.resetAll?.();
+    props?.resetSolo?.();
+    showcase?.hideTop4?.();
+    player.setFlagCarrying?.(false);
+    weapons.setFlagLocked?.(false);
     player.setOnlineMode(false, null);
     player.setSpectator(false);
     player.setPlayable(true);
@@ -113,6 +119,7 @@ ui = createUI({
     if (document.pointerLockElement) document.exitPointerLock?.();
     weapons.setCombatEnabled(false);
     player.setPlayable(false);
+    showcase?.hideTop4?.();
     ui.showEntry();
   },
   onRematch: async () => { audio.unlock(); await network.rematch(); },
@@ -121,7 +128,10 @@ ui = createUI({
 
 player = createPlayer(camera, renderer.domElement, arena, ui);
 player.setBotTestMode(isBotTest);
-weapons = createWeapons(scene, camera, arena, player, ui, audio);
+props = createProps(scene, audio);
+showcase = createShowcase(scene, camera);
+weapons = createWeapons(scene, camera, arena, player, ui, audio, props, showcase);
+props.setSpawnSparks?.(weapons.spawnSparks);
 weapons.setCombatEnabled(false);
 weapons.resetInventory?.(false);
 player.setLocalDeathHandler?.(() => {
@@ -135,11 +145,11 @@ player.setCannonLandHandler?.(() => {
   audio.playCannonLand?.();
   weapons.spawnSparks?.(player.state.position, 8, false);
 });
-network = createNetwork(scene, camera, arena, player, weapons, ui, audio);
+network = createNetwork(scene, camera, arena, player, weapons, ui, audio, props, showcase);
 weapons.setNetworkBridge(network);
 logs = createLogs(scene, audio, weapons.spawnSparks);
 network.setLogHandlers({ onSpawn: (d) => logs.spawnFromServer(d), onReset: () => logs.resetAll() });
-cannons = createCannons(scene, camera, arena, player, weapons, network, ui, audio);
+cannons = createCannons(scene, camera, arena, player, weapons, network, ui, audio, props);
 
 // Tab scoreboard, E cannon/log, left-click cannonball, Space/right-click human launch + Escape pause
 window.addEventListener('mousedown', (e) => {
@@ -156,10 +166,16 @@ window.addEventListener('keydown', (e) => {
     if (isBotTest && e.code === 'KeyF' && !e.repeat) { cannons.fireMountedCannon(); return; }
     if (isBotTest && e.code === 'KeyG' && !e.repeat) { cannons.launchMountedPlayer(); return; }
   }
+  if (e.code === 'KeyT' && !e.repeat && ui.getActiveScreen() === 'playing' && player.isActiveInput() && !player.isSpectator() && !player.isMountedCannon()) {
+    weapons.triggerTaunt?.(); return;
+  }
   if (e.code === 'KeyE' && !e.repeat && ui.getActiveScreen() === 'playing' && player.isActiveInput() && !player.isSpectator()) {
     if (player.isMountedCannon()) { cannons.exitCannon(false); return; }
     const c = arena.getNearbyCannon?.(player.state.position);
-    if (c && cannons.getCooldown(c.id) <= 0) { cannons.enterCannon(c); return; }
+    if (c && cannons.getCooldown(c.id) <= 0) {
+      if (player.isFlagCarrying?.()) { ui.showCombatBanner?.('Bayrak taşırken top kullanılamaz!', false); return; }
+      cannons.enterCannon(c); return;
+    }
     const lb = logs.getNearbyButton(player.state.position);
     if (lb && lb.cooldown <= 0) { audio.unlock(); if (network.isInMatch()) network.sendLogTrigger(lb.id); else logs.triggerLocal(lb.id); }
     return;
@@ -185,11 +201,15 @@ function animate(now) {
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
 
-  weapons.update(dt);
-  player.update(dt);
+  if (!showcase.isActive()) {
+    weapons.update(dt);
+    player.update(dt);
+  }
   arena.updateDummies(dt, camera, player, weapons, audio);
   arena.updatePickups?.(dt);
+  props.update(dt, network.isInMatch());
   logs.update(dt, player, arena, ui, network.isInMatch());
+  showcase.update(dt);
   const cannonPrompt = cannons.update(dt);
   if (ui.getActiveScreen() === 'playing') {
     if (cannonPrompt) {

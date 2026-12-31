@@ -1,7 +1,8 @@
-const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', bow: '🏹', crossbow: '🎯', cannon: '💣', log: '🪵', pit: '🌊' };
+const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', javelin: '🔱', bow: '🏹', crossbow: '🎯', cannon: '💣', log: '🪵', barrel: '🛢️', burn: '🔥', deflect: '⚡', pit: '🌊' };
 const MODE_LABELS = {
   FFA: 'FFA (Serbest)', TDM_2V2: '2v2 TDM', TDM_3V3: '3v3 TDM',
   DUEL_1V1: '1v1 Düello', DUEL_2V2: '2v2 Düello', DUEL_3V3: '3v3 Düello',
+  CTF_1V1: '1v1 Bayrak', CTF_2V2: '2v2 Bayrak', CTF_3V3: '3v3 Bayrak',
 };
 const esc = (s) =>
   String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,8 +23,8 @@ export function createUI(callbacks) {
   const weaponSlots = Array.from(document.querySelectorAll('#weapon-bar .weapon-slot'));
 
   const matchHudEl = $('match-hud'), mhBlueEl = $('mh-blue-score'), mhRedEl = $('mh-red-score');
-  const mhModeEl = $('mh-mode'), mhRoundEl = $('mh-round');
-  const scoreboardEl = $('scoreboard'), scoreboardRowsEl = $('scoreboard-rows');
+  const mhModeEl = $('mh-mode'), mhRoundEl = $('mh-round'), ctfHudEl = $('ctf-hud'), ctfBlueEl = $('ctf-blue'), ctfRedEl = $('ctf-red');
+  const scoreboardEl = $('scoreboard'), scoreboardRowsEl = $('scoreboard-rows'), moCardsEl = $('mo-cards');
 
   const screenEntry = $('screen-entry'), screenLobby = $('screen-lobby'), overlayEl = $('overlay'), screenMatchOver = $('screen-match-over');
   const connBadge = $('conn-badge'), nickInput = $('nick-input'), roomCodeInput = $('room-code-input'), entryError = $('entry-error');
@@ -67,7 +68,11 @@ export function createUI(callbacks) {
       healthCardEl?.classList.remove('protected');
       cannonPromptEl?.classList.add('hidden');
       cannonPromptEl?.classList.remove('visible', 'cooling');
+      ctfHudEl?.classList.add('hidden');
+      if (combatBannerEl) combatBannerEl.classList.remove('visible', 'parry');
+      if (roundBannerEl) roundBannerEl.classList.remove('visible');
     }
+    hudEl?.classList.toggle('in-showcase', name === 'matchOver');
   };
 
   const isBotTest = Boolean(callbacks.isBotTest);
@@ -291,28 +296,55 @@ export function createUI(callbacks) {
     scoreboardRowsEl.innerHTML = sorted.map((p) => `<div class="sb-row ${p.id === selfId ? 'self' : ''}"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${tl(p)}</span><span>${p.kills}</span><span>${p.deaths}</span><span>${p.ping}ms</span></div>`).join('');
   }
 
+  function updateCtfHUD(flags) {
+    if (!ctfHudEl) return;
+    if (!flags || activeScreen !== 'playing') { ctfHudEl.classList.add('hidden'); return; }
+    ctfHudEl.classList.remove('hidden');
+    const lbl = (f) => (f?.state === 'carried' ? 'Taşınıyor!' : f?.state === 'dropped' ? 'Düştü!' : 'Üste');
+    if (ctfBlueEl) ctfBlueEl.textContent = `🚩 Jandarma: ${lbl(flags.blue)}`;
+    if (ctfRedEl) ctfRedEl.textContent = `🚩 TSK: ${lbl(flags.red)}`;
+  }
+
+  function setSpearCooldown(sec) {
+    const label = weaponSlots[1]?.querySelector('span');
+    if (label) label.textContent = sec > 0 ? `Mızrak (${Math.ceil(sec)}s)` : 'Mızrak';
+    weaponSlots[1]?.classList.toggle('cooldown', sec > 0);
+  }
+
   function addKillFeed(data) {
     const icon = WEAPON_ICONS[data.weapon] || '⚔️';
     const kc = data.killerTeam === 'blue' ? 'kf-blue' : data.killerTeam === 'red' ? 'kf-red' : '';
     const vc = data.victimTeam === 'blue' ? 'kf-blue' : data.victimTeam === 'red' ? 'kf-red' : '';
-    const item = document.createElement('div'); item.className = 'kf-item';
-    item.innerHTML = data.killerName ? `<span class="${kc}">${esc(data.killerName)}</span><span class="kf-icon">${icon}</span><span class="${vc}">${esc(data.victimName)}</span>` : `<span class="kf-icon">🌊</span><span class="${vc}">${esc(data.victimName)}</span>`;
+    const item = document.createElement('div');
+    item.className = `kf-item${data.funnyText ? ' funny' : ''}${data.headshot ? ' headshot' : ''}`;
+    if (data.funnyText) item.innerHTML = `<span class="kf-icon">${icon}</span><span>${esc(data.funnyText)}</span>`;
+    else item.innerHTML = data.killerName ? `<span class="${kc}">${esc(data.killerName)}</span><span class="kf-icon">${icon}</span><span class="${vc}">${esc(data.victimName)}</span>` : `<span class="kf-icon">🌊</span><span class="${vc}">${esc(data.victimName)}</span>`;
     killFeedEl.prepend(item);
     while (killFeedEl.children.length > 5) killFeedEl.lastChild.remove();
-    window.setTimeout(() => item.remove(), 6000);
+    window.setTimeout(() => item.remove(), 7000);
   }
 
   function showMatchOver(data, isHost) {
     setScreen('matchOver');
     $('mo-winner').textContent = data.winnerLabel || 'MAÇ BİTTİ';
-    $('mo-score').textContent = data.mode === 'FFA' ? 'Sıralama' : `Jandarma ${data.scores?.blue ?? 0} — ${data.scores?.red ?? 0} TSK Kara`;
-    $('mo-standings').innerHTML = '<div class="sb-header"><span>OYUNCU</span><span>TAKIM</span><span>K</span><span>D</span><span>PING</span></div>' +
-      (data.standings || []).map((p) => `<div class="sb-row"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${p.team === 'blue' ? 'Jandarma' : p.team === 'red' ? 'TSK Kara' : 'FFA'}</span><span>${p.kills}</span><span>${p.deaths}</span><span>${p.ping}ms</span></div>`).join('');
+    $('mo-score').textContent = data.mode === 'FFA' ? 'K/D Sıralaması — İlk 4' : `Jandarma ${data.scores?.blue ?? 0} — ${data.scores?.red ?? 0} TSK Kara`;
+    const top4 = Array.isArray(data.top4) && data.top4.length ? data.top4 : [];
+    const accent = (t) => (t === 'blue' ? '#3b82f6' : t === 'red' ? '#ef4444' : '#f59e0b');
+    if (moCardsEl) {
+      moCardsEl.innerHTML = top4.map((p, i) => `
+        <div class="cs-card ${i === 0 ? 'mvp' : ''}" style="--card-accent:${p.color || accent(p.team)}">
+          <div class="cs-card-top"><span class="cs-rank">#${i + 1}</span><span class="cs-kd">${p.kd.toFixed(2)} <small>K/D</small></span></div>
+          <div class="cs-stats"><span>${p.kills}K / ${p.deaths}D</span><span>%${p.hsPct} HS</span></div>
+          <div class="cs-name">${esc(p.name)}</div>
+          <div class="cs-title">${esc(p.title)}</div>
+        </div>`).join('');
+    }
     btnRematch.classList.toggle('hidden', !isHost);
   }
 
   return {
     updateFPS, updateVitals, updateShield, triggerShieldGain, setSpawnProtect, setCannonPrompt,
+    updateCtfHUD, setSpearCooldown,
     setPointerLocked, setPauseVisible, setConnectionStatus,
     getActiveScreen: () => activeScreen, showEntry: () => setScreen('entry'),
     showLobby, enterMatchUI, updateMatchHUD, updateScoreboard, addKillFeed, showMatchOver,
@@ -326,8 +358,8 @@ export function createUI(callbacks) {
     setAllowedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('disabled', !slots.includes(i))); },
     setOwnedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('unowned', !slots.includes(i))); },
     setWeaponMeter: (label, ratio, mode) => {
-      if (mode === 'hidden') { if (lastMeterMode !== 'hidden') { weaponMeterEl.classList.remove('visible', 'parry', 'bow', 'bow-low', 'reload'); lastMeterMode = 'hidden'; } return; }
-      if (mode !== lastMeterMode) { weaponMeterEl.classList.remove('parry', 'bow', 'bow-low', 'reload'); weaponMeterEl.classList.add('visible', mode); lastMeterMode = mode; }
+      if (mode === 'hidden') { if (lastMeterMode !== 'hidden') { weaponMeterEl.classList.remove('visible', 'parry', 'bow', 'bow-low', 'reload', 'fire'); lastMeterMode = 'hidden'; } return; }
+      if (mode !== lastMeterMode) { weaponMeterEl.classList.remove('parry', 'bow', 'bow-low', 'reload', 'fire'); weaponMeterEl.classList.add('visible', mode); lastMeterMode = mode; }
       weaponMeterLabelEl.textContent = label; weaponMeterFillEl.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
     },
     flashHitmarker: (isParry = false) => { hitmarkerEl.classList.toggle('parry', isParry); hitmarkerEl.classList.add('visible'); if (hitmarkerTimer) clearTimeout(hitmarkerTimer); hitmarkerTimer = window.setTimeout(() => hitmarkerEl.classList.remove('visible', 'parry'), isParry ? 240 : 120); },
