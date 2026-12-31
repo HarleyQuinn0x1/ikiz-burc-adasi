@@ -1,25 +1,24 @@
 import * as THREE from 'three';
-import { TORCH_SPOTS } from './props.js';
 
 const WEATHER_PRESETS = {
   day: { bg: 0x4fc3f7, fog: 0x7dd8ff, near: 68, far: 165, hemi: 1.2, sun: 2.4, sunColor: 0xfff4d4 },
-  night: { bg: 0x091024, fog: 0x0d1730, near: 26, far: 105, hemi: 0.34, sun: 0.42, sunColor: 0x8cb8ff },
-  fog: { bg: 0x9bb0c4, fog: 0x9bb0c4, near: 9, far: 42, hemi: 0.85, sun: 1.05, sunColor: 0xd8e4f0 },
+  night: { bg: 0x162547, fog: 0x1f3563, near: 46, far: 155, hemi: 0.92, sun: 1.38, sunColor: 0xc2dcff },
+  fog: { bg: 0x9bb0c4, fog: 0x9bb0c4, near: 14, far: 54, hemi: 0.9, sun: 1.15, sunColor: 0xd8e4f0 },
 };
 
 const JUMP_PADS = [
-  { x: -5.5, y: 0, z: -12.5, vx: 2.0, vy: 18.2, vz: 13.5 },
-  { x: 5.5, y: 0, z: -12.5, vx: -2.0, vy: 18.2, vz: 13.5 },
-  { x: -5.5, y: 0, z: 12.5, vx: 2.0, vy: 18.2, vz: -13.5 },
-  { x: 5.5, y: 0, z: 12.5, vx: -2.0, vy: 18.2, vz: -13.5 },
-  { x: -18.5, y: 0, z: 6.5, vx: -12.5, vy: 15.2, vz: -3.0 },
-  { x: 18.5, y: 0, z: 6.5, vx: 12.5, vy: 15.2, vz: -3.0 },
-  { x: -28.5, y: 5.7, z: 0, vx: 17.0, vy: 15.5, vz: 0 },
-  { x: 28.5, y: 5.7, z: 0, vx: -17.0, vy: 15.5, vz: 0 },
-  { x: -17.5, y: 0, z: -24.0, vx: 0, vy: 15.5, vz: 13.0 },
-  { x: 17.5, y: 0, z: -24.0, vx: 0, vy: 15.5, vz: 13.0 },
-  { x: -17.5, y: 0, z: 24.0, vx: 0, vy: 15.5, vz: -13.0 },
-  { x: 17.5, y: 0, z: 24.0, vx: 0, vy: 15.5, vz: -13.0 },
+  { x: -5.5, y: 0, z: -12.5 },
+  { x: 5.5, y: 0, z: -12.5 },
+  { x: -5.5, y: 0, z: 12.5 },
+  { x: 5.5, y: 0, z: 12.5 },
+  { x: -18.5, y: 0, z: 6.5 },
+  { x: 18.5, y: 0, z: 6.5 },
+  { x: -28.5, y: 5.7, z: 0 },
+  { x: 28.5, y: 5.7, z: 0 },
+  { x: -17.5, y: 0, z: -24.0 },
+  { x: 17.5, y: 0, z: -24.0 },
+  { x: -17.5, y: 0, z: 24.0 },
+  { x: 17.5, y: 0, z: 24.0 },
 ];
 
 /** Manages selectable maps (Classic vs Sky Trickshot w/ Mancınık jump pads) & dynamic Night/Fog weather. */
@@ -38,7 +37,6 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
     wood: M(0xa9632c, 0.88), woodDark: M(0x6e3a16, 0.9),
     padDisc: M(0x38bdf8, 0.2, 0.2, { emissive: 0x0ea5e9, emissiveIntensity: 1.55 }),
     padRing: M(0xffc940, 0.25, 0.75, { emissive: 0xd98a00, emissiveIntensity: 0.9 }),
-    halo: M(0xffaa33, 0.2, 0, { emissive: 0xff7b00, emissiveIntensity: 1.4, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }),
   };
 
   const addPlat = (x1, x2, y1, y2, z1, z2, mat = mats.stone, col = true) => {
@@ -86,14 +84,6 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
     return { ...p, chev };
   });
 
-  // Night / Fog warm emissive lantern halos on the 8 existing braziers (no extra lights per AGENTS.md!)
-  const haloGeo = new THREE.CylinderGeometry(0.45, 3.2, 4.4, 8, 1, true);
-  const lanternHalos = TORCH_SPOTS.map(([tx, ty, tz]) => {
-    const m = new THREE.Mesh(haloGeo, mats.halo);
-    m.position.set(tx, ty + 0.3, tz); m.visible = false; scene.add(m);
-    return m;
-  });
-
   let currentMap = 'classic', currentWeather = 'day', targetWeather = 'day';
   let padDebounce = 0, animT = 0, soloWeatherTimer = 50;
   const bgTarget = new THREE.Color(WEATHER_PRESETS.day.bg);
@@ -114,8 +104,6 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
     currentWeather = targetWeather;
     const p = WEATHER_PRESETS[targetWeather];
     bgTarget.setHex(p.bg); fogTarget.setHex(p.fog); sunTarget.setHex(p.sunColor);
-    const glow = targetWeather !== 'day';
-    for (let i = 0; i < lanternHalos.length; i++) lanternHalos[i].visible = glow;
   }
 
   function update(dt, player, isSolo, ui) {
@@ -135,9 +123,6 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
     if (sunLight) {
       sunLight.intensity += (pr.sun - sunLight.intensity) * alpha;
       sunLight.color.lerp(sunTarget, alpha);
-    }
-    for (let i = 0; i < lanternHalos.length; i++) {
-      if (lanternHalos[i].visible) lanternHalos[i].scale.setScalar(0.95 + Math.sin(animT * 5.5 + i) * 0.08);
     }
 
     // Solo dynamic weather cycle every 50s
@@ -160,9 +145,15 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
       const pp = player.state.position;
       for (let i = 0; i < JUMP_PADS.length; i++) {
         const pad = JUMP_PADS[i];
-        if (Math.hypot(pp.x - pad.x, pp.z - pad.z) <= 1.65 && Math.abs(pp.y - pad.y) <= 1.3) {
+        if (Math.hypot(pp.x - pad.x, pp.z - pad.z) <= 1.75 && Math.abs(pp.y - pad.y) <= 1.35) {
           padDebounce = 0.65;
-          player.launchPad?.(pad.vx, pad.vy, pad.vz);
+          const vel = player.state.velocity, hSpd = Math.hypot(vel.x, vel.z);
+          let dirX, dirZ;
+          if (hSpd > 0.6) { dirX = vel.x / hSpd; dirZ = vel.z / hSpd; }
+          else { const tr = player.getTransform(); dirX = -Math.sin(tr.yaw); dirZ = -Math.cos(tr.yaw); }
+          const launchH = hSpd > 0.6 ? Math.max(8.8, Math.min(15.6, hSpd * 1.38)) : 10.6;
+          const launchY = pad.y > 4 ? 19.5 : 23.8;
+          player.launchPad?.(dirX * launchH, launchY, dirZ * launchH);
           audio?.playJumpPad?.();
           spawnSparks?.({ x: pad.x, y: pad.y + 0.5, z: pad.z }, 16, false);
           ui?.showCombatBanner?.('🚀 MANCINIK!', false);

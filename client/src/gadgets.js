@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { raycastSegmentWorld } from './physics.js';
 
-const SMOKE_COOLDOWN = 16.0, SMOKE_DURATION = 7.5, SMOKE_RADIUS = 4.6;
+const SMOKE_COOLDOWN = 16.0, SMOKE_DURATION = 8.0, SMOKE_RADIUS = 4.8;
 const PAVISE_COOLDOWN = 14.0, PAVISE_MAX_HP = 120;
 
 /** Pooled tactical gadgets: Smoke Pots (Q) & deployable Wooden Pavise Shields (C). */
@@ -14,25 +14,29 @@ export function createGadgets(scene, audio, spawnSparksCb) {
     new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, flatShading: true, ...ex });
   const mats = {
     clay: M(0x9c6644, 0.9), rim: M(0x5c3d2e, 0.9),
-    smoke: M(0xdde4ed, 0.95, 0, { transparent: true, opacity: 0.88, depthWrite: false }),
+    ember: M(0xff8c24, 0.25, 0, { emissive: 0xff5a00, emissiveIntensity: 1.7 }),
+    smoke: M(0xe6edf5, 0.95, 0, { emissive: 0x7a8ca3, emissiveIntensity: 0.28, transparent: true, opacity: 0.92, depthWrite: false }),
     wood: M(0xb56d32, 0.88), woodDark: M(0x693a17, 0.92), iron: M(0x454e59, 0.45, 0.72),
     crack: M(0xe09f67, 0.85, 0.05, { emissive: 0x552200, emissiveIntensity: 0.35 }),
   };
 
-  // Pooled Smoke Pot projectiles (4) + billowing Smoke Clouds (4 × 14 puffs)
-  const potGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.34, 7);
-  const puffGeo = new THREE.BoxGeometry(1.65, 1.45, 1.65);
+  // Pooled Smoke Pot projectiles (4) + billowing Smoke Clouds (4 × 18 puffs)
+  const potGeo = new THREE.CylinderGeometry(0.24, 0.28, 0.42, 7);
+  const fuseGeo = new THREE.BoxGeometry(0.11, 0.14, 0.11);
+  const puffGeo = new THREE.BoxGeometry(1.7, 1.5, 1.7);
   const potPool = Array.from({ length: 4 }, () => {
-    const m = new THREE.Mesh(potGeo, mats.clay); m.visible = false; m.castShadow = true; group.add(m);
-    return { mesh: m, active: false, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
+    const g = new THREE.Group(); g.visible = false; group.add(g);
+    const body = new THREE.Mesh(potGeo, mats.clay); body.castShadow = true; g.add(body);
+    const ember = new THREE.Mesh(fuseGeo, mats.ember); ember.position.y = 0.26; g.add(ember);
+    return { mesh: g, active: false, age: 0, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
   });
   const smokePool = Array.from({ length: 4 }, () => {
     const g = new THREE.Group(); g.visible = false; group.add(g);
     const mat = mats.smoke.clone();
-    const puffs = Array.from({ length: 14 }, (_, i) => {
+    const puffs = Array.from({ length: 18 }, (_, i) => {
       const mesh = new THREE.Mesh(puffGeo, mat);
-      const a = (i / 14) * Math.PI * 2, r = 0.8 + (i % 3) * 1.15;
-      mesh.position.set(Math.cos(a) * r, 0.7 + (i % 4) * 0.62, Math.sin(a) * r);
+      const a = (i / 18) * Math.PI * 2, r = 0.65 + (i % 3) * 1.15;
+      mesh.position.set(Math.cos(a) * r, 0.65 + (i % 4) * 0.62, Math.sin(a) * r);
       mesh.rotation.set(i * 0.4, i * 0.7, i * 0.2);
       g.add(mesh);
       return { mesh, a, r, y: mesh.position.y };
@@ -41,19 +45,19 @@ export function createGadgets(scene, audio, spawnSparksCb) {
   });
 
   // Pooled Pavise wooden shield walls (8)
-  const pvBoardGeo = new THREE.BoxGeometry(2.38, 1.65, 0.2);
-  const pvTrimGeo = new THREE.BoxGeometry(2.5, 0.14, 0.26);
-  const pvSideGeo = new THREE.BoxGeometry(0.14, 1.72, 0.26);
-  const pvPropGeo = new THREE.BoxGeometry(0.16, 1.5, 0.14);
-  const pvCrossGeo = new THREE.BoxGeometry(0.95, 0.16, 0.24);
+  const pvBoardGeo = new THREE.BoxGeometry(2.6, 1.85, 0.2);
+  const pvTrimGeo = new THREE.BoxGeometry(2.72, 0.14, 0.26);
+  const pvSideGeo = new THREE.BoxGeometry(0.14, 1.92, 0.26);
+  const pvPropGeo = new THREE.BoxGeometry(0.16, 1.55, 0.14);
+  const pvCrossGeo = new THREE.BoxGeometry(1.05, 0.16, 0.24);
   const pavises = Array.from({ length: 8 }, () => {
     const g = new THREE.Group(); g.visible = false; group.add(g);
-    const board = new THREE.Mesh(pvBoardGeo, mats.wood); board.position.y = 0.84; board.castShadow = true; board.receiveShadow = true; g.add(board);
-    const top = new THREE.Mesh(pvTrimGeo, mats.woodDark); top.position.y = 1.66; g.add(top);
+    const board = new THREE.Mesh(pvBoardGeo, mats.wood); board.position.y = 0.94; board.castShadow = true; board.receiveShadow = true; g.add(board);
+    const top = new THREE.Mesh(pvTrimGeo, mats.woodDark); top.position.y = 1.86; g.add(top);
     const bot = new THREE.Mesh(pvTrimGeo, mats.woodDark); bot.position.y = 0.08; g.add(bot);
-    for (const sx of [-1.2, 1.2]) { const s = new THREE.Mesh(pvSideGeo, mats.iron); s.position.set(sx, 0.86, 0); g.add(s); }
-    for (const sx of [-0.62, 0.62]) { const p = new THREE.Mesh(pvPropGeo, mats.woodDark); p.position.set(sx, 0.62, 0.45); p.rotation.x = -0.58; g.add(p); }
-    const band = new THREE.Mesh(pvCrossGeo, mats.iron); band.position.set(0, 0.88, -0.02); g.add(band);
+    for (const sx of [-1.31, 1.31]) { const s = new THREE.Mesh(pvSideGeo, mats.iron); s.position.set(sx, 0.96, 0); g.add(s); }
+    for (const sx of [-0.68, 0.68]) { const p = new THREE.Mesh(pvPropGeo, mats.woodDark); p.position.set(sx, 0.66, 0.45); p.rotation.x = -0.58; g.add(p); }
+    const band = new THREE.Mesh(pvCrossGeo, mats.iron); band.position.set(0, 0.98, -0.02); g.add(band);
     return { group: g, board, active: false, id: '', ownerId: null, x: 0, y: 0, z: 0, yaw: 0, hp: PAVISE_MAX_HP, flash: 0 };
   });
 
@@ -73,28 +77,31 @@ export function createGadgets(scene, audio, spawnSparksCb) {
     const s = smokePool.find((x) => !x.active) || smokePool[0];
     s.active = true; s.t = 0; s.dur = SMOKE_DURATION;
     s.x = pt.x; s.y = pt.y; s.z = pt.z;
-    s.group.position.set(pt.x, pt.y, pt.z); s.group.scale.set(0.35, 0.35, 0.35);
-    s.mat.opacity = 0.88; s.group.visible = true;
+    s.group.position.set(pt.x, pt.y, pt.z); s.group.scale.set(0.38, 0.38, 0.38);
+    s.mat.opacity = 0.92; s.group.visible = true;
     audio?.playSmokePop?.();
   }
 
   function launchSmokePot(origin, vel) {
     const p = potPool.find((x) => !x.active) || potPool[0];
-    p.active = true;
+    p.active = true; p.age = 0;
     p.pos.x = origin.x; p.pos.y = origin.y; p.pos.z = origin.z;
     p.vel.x = vel.x; p.vel.y = vel.y; p.vel.z = vel.z;
     p.mesh.position.set(origin.x, origin.y, origin.z); p.mesh.visible = true;
   }
 
-  function throwSmoke(player, network) {
-    if (smokeCooldown > 0 || !player || player.isSpectator?.() || player.isMountedCannon?.()) return false;
+  function throwSmoke(player, network, ui) {
+    if (!player || player.isSpectator?.() || player.isMountedCannon?.()) return false;
+    if (smokeCooldown > 0) { ui?.showCombatBanner?.(`⏳ Sis Hazır Değil (${Math.ceil(smokeCooldown)}s)`, false); return false; }
     const { origin, forward } = player.getAimRay();
-    const o = { x: origin.x + forward.x * 0.7, y: origin.y - 0.1, z: origin.z + forward.z * 0.7 };
-    const v = { x: forward.x * 19, y: forward.y * 19 + 4.8, z: forward.z * 19 };
+    const o = { x: origin.x + forward.x * 0.75, y: origin.y - 0.1, z: origin.z + forward.z * 0.75 };
+    const v = { x: forward.x * 11.5, y: forward.y * 11.5 + 3.2, z: forward.z * 11.5 };
     smokeCooldown = SMOKE_COOLDOWN;
     audio?.unlock?.();
-    if (network?.isInMatch?.()) network.sendSmokeThrow(o, v);
-    else launchSmokePot(o, v);
+    ui?.showCombatBanner?.('💨 Sis Çömleği Atıldı!', false);
+    if (network?.isInMatch?.()) {
+      network.sendSmokeThrow(o, v).then((res) => { if (!res?.ok) smokeCooldown = 0; }).catch(() => { smokeCooldown = 0; });
+    } else launchSmokePot(o, v);
     return true;
   }
 
@@ -110,15 +117,20 @@ export function createGadgets(scene, audio, spawnSparksCb) {
     spawnSparks?.(pt, 12, true);
   }
 
-  function placePavise(player, arena, network) {
-    if (paviseCooldown > 0 || !player || player.isSpectator?.() || player.isMountedCannon?.()) return false;
+  function placePavise(player, arena, network, ui) {
+    if (!player || player.isSpectator?.() || player.isMountedCannon?.()) return false;
+    if (paviseCooldown > 0) { ui?.showCombatBanner?.(`⏳ Siper Hazır Değil (${Math.ceil(paviseCooldown)}s)`, false); return false; }
     const tr = player.getTransform();
     const sx = -Math.sin(tr.yaw), sz = -Math.cos(tr.yaw);
-    const px = tr.x + sx * 1.9, py = tr.y, pz = tr.z + sz * 1.9;
+    const px = tr.x + sx * 2.2, pz = tr.z + sz * 2.2;
+    const gHit = raycastSegmentWorld({ x: px, y: tr.y + 1.5, z: pz }, { x: px, y: tr.y - 4.5, z: pz }, arena, []);
+    const py = gHit ? gHit.point.y : tr.y;
     paviseCooldown = PAVISE_COOLDOWN;
     audio?.unlock?.(); audio?.playPavisePlace?.();
-    if (network?.isInMatch?.()) network.sendPavisePlace(px, py, pz, tr.yaw);
-    else {
+    ui?.showCombatBanner?.('🛡️ Ahşap Siper Kuruldu!', false);
+    if (network?.isInMatch?.()) {
+      network.sendPavisePlace(px, py, pz, tr.yaw).then((res) => { if (!res?.ok) paviseCooldown = 0; }).catch(() => { paviseCooldown = 0; });
+    } else {
       const slot = pavises.find((x) => x.ownerId === 'solo') || pavises.find((x) => !x.active) || pavises[0];
       slot.active = true; slot.id = `pv_solo_${++localPvSeq}`; slot.ownerId = 'solo';
       slot.x = px; slot.y = py; slot.z = pz; slot.yaw = tr.yaw; slot.hp = PAVISE_MAX_HP; slot.flash = 0;
@@ -169,7 +181,7 @@ export function createGadgets(scene, audio, spawnSparksCb) {
       const a = toLocal(p0), b = toLocal(p1);
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       let tMin = 0, tMax = 1, hit = true;
-      const axes = [[a.x, dx, -1.24, 1.24], [a.y, dy, 0, 1.7], [a.z, dz, -0.2, 0.2]];
+      const axes = [[a.x, dx, -1.34, 1.34], [a.y, dy, 0, 1.9], [a.z, dz, -0.22, 0.22]];
       for (let k = 0; k < 3; k++) {
         const [o, d, lo, hi] = axes[k];
         if (Math.abs(d) < 1e-8) { if (o < lo || o > hi) { hit = false; break; } continue; }
@@ -211,13 +223,14 @@ export function createGadgets(scene, audio, spawnSparksCb) {
 
     for (const p of potPool) {
       if (!p.active) continue;
+      p.age += dt;
       const prev = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
-      p.vel.y -= 20.0 * dt;
+      p.vel.y -= 22.0 * dt;
       const next = { x: prev.x + p.vel.x * dt, y: prev.y + p.vel.y * dt, z: prev.z + p.vel.z * dt };
       const hit = raycastSegmentWorld(prev, next, arena, []);
-      if (hit || next.y <= 0.1) {
+      if (hit || next.y <= 0.1 || p.age >= 1.6) {
         p.active = false; p.mesh.visible = false;
-        spawnSmokeCloud(hit ? hit.point : { x: next.x, y: 0, z: next.z });
+        spawnSmokeCloud(hit ? hit.point : { x: next.x, y: Math.max(0.05, next.y), z: next.z });
       } else {
         p.pos.x = next.x; p.pos.y = next.y; p.pos.z = next.z;
         p.mesh.position.set(next.x, next.y, next.z); p.mesh.rotation.x += dt * 9;
@@ -228,8 +241,8 @@ export function createGadgets(scene, audio, spawnSparksCb) {
       s.t += dt;
       if (s.t >= s.dur) { s.active = false; s.group.visible = false; continue; }
       const grow = Math.min(1, s.t / 0.55), fade = s.t > s.dur - 1.4 ? (s.dur - s.t) / 1.4 : 1;
-      s.group.scale.setScalar(0.35 + grow * 0.8);
-      s.mat.opacity = 0.88 * fade;
+      s.group.scale.setScalar(0.38 + grow * 0.97);
+      s.mat.opacity = 0.92 * fade;
       s.group.rotation.y += dt * 0.25;
       for (let i = 0; i < s.puffs.length; i++) s.puffs[i].mesh.position.y = s.puffs[i].y + Math.sin(s.t * 2 + i) * 0.18;
     }

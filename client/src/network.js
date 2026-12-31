@@ -5,7 +5,7 @@ import { buildKnightMesh, getKnightAssets } from './knightMesh.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-31-v9';
+const MAP_VERSION = '2026-12-31-v10';
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -83,7 +83,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
   }
 
   function startMatchLocally(data) {
-    inMatch = true; localAlive = true; roomState = data.room; clearRemotes(); showcase?.hideTop4?.();
+    inMatch = true; localAlive = true; roomState = data.room; clearRemotes(); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.();
     const isDuel = Boolean(data.room.settings.mode?.startsWith('DUEL_'));
     arena.setDummiesVisible(false); weapons.setWeaponMode(data.room.settings.weaponMode);
     weapons.resetInventory(true);
@@ -108,9 +108,11 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
       inMatch = false; clearRemotes(); lastServerProtected = false; showcase?.hideTop4?.();
       player.setOnlineMode(false, null); player.setPlayable?.(false); player.setSpectator(false); player.setSpawnProtect?.(0);
       player.setFlagCarrying?.(false); weapons.setFlagLocked?.(false);
-      weapons.setCombatEnabled(false); weapons.setWeaponMode('ALL'); arena.setDummiesVisible(true);
+      weapons.setCombatEnabled(false); weapons.setWeaponMode('ALL'); arena.setDummiesVisible(false);
       maps?.setWeather?.('day'); gadgets?.resetAll?.(); props?.resetSolo?.(); ui.updateCtfHUD?.(null); ui.setCrownBadge?.(false);
       if (document.pointerLockElement) document.exitPointerLock?.();
+      const me = state.players.find((p) => p.id === myId());
+      showcase?.showLobbyPreview?.({ team: me?.team || 'blue', color: me?.color || '#2b6cb0', hat: me?.hat || 'none', cape: me?.cape || 'none' });
       ui.showLobby(state, myId());
     } else ui.updateLobbySilent?.(state, myId());
   });
@@ -162,7 +164,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     weapons.setFlagLocked?.(false); weapons.setCombatEnabled(false); player.setSpectator(false);
     ui.setCrownBadge?.(false);
     if (document.pointerLockElement) document.exitPointerLock?.();
-    showcase?.showTop4?.(data.top4 || []);
+    showcase?.hideLobbyPreview?.(); showcase?.showTop4?.(data.top4 || []);
     ui.showMatchOver(data, roomState?.hostId === myId());
   });
   socket.on('player:respawn', (d) => {
@@ -329,8 +331,8 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     sendProjectileHit: (targetId, weapon, charge, point, dir, flaming = false, deflected = false, javelinId = null) => { if (inMatch) socket.emit('combat:projectileHit', { targetId, weapon, charge, point, dir, flaming, deflected, javelinId }); },
     sendJavelinPickup: (javelinId) => { if (inMatch) socket.emit('combat:javelinPickup', { javelinId }); },
     sendTaunt: () => { if (inMatch) socket.emit('combat:taunt'); },
-    sendSmokeThrow: (origin, vel) => { if (inMatch) socket.emit('combat:smokeThrow', { origin, vel }); },
-    sendPavisePlace: (x, y, z, yaw) => { if (inMatch) socket.emit('combat:pavisePlace', { x, y, z, yaw }); },
+    sendSmokeThrow: (origin, vel) => (inMatch ? new Promise((res) => socket.emit('combat:smokeThrow', { origin, vel }, res)) : Promise.resolve({ ok: false })),
+    sendPavisePlace: (x, y, z, yaw) => (inMatch ? new Promise((res) => socket.emit('combat:pavisePlace', { x, y, z, yaw }, res)) : Promise.resolve({ ok: false })),
     sendPaviseHit: (paviseId, damage, weapon) => { if (inMatch) socket.emit('combat:paviseHit', { paviseId, damage, weapon }); },
     setCosmetics: (hat, cape) => { socket.emit('room:setCosmetics', { hat, cape }); },
     sendCannonFire: (cannonId, origin, vel, yaw, pitch) => { if (inMatch) socket.emit('combat:cannonFire', { cannonId, origin, vel, yaw, pitch }); },
@@ -341,7 +343,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     createRoom: (nickname, code) => new Promise((res) => socket.emit('room:create', { nickname, code }, res)),
     joinRoom: (code, nickname) => new Promise((res) => socket.emit('room:join', { code, nickname }, res)),
     leaveRoom: () => {
-      inMatch = false; clearRemotes(); lastServerProtected = false; arena.setDummiesVisible(true); showcase?.hideTop4?.();
+      inMatch = false; clearRemotes(); lastServerProtected = false; arena.setDummiesVisible(true); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.();
       player.setOnlineMode(false, null); player.setSpectator(false); player.setSpawnProtect?.(0); player.setFlagCarrying?.(false);
       weapons.setFlagLocked?.(false); weapons.setCombatEnabled(true); weapons.setWeaponMode('ALL'); maps?.setWeather?.('day');
       gadgets?.resetAll?.(); props?.resetSolo?.(); ui.updateCtfHUD?.(null); ui.setCrownBadge?.(false);

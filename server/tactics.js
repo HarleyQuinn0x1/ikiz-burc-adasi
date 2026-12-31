@@ -61,10 +61,13 @@ export function handlePavisePlace(room, player, payload, now, io) {
   if (now < (player.paviseCooldownUntil || 0)) {
     return { ok: false, reason: 'cooldown', cooldownMs: player.paviseCooldownUntil - now };
   }
-  const x = Number(payload?.x), y = Number(payload?.y), z = Number(payload?.z), yaw = Number(payload?.yaw) || 0;
+  let x = Number(payload?.x), y = Number(payload?.y), z = Number(payload?.z);
+  const yaw = Number(payload?.yaw) || 0;
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return { ok: false, reason: 'invalid_pos' };
-  if (Math.hypot(x - player.x, z - player.z) > 4.0 || Math.abs(y - player.y) > 2.5) {
-    return { ok: false, reason: 'out_of_range' };
+  if (Math.hypot(x - player.x, z - player.z) > 6.5 || Math.abs(y - player.y) > 5.0) {
+    x = player.x - Math.sin(yaw) * 2.2;
+    z = player.z - Math.cos(yaw) * 2.2;
+    y = player.y;
   }
   player.paviseCooldownUntil = now + PAVISE_COOLDOWN_MS;
   if (!Array.isArray(room.pavises)) room.pavises = [];

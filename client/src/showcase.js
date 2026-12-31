@@ -21,6 +21,70 @@ export function createShowcase(scene, camera, audio, ui, player) {
   let freezeActive = false, freezeTime = 0, freezeDur = 2.0, freezeOnDone = null;
   const freezeStartPos = new THREE.Vector3(), freezeGoalPos = new THREE.Vector3(), freezeTargetPos = new THREE.Vector3();
 
+  // Live 3D Lobby Character Preview
+  const previewGroup = new THREE.Group();
+  previewGroup.visible = false;
+  scene.add(previewGroup);
+  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.72, metalness: 0.25, flatShading: true });
+  const plinthTrimMat = new THREE.MeshStandardMaterial({ color: 0xffc940, roughness: 0.3, metalness: 0.8, flatShading: true });
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.08, 0.16, 8), plinthMat);
+  plinth.position.set(0, 0.08, 7.6); plinth.receiveShadow = true; previewGroup.add(plinth);
+  const plinthRing = new THREE.Mesh(new THREE.CylinderGeometry(0.99, 0.99, 0.05, 8), plinthTrimMat);
+  plinthRing.position.set(0, 0.14, 7.6); previewGroup.add(plinthRing);
+  let previewActive = false, previewActor = null, previewTeam = '', previewColor = '';
+  let previewYaw = Math.PI + 0.25, previewTargetYaw = null, previewSpinPause = 0, previewPop = 0, previewTime = 0;
+  let dragging = false, lastDragX = 0;
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', (e) => {
+      if (!previewActive || e.target?.id !== 'screen-lobby') return;
+      dragging = true; lastDragX = e.clientX; previewTargetYaw = null; previewSpinPause = 1.6;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || !previewActive) return;
+      previewYaw += (e.clientX - lastDragX) * 0.012;
+      lastDragX = e.clientX; previewSpinPause = 1.6;
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointercancel', () => { dragging = false; });
+  }
+
+  function showLobbyPreview({ team = 'blue', color = '#2b6cb0', hat = 'none', cape = 'none' } = {}) {
+    previewActive = true; previewGroup.visible = true;
+    if (!previewActor || previewTeam !== team || previewColor !== color) {
+      if (previewActor) { previewGroup.remove(previewActor.root); previewActor.teamMat.dispose(); previewActor.hitBoxMat.dispose(); }
+      previewActor = buildKnightMesh(previewGroup, color, team, { hat, cape });
+      previewTeam = team; previewColor = color;
+      previewActor.root.position.set(0, 0.16, 7.6);
+      previewActor.root.rotation.y = previewYaw;
+      previewActor._hat = hat; previewActor._cape = cape;
+      for (let i = 0; i < 4; i++) previewActor.heldWeapons[i].visible = i === 0;
+      previewActor.hitBox.visible = false;
+    } else {
+      previewActor.applyCosmetics?.(hat, cape);
+      previewActor._hat = hat; previewActor._cape = cape;
+    }
+  }
+
+  function updateLobbyCosmetics(hat = 'none', cape = 'none') {
+    if (!previewActor) return;
+    const prevHat = previewActor._hat || 'none', prevCape = previewActor._cape || 'none';
+    previewActor.applyCosmetics?.(hat, cape);
+    previewActor._hat = hat; previewActor._cape = cape;
+    previewPop = 0.28; previewSpinPause = 2.0;
+    if (cape !== prevCape && cape !== 'none') previewTargetYaw = 0.45;
+    else if (hat !== prevHat) previewTargetYaw = Math.PI + 0.28;
+  }
+
+  function hideLobbyPreview() {
+    previewActive = false; previewGroup.visible = false; dragging = false; previewTargetYaw = null;
+    if (previewActor) {
+      previewGroup.remove(previewActor.root);
+      previewActor.teamMat.dispose(); previewActor.hitBoxMat.dispose();
+      previewActor = null; previewTeam = ''; previewColor = '';
+    }
+  }
+
   function spawnRagdoll({ x = 0, y = 0, z = 0, yaw = 0, color = '#d93838', team = 'ffa', hat = 'none', cape = 'none', knockback = null, headshot = false }) {
     const slot = ragdollPool.find((r) => !r.active) || ragdollPool[0];
     if (slot.mesh) { scene.remove(slot.mesh.root); slot.mesh.teamMat.dispose(); slot.mesh.hitBoxMat.dispose(); slot.mesh = null; }
@@ -75,6 +139,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
   }
 
   function showTop4(list = []) {
+    hideLobbyPreview();
     stopFreezeCam(false);
     clearShowcaseActors();
     const items = Array.isArray(list) ? list.slice(0, 4) : [];
@@ -98,6 +163,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
   }
 
   function hideTop4() {
+    hideLobbyPreview();
     stopFreezeCam(false);
     active = false;
     podiumGroup.visible = false;
@@ -140,6 +206,31 @@ export function createShowcase(scene, camera, audio, ui, player) {
       return;
     }
 
+    if (previewActive && !active && previewActor) {
+      previewTime += dt;
+      if (previewPop > 0) previewPop = Math.max(0, previewPop - dt);
+      if (previewTargetYaw !== null) {
+        let diff = ((previewTargetYaw - previewYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        previewYaw += diff * Math.min(1, dt * 6.5);
+        if (Math.abs(diff) < 0.02) previewTargetYaw = null;
+      } else if (previewSpinPause > 0) previewSpinPause = Math.max(0, previewSpinPause - dt);
+      else previewYaw += dt * 0.65;
+      const d = 3.25;
+      const halfW = d * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * camera.aspect;
+      const shiftX = (typeof window !== 'undefined' && window.innerWidth >= 900) ? halfW * 0.52 : 0;
+      camera.position.set(-shiftX, 1.52, 7.6 + d);
+      camera.rotation.order = 'YXZ';
+      camera.lookAt(-shiftX, 1.22, 7.6);
+      const bounce = Math.sin((previewPop / 0.28) * Math.PI) * 0.14;
+      previewActor.root.position.set(0, 0.16 + bounce, 7.6);
+      previewActor.root.rotation.y = previewYaw;
+      previewActor.armPivot.rotation.set(0.14 + Math.sin(previewTime * 2.1) * 0.06, 0, 0.08);
+      previewActor.leftArmPivot.rotation.set(Math.sin(previewTime * 1.8) * 0.05, 0, -0.06);
+      if (previewActor.cape) previewActor.cape.rotation.x = 0.14 + Math.sin(previewTime * 2.8) * 0.05;
+      return;
+    }
+
     if (!active) return;
     showcaseTime += dt;
     const swayX = Math.sin(showcaseTime * 0.45) * 0.45;
@@ -179,8 +270,9 @@ export function createShowcase(scene, camera, audio, ui, player) {
 
   return {
     spawnRagdoll, startFreezeCam, stopFreezeCam, showTop4, hideTop4,
+    showLobbyPreview, updateLobbyCosmetics, hideLobbyPreview,
     isFreezeActive: () => freezeActive,
-    isActive: () => active || freezeActive,
+    isActive: () => active || freezeActive || previewActive,
     update,
   };
 }

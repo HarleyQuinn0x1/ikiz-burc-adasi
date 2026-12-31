@@ -82,7 +82,7 @@ ui = createUI({
     maps?.setMap?.(selectedMap); maps?.setWeather?.('day');
     weapons.setWeaponMode('ALL'); weapons.setCombatEnabled(true); weapons.resetInventory?.(true);
     arena.spawnSoloPickups?.(); arena.spawnSoloHearts?.(); arena.spawnSoloShield?.();
-    logs?.resetAll?.(); cannons?.resetAll?.(); gadgets?.resetAll?.(); props?.resetSolo?.(); showcase?.hideTop4?.();
+    logs?.resetAll?.(); cannons?.resetAll?.(); gadgets?.resetAll?.(); props?.resetSolo?.(); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.();
     ui.setDuelMode?.(false); ui.setCrownBadge?.(false);
     player.setFlagCarrying?.(false); weapons.setFlagLocked?.(false);
     player.setOnlineMode(false, null); player.setSpectator(false); player.setPlayable(true);
@@ -99,7 +99,7 @@ ui = createUI({
     pauseOpen = false;
     if (network.isInMatch()) await network.leaveRoom();
     if (document.pointerLockElement) document.exitPointerLock?.();
-    weapons.setCombatEnabled(false); player.setPlayable(false); showcase?.hideTop4?.(); maps?.setWeather?.('day');
+    weapons.setCombatEnabled(false); player.setPlayable(false); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.(); maps?.setWeather?.('day');
     ui.showEntry();
   },
   onRematch: async () => { audio.unlock(); await network.rematch(); },
@@ -116,7 +116,7 @@ weapons = createWeapons(scene, camera, arena, player, ui, audio, gadgets, showca
 maps.setSpawnSparks?.(weapons.spawnSparks);
 gadgets.setSpawnSparks?.(weapons.spawnSparks);
 weapons.setCombatEnabled(false); weapons.resetInventory?.(false);
-settings = createSettings(player, audio, ui, (hat, cape) => network?.setCosmetics?.(hat, cape));
+settings = createSettings(player, audio, ui, (hat, cape) => { network?.setCosmetics?.(hat, cape); showcase?.updateLobbyCosmetics?.(hat, cape); });
 
 player.setLocalDeathHandler?.(() => {
   weapons.resetInventory?.(true); arena.spawnSoloPickups?.(); arena.spawnSoloShield?.();
@@ -144,9 +144,10 @@ window.addEventListener('keydown', (e) => {
   }
   const activePlay = ui.getActiveScreen() === 'playing' && player.isActiveInput() && !player.isSpectator();
   if (activePlay && !e.repeat && !player.isMountedCannon()) {
-    if (e.code === 'KeyT') { weapons.triggerTaunt?.(); return; }
-    if (e.code === 'KeyQ') { gadgets.throwSmoke(player, network); return; }
-    if (e.code === 'KeyC') { gadgets.placePavise(player, arena, network); return; }
+    const k = e.key?.toLowerCase();
+    if (e.code === 'KeyT' || k === 't') { weapons.triggerTaunt?.(); return; }
+    if (e.code === 'KeyQ' || k === 'q') { e.preventDefault(); gadgets.throwSmoke(player, network, ui); return; }
+    if (e.code === 'KeyC' || k === 'c') { e.preventDefault(); gadgets.placePavise(player, arena, network, ui); return; }
   }
   if (e.code === 'KeyE' && !e.repeat && activePlay) {
     if (player.isMountedCannon()) { cannons.exitCannon(false); return; }

@@ -223,7 +223,16 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
     ui?.flashHitmarker?.(true); ui?.showCombatBanner?.('PARRY! (600ms Sersemletme)', true);
   }
   function executeMelee(m) {
-    const ray = player.getAimRay(), hit = checkMeleeHit(ray.origin, ray.forward, m.range, m.halfAngle, arena, getTargets());
+    const ray = player.getAimRay();
+    const pvEnd = { x: ray.origin.x + ray.forward.x * m.range, y: ray.origin.y + ray.forward.y * m.range, z: ray.origin.z + ray.forward.z * m.range };
+    const pvHit = gadgets?.raycastPavises?.(ray.origin, pvEnd);
+    const hit = checkMeleeHit(ray.origin, ray.forward, m.range, m.halfAngle, arena, getTargets());
+    if (pvHit && (!hit || (hit.type === 'dummy' && pvHit.t * m.range <= (hit.distance ?? 99)))) {
+      if (net?.isInMatch()) net.sendPaviseHit(pvHit.pavise.id, m.damage, m.isSpear ? 'spear' : 'sword');
+      else gadgets.damagePaviseLocal(pvHit.pavise, m.damage, m.isSpear ? 'spear' : 'sword');
+      ballistics.spawnSparks(pvHit.point, 7, true);
+      return;
+    }
     if (!hit) return;
     if (hit.type === 'dummy') {
       if (hit.dummy.isRemote) {

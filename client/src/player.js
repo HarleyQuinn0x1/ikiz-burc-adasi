@@ -5,7 +5,7 @@ const GROUND_ACCEL = 65.0, AIR_ACCEL = 18.0, JUMP_VELOCITY = 8.4;
 const COYOTE_TIME = 0.08, JUMP_BUFFER = 0.08;
 const STAMINA_DRAIN = 26.0, STAMINA_REGEN = 22.0, STAMINA_REGEN_DELAY = 0.65, EXHAUST_RECOVERY = 15.0;
 const MOUSE_SENSITIVITY = 0.0022, MAX_PITCH = Math.PI / 2 - 0.02;
-const BASE_FOV = 75, SPRINT_FOV = 81, DEFAULT_PITCH = -0.04, MAX_MOUSE_DELTA = 250;
+const BASE_FOV = 75, SPRINT_FOV = 81, DEFAULT_PITCH = -0.04, MAX_MOUSE_GLITCH = 1200, MAX_MOUSE_STEP = 380;
 
 export function createPlayer(camera, domElement, arena, ui) {
   const state = {
@@ -97,13 +97,11 @@ export function createPlayer(camera, domElement, arena, ui) {
   function requestLock() {
     try {
       document.activeElement?.blur?.();
-      const res = domElement.requestPointerLock?.();
-      if (res && typeof res.catch === 'function') {
-        res.catch(() => { if (playable && !isLocked && !botTestMode) ui.setPointerLocked(false); });
-      }
-    } catch {
-      if (playable && !isLocked && !botTestMode) ui.setPointerLocked(false);
-    }
+      let res;
+      try { res = domElement.requestPointerLock?.({ unadjustedMovement: true }); }
+      catch { res = domElement.requestPointerLock?.(); }
+      if (res?.catch) res.catch(() => { try { domElement.requestPointerLock?.(); } catch {} if (playable && !isLocked && !botTestMode) ui.setPointerLocked(false); });
+    } catch { if (playable && !isLocked && !botTestMode) ui.setPointerLocked(false); }
   }
 
   const onPointerLockChange = () => {
@@ -121,9 +119,11 @@ export function createPlayer(camera, domElement, arena, ui) {
   };
   const onWindowBlur = () => { keys.clear(); jumpBufferTimer = 0; };
   const onMouseMove = (e) => {
-    if (!isLocked || Math.abs(e.movementX) > MAX_MOUSE_DELTA || Math.abs(e.movementY) > MAX_MOUSE_DELTA) return;
-    yaw -= e.movementX * mouseSensitivity;
-    pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - e.movementY * mouseSensitivity));
+    if (!isLocked || Math.abs(e.movementX) > MAX_MOUSE_GLITCH || Math.abs(e.movementY) > MAX_MOUSE_GLITCH) return;
+    const dx = Math.max(-MAX_MOUSE_STEP, Math.min(MAX_MOUSE_STEP, e.movementX));
+    const dy = Math.max(-MAX_MOUSE_STEP, Math.min(MAX_MOUSE_STEP, e.movementY));
+    yaw -= dx * mouseSensitivity;
+    pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - dy * mouseSensitivity));
     if (mountedCannon) clampCannonAngles();
   };
   const onKeyDown = (e) => {
@@ -301,7 +301,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     let isSprinting = false;
     if (cannonFlight) {
       cannonFlightTimer = Math.max(0, cannonFlightTimer - dt);
-      const steer = 4.0 * dt;
+      const steer = 7.0 * dt;
       state.velocity.x += wishX * steer; state.velocity.z += wishZ * steer;
       jumpBufferTimer = 0;
     } else {
