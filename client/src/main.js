@@ -22,7 +22,7 @@ import { createSettings } from './settings.js';
 const container = document.getElementById('app');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x4fc3f7);
-scene.fog = new THREE.Fog(0x7dd8ff, 68, 165);
+scene.fog = new THREE.FogExp2(0x7dd8ff, 0.0052);
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 190);
 scene.add(camera);
@@ -30,17 +30,18 @@ scene.add(camera);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
 
 // Strict 2-light setup: 1 HemisphereLight + 1 DirectionalLight (1024x1024 shadows)
-const hemiLight = new THREE.HemisphereLight(0xa6e7ff, 0x4bb85b, 1.2);
+const hemiLight = new THREE.HemisphereLight(0xb2eaff, 0x4ca650, 1.2);
 scene.add(hemiLight);
-const sunLight = new THREE.DirectionalLight(0xfff4d4, 2.4);
-sunLight.position.set(34, 52, 26);
+const sunLight = new THREE.DirectionalLight(0xfff0cc, 2.5);
+sunLight.position.set(36, 54, 28);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(1024, 1024);
 sunLight.shadow.camera.left = -46; sunLight.shadow.camera.right = 46;
@@ -71,13 +72,13 @@ function switchGame(gameType) {
   ui?.setGameType?.(activeGame);
   if (isCs) {
     maps?.setCrumblingBridge?.(false);
-    scene.background.setHex(0x8ecae6); scene.fog.color.setHex(0xd8c6a5); scene.fog.near = 48; scene.fog.far = 135;
+    scene.background.setHex(0x8ecae6); scene.fog.color.setHex(0xd8c6a5); scene.fog.density = 0.0068;
     hemiLight.color.setHex(0xffe8c2); hemiLight.groundColor.setHex(0xb88b58); hemiLight.intensity = 1.15;
-    sunLight.color.setHex(0xfff1d0); sunLight.intensity = 2.3;
+    sunLight.color.setHex(0xfff0cb); sunLight.intensity = 2.4;
   } else {
-    scene.background.setHex(0x4fc3f7); scene.fog.color.setHex(0x7dd8ff); scene.fog.near = 68; scene.fog.far = 165;
-    hemiLight.color.setHex(0xa6e7ff); hemiLight.groundColor.setHex(0x4bb85b); hemiLight.intensity = 1.2;
-    sunLight.color.setHex(0xfff4d4); sunLight.intensity = 2.4;
+    scene.background.setHex(0x4fc3f7); scene.fog.color.setHex(0x7dd8ff); scene.fog.density = 0.0052;
+    hemiLight.color.setHex(0xb2eaff); hemiLight.groundColor.setHex(0x4ca650); hemiLight.intensity = 1.2;
+    sunLight.color.setHex(0xfff0cc); sunLight.intensity = 2.5;
   }
 }
 

@@ -17,6 +17,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   let speedMultiplier = 1.0, flagCarryMul = 1.0, fovOffset = 0, stunTimer = 0;
   let shakeIntensity = 0, shakeTime = 0, shakeDuration = 0, shakeSeed = 0;
   let coyoteTimer = 0, jumpBufferTimer = 0, bobPhase = 0, currentFov = BASE_FOV;
+  let swayX = 0, swayY = 0, landDip = 0, prevOnGround = true;
   let isLocked = false, spectator = false, onlineMode = false, onPitFallCb = null, onLocalDeathCb = null;
   let botTestMode = false, playable = false, mountedCannon = null, savedYaw = 0, savedPitch = 0;
   let cannonFlight = false, cannonFlightTimer = 0, onCannonLandCb = null;
@@ -122,6 +123,8 @@ export function createPlayer(camera, domElement, arena, ui) {
     const dy = Math.max(-MAX_MOUSE_STEP, Math.min(MAX_MOUSE_STEP, e.movementY));
     yaw -= dx * mouseSensitivity * scopeSensMul;
     pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - dy * mouseSensitivity * scopeSensMul));
+    swayX = Math.max(-0.042, Math.min(0.042, swayX - dx * 0.00055));
+    swayY = Math.max(-0.032, Math.min(0.032, swayY + dy * 0.00045));
     if (mountedCannon) clampCannonAngles();
   };
   const onKeyDown = (e) => {
@@ -317,6 +320,9 @@ export function createPlayer(camera, domElement, arena, ui) {
       }
     }
     const result = moveAndCollide(state, state.velocity.x * dt, state.velocity.z * dt, dt, world);
+    if (!prevOnGround && state.onGround) landDip = Math.min(0.11, landDip + 0.068);
+    prevOnGround = state.onGround;
+    const sDec = Math.min(1, dt * 11); swayX *= 1 - sDec; swayY *= 1 - sDec; landDip *= 1 - Math.min(1, dt * 10);
     if (cannonFlight && (state.onGround || cannonFlightTimer <= 0)) {
       const landed = state.onGround; cannonFlight = false; cannonFlightTimer = 0;
       if (landed) { addShake(0.24, 0.14); onCannonLandCb?.(); }
@@ -368,9 +374,8 @@ export function createPlayer(camera, domElement, arena, ui) {
     state, requestLock, respawn, takeDamage, heal, addShield, setShield, getShield: () => shield,
     setSpawnProtect, isSpawnProtected: () => spawnProtectTimer > 0,
     addShake, getAimRay, update, dispose,
-    isLocked: () => isLocked,
-    isActiveInput,
-    isBotTestMode: () => botTestMode,
+    isLocked: () => isLocked, isActiveInput, isBotTestMode: () => botTestMode,
+    getWeaponSway: () => ({ x: swayX, y: swayY, landDip }),
     setBotTestMode: (v) => { botTestMode = Boolean(v); },
     setPlayable: (v) => { playable = Boolean(v); if (!playable) { keys.clear(); unmountCannon(); cannonFlight = false; cannonFlightTimer = 0; } },
     mountCannon, unmountCannon, launchFromCannon,
@@ -378,18 +383,12 @@ export function createPlayer(camera, domElement, arena, ui) {
     setSensitivity: (m) => { mouseSensitivity = MOUSE_SENSITIVITY * Math.max(0.2, Math.min(3.0, Number(m) || 1.0)); },
     setScopeSensMul: (m) => { scopeSensMul = Math.max(0.15, Math.min(1.0, Number(m) || 1.0)); },
     setArena: (a) => { if (a) world = a; }, setFrozen: (v) => { frozen = Boolean(v); if (frozen) { state.velocity.x = 0; state.velocity.z = 0; jumpBufferTimer = 0; } }, isFrozen: () => frozen, setMaxShield: (v) => { maxShield = v >= 100 ? 100 : 50; },
-    setBaseFov: (deg) => { baseFov = Math.max(65, Math.min(100, Number(deg) || BASE_FOV)); camera.fov = baseFov; camera.updateProjectionMatrix(); },
-    getBaseFov: () => baseFov,
+    setBaseFov: (deg) => { baseFov = Math.max(65, Math.min(100, Number(deg) || BASE_FOV)); camera.fov = baseFov; camera.updateProjectionMatrix(); }, getBaseFov: () => baseFov,
     isMountedCannon: () => Boolean(mountedCannon), getMountedCannon: () => mountedCannon,
     isInCannonFlight: () => cannonFlight, setCannonLandHandler: (cb) => { onCannonLandCb = cb || null; },
     isSpectator: () => spectator, isStunned: () => stunTimer > 0, setSpectator, setStunned: (sec) => { stunTimer = Math.max(0, sec); },
-    setPositionAndYaw,
-    setHealth: (hp) => { health = Math.max(0, Math.min(maxHealth, hp)); },
-    getHealth: () => health,
-    applyImpulse: (vx, vy, vz) => {
-      state.velocity.x += vx; state.velocity.y += vy; state.velocity.z += vz;
-      if (vy > 0.1) state.onGround = false;
-    },
+    setPositionAndYaw, setHealth: (hp) => { health = Math.max(0, Math.min(maxHealth, hp)); }, getHealth: () => health,
+    applyImpulse: (vx, vy, vz) => { state.velocity.x += vx; state.velocity.y += vy; state.velocity.z += vz; if (vy > 0.1) state.onGround = false; },
     setOnlineMode: (enabled, cb) => { onlineMode = Boolean(enabled); onPitFallCb = cb || null; },
     setLocalDeathHandler: (cb) => { onLocalDeathCb = cb || null; },
     setSpeedMultiplier: (m) => { speedMultiplier = m; }, getSpeedMultiplier: () => speedMultiplier,

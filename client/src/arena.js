@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { moveAndCollide } from './physics.js';
 import { getKnightAssets } from './knightMesh.js';
+import { getTextures, tiledTex } from './textures.js';
 
 const WEAPON_NAMES = ['sword', 'spear', 'bow', 'crossbow'];
 const LOOT_SPOTS = [
@@ -22,16 +23,15 @@ export function createArena() {
   const killY = -4.5, solidBridgeMeshes = [], solidBridgeColliders = [];
   let pickupTime = 0, dummiesVisible = true, shieldItem = null;
 
-  const M = (color, r = 0.9, m = 0.05, ex = {}) =>
-    new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, flatShading: true, ...ex });
+  const tx = getTextures();
+  const M = (color, r = 0.9, m = 0.05, ex = {}) => new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, flatShading: true, ...ex });
   const mats = {
-    grass: M(0x56c440, 0.86), grassDark: M(0x389c36, 0.88), sand: M(0xffd479, 0.9),
-    ocean: M(0x0a84c8, 0.22, 0.12, { emissive: 0x053d6b, emissiveIntensity: 0.22 }),
-    foam: M(0x26e2d6, 0.28, 0.05, { emissive: 0x0fa8a0, emissiveIntensity: 0.25, transparent: true, opacity: 0.88 }),
-    cliff: M(0x9b8568, 0.92), moss: M(0x4bc45b, 0.88), stoneTile: M(0xb8afa0, 0.88),
-    stoneTrim: M(0xe8dfc8, 0.82), wallStone: M(0xc9beaa, 0.86), wallCap: M(0xede4cf, 0.8),
-    bridge: M(0xd2c7b2, 0.84), iron: M(0x4f5a68, 0.42, 0.72), roofDark: M(0x3a424d, 0.72, 0.25),
-    steel: M(0xe2ecf7, 0.2, 0.88), wood: M(0xc47a38, 0.86), woodPost: M(0x7d451c, 0.9),
+    grass: M(0x74d458, 0.88, 0.02, { map: tiledTex(tx.grass, 8, 5) }), grassDark: M(0x389c36, 0.88), sand: M(0xffd479, 0.92, 0.02, { map: tiledTex(tx.dustSand, 6, 2) }),
+    ocean: M(0x0a84c8, 0.22, 0.12, { emissive: 0x053d6b, emissiveIntensity: 0.22 }), foam: M(0x26e2d6, 0.28, 0.05, { emissive: 0x0fa8a0, emissiveIntensity: 0.25, transparent: true, opacity: 0.88 }),
+    cliff: M(0xa69172, 0.92, 0.02, { map: tiledTex(tx.stoneBrick, 4, 2) }), moss: M(0x4bc45b, 0.88), stoneTile: M(0xd2cab9, 0.86, 0.04, { map: tiledTex(tx.stoneTile, 4, 4) }),
+    stoneTrim: M(0xe8dfc8, 0.82), wallStone: M(0xd6cbb6, 0.88, 0.03, { map: tiledTex(tx.stoneBrick, 4, 2) }), wallCap: M(0xede4cf, 0.8),
+    bridge: M(0xe2d7c2, 0.84, 0.04, { map: tiledTex(tx.stoneTile, 2, 6) }), iron: M(0x4f5a68, 0.4, 0.78), roofDark: M(0x3a424d, 0.72, 0.25), steel: M(0xe2ecf7, 0.2, 0.88),
+    wood: M(0xc88848, 0.82, 0.04, { map: tiledTex(tx.woodGrain, 3, 2) }), woodPost: M(0x8c562c, 0.86, 0.04, { map: tiledTex(tx.woodGrain, 1, 2) }),
     pine: M(0x1d8a56, 0.82), pineTop: M(0x2eb86b, 0.8), dummyWood: M(0xd99652, 0.84), white: M(0xfff9eb, 0.86),
     blue: M(0x2b6cb0, 0.58, 0.1, { emissive: 0x164178, emissiveIntensity: 0.22 }),
     red: M(0xd93838, 0.58, 0.1, { emissive: 0x7d1414, emissiveIntensity: 0.22 }),

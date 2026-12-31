@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { checkMeleeHit, raycastSegmentWorld } from './physics.js';
+import { buildCsViewmodels } from './csWeaponModels.js';
 
 // Slots: 0 Knife, 1 Pistol, 2 SMG, 3 Rifle (AK-47), 4 AWP, 5 HE, 6 Flash, 7 Smoke
 const GUN_SPECS = {
@@ -23,65 +24,28 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     red: M(0xe63946, 0.5, 0.1), blue: M(0x38bdf8, 0.4, 0.1), green: M(0x4ade80, 0.5, 0.1),
     tracer: M(0xfff3a6, 0.1, 0, { emissive: 0xffd23f, emissiveIntensity: 1.8, transparent: true, opacity: 0.9, depthWrite: false }),
     muzzle: M(0xffbe3b, 0.1, 0, { emissive: 0xff7b00, emissiveIntensity: 2.0, transparent: true, opacity: 0.92, depthWrite: false }),
+    slashTrail: M(0xe8f9ff, 0.2, 0.0, { emissive: 0x4fd2ff, emissiveIntensity: 1.4, transparent: true, opacity: 0, depthWrite: false }),
+    sparkMetal: M(0xffe047, 0.2, 0, { emissive: 0xffae00, emissiveIntensity: 1.7 }),
+    sparkDust: M(0xd8c39b, 0.9, 0),
   };
-  const part = (p, g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-    const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, rz); p.add(mesh); return mesh;
+  const { knifeVm, knifeTrail, pisVm, pisSlide, smgVm, rifleVm, awpVm, awpBolt, viewmodels, muzzleFlash } = buildCsViewmodels(vmRoot, mats);
+  const sparkGeo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+  const sparkPool = Array.from({ length: 16 }, () => {
+    const m = new THREE.Mesh(sparkGeo, mats.sparkMetal); m.visible = false; scene.add(m);
+    return { mesh: m, active: false, t: 0, dur: 0.34, vx: 0, vy: 0, vz: 0 };
+  });
+  const spawnCsSparks = (pt, count = 6, dust = false) => {
+    if (!pt) return;
+    for (let i = 0; i < count; i++) {
+      const s = sparkPool.find((x) => !x.active); if (!s) break;
+      s.active = true; s.t = 0; s.dur = dust ? 0.36 : 0.24;
+      s.mesh.material = dust ? mats.sparkDust : mats.sparkMetal;
+      s.mesh.position.set(pt.x, pt.y, pt.z); s.mesh.scale.setScalar(dust ? 1.15 : 0.85);
+      const a = Math.random() * Math.PI * 2, sp = dust ? 1.4 + Math.random() * 2.2 : 2.5 + Math.random() * 3.8;
+      s.vx = Math.cos(a) * sp; s.vy = 1.6 + Math.random() * 3.2; s.vz = Math.sin(a) * sp;
+      s.mesh.visible = true;
+    }
   };
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s);
-
-  // 0: Tactical Knife
-  const knifeVm = new THREE.Group(); vmRoot.add(knifeVm);
-  part(knifeVm, cyl(0.022, 0.025, 0.15, 6), mats.dark, 0, -0.08, 0, 0.2);
-  part(knifeVm, box(0.08, 0.022, 0.036), mats.gunmetal, 0, 0.0, 0.01);
-  part(knifeVm, box(0.018, 0.22, 0.044), mats.steel, 0, 0.11, -0.01, -0.08);
-  part(knifeVm, new THREE.ConeGeometry(0.026, 0.1, 4), mats.steel, 0, 0.26, -0.03, -0.08, Math.PI * 0.25);
-
-  // 1: Pistol
-  const pisVm = new THREE.Group(); vmRoot.add(pisVm);
-  const pisSlide = part(pisVm, box(0.052, 0.062, 0.34), mats.gunmetal, 0, 0.04, -0.14);
-  part(pisVm, box(0.046, 0.05, 0.28), mats.dark, 0, -0.01, -0.1);
-  part(pisVm, box(0.044, 0.16, 0.07), mats.dark, 0, -0.09, 0.02, -0.22);
-
-  // 2: SMG
-  const smgVm = new THREE.Group(); vmRoot.add(smgVm);
-  part(smgVm, box(0.075, 0.11, 0.48), mats.dark, 0, 0, -0.16);
-  part(smgVm, box(0.05, 0.18, 0.065), mats.gunmetal, 0, -0.14, -0.24, 0.14);
-  part(smgVm, cyl(0.018, 0.02, 0.26, 7), mats.gunmetal, 0, 0.01, -0.48, Math.PI * 0.5);
-  part(smgVm, box(0.04, 0.05, 0.06), mats.gunmetal, 0, 0.08, -0.14);
-  part(smgVm, box(0.05, 0.14, 0.055), mats.dark, 0, -0.11, 0.02, -0.18);
-
-  // 3: AK-47 Rifle
-  const rifleVm = new THREE.Group(); vmRoot.add(rifleVm);
-  part(rifleVm, box(0.07, 0.1, 0.44), mats.dark, 0, 0, -0.14);
-  part(rifleVm, box(0.064, 0.11, 0.28), mats.wood, 0, -0.02, 0.22);
-  part(rifleVm, box(0.068, 0.085, 0.26), mats.wood, 0, -0.01, -0.44);
-  part(rifleVm, cyl(0.016, 0.018, 0.42, 7), mats.gunmetal, 0, 0.02, -0.68, Math.PI * 0.5);
-  part(rifleVm, box(0.044, 0.22, 0.075), mats.dark, 0, -0.14, -0.24, 0.26);
-  part(rifleVm, box(0.046, 0.15, 0.055), mats.wood, 0, -0.11, 0.04, -0.22);
-  part(rifleVm, box(0.016, 0.06, 0.016), mats.dark, 0, 0.06, -0.84);
-
-  // 4: AWP Sniper Rifle
-  const awpVm = new THREE.Group(); vmRoot.add(awpVm);
-  part(awpVm, box(0.085, 0.11, 0.72), mats.olive, 0, -0.02, -0.18);
-  part(awpVm, box(0.075, 0.13, 0.26), mats.olive, 0, -0.05, 0.26);
-  part(awpVm, cyl(0.018, 0.022, 0.68, 7), mats.dark, 0, 0.025, -0.78, Math.PI * 0.5);
-  part(awpVm, box(0.052, 0.045, 0.09), mats.dark, 0, 0.025, -1.14);
-  part(awpVm, cyl(0.032, 0.03, 0.36, 8), mats.dark, 0, 0.1, -0.18, Math.PI * 0.5);
-  part(awpVm, cyl(0.036, 0.036, 0.04, 8), mats.gunmetal, 0, 0.1, -0.36, Math.PI * 0.5);
-  part(awpVm, cyl(0.026, 0.026, 0.02, 8), mats.glass, 0, 0.1, 0.0, Math.PI * 0.5);
-  const awpBolt = part(awpVm, box(0.09, 0.024, 0.024), mats.gunmetal, 0.06, 0.03, -0.02);
-
-  // 5/6/7: Grenades
-  const mkNadeVm = (bm, bd) => {
-    const g = new THREE.Group(); vmRoot.add(g);
-    part(g, cyl(0.055, 0.055, 0.15, 8), bm, 0, 0, 0);
-    part(g, cyl(0.059, 0.059, 0.032, 8), bd, 0, 0.01, 0);
-    part(g, box(0.024, 0.09, 0.016), mats.gunmetal, 0.055, 0.04, 0, 0, 0, -0.18);
-    return g;
-  };
-  const viewmodels = [knifeVm, pisVm, smgVm, rifleVm, awpVm, mkNadeVm(mats.he, mats.red), mkNadeVm(mats.flash, mats.blue), mkNadeVm(mats.smoke, mats.green)];
-  const muzzleFlash = part(vmRoot, new THREE.OctahedronGeometry(0.11, 0), mats.muzzle, 0.22, -0.08, -1.15);
-  muzzleFlash.visible = false;
 
   const tracerGeo = new THREE.BoxGeometry(0.035, 0.035, 1.0);
   const tracerPool = Array.from({ length: 12 }, () => {
@@ -92,6 +56,12 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
   let net = null, enabled = false, blocked = false, activeSlot = 0, lastGunSlot = 0;
   let ownedSlots = new Set([0]), scoped = false, fireCd = 0, boltTimer = 0, reloadTimer = 0;
   let recoil = 0, muzzleTimer = 0, sway = 0, firingHeld = false, knifeAnim = 0;
+  let equipAnim = 0, inspectTimer = 0;
+  const INSPECT_DUR = 1.9;
+  const triggerInspect = () => {
+    if (!enabled || blocked || scoped || reloadTimer > 0 || knifeAnim > 0) return;
+    inspectTimer = INSPECT_DUR;
+  };
   const ammo = { 1: { mag: 12, res: 48 }, 2: { mag: 30, res: 120 }, 3: { mag: 30, res: 90 }, 4: { mag: 5, res: 20 } };
   const nades = { he: 0, flash: 0, smoke: 0 };
   const projVec = new THREE.Vector3();
@@ -154,7 +124,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
   function selectSlot(slot) {
     if (!enabled || !ownedSlots.has(slot) || slot === activeSlot) return;
     if (slot >= 5 && (nades[NADE_KEYS[slot]] || 0) <= 0) return;
-    setScoped(false); reloadTimer = 0; activeSlot = slot;
+    setScoped(false); reloadTimer = 0; inspectTimer = 0; equipAnim = 0.2; activeSlot = slot;
     if (slot <= 4) lastGunSlot = slot;
     applyVis();
   }
@@ -183,8 +153,10 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     const { origin, forward } = player.getAimRay();
     const targets = net?.isInMatch?.() ? net.getRemoteHitboxes() : csArena.dummies;
     const hit = checkMeleeHit(origin, forward, 3.3, 0.65, csArena, targets);
-    if (hit?.type !== 'dummy') return;
+    if (!hit) return;
+    if (hit.type !== 'dummy') { spawnCsSparks(hit.point, 5, hit.type === 'wood'); return; }
     const headshot = hit.point.y >= hit.dummy.position.y + 1.38;
+    spawnCsSparks(hit.point, headshot ? 10 : 6, false);
     if (hit.dummy.isRemote) {
       net.sendCsKnife({ targetId: hit.dummy.id, heavy, headshot, point: hit.point, dir: forward });
     } else {
@@ -220,6 +192,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     let targetId = null, headshot = false;
     if (hit?.type === 'dummy') {
       headshot = hit.point.y >= hit.dummy.position.y + 1.38;
+      spawnCsSparks(hit.point, headshot ? 10 : 6, false);
       if (hit.dummy.isRemote) targetId = hit.dummy.id;
       else {
         const dmg = headshot ? spec.head : spec.body;
@@ -229,6 +202,8 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
         if (headshot) audio?.playHeadshotDing?.(); else audio?.playHitMarker?.();
         if (killed) showcase?.spawnRagdoll?.({ x: hit.dummy.position.x, y: hit.dummy.position.y, z: hit.dummy.position.z, yaw: 0, color: '#d99652', team: 'ffa', knockback: kb, headshot });
       }
+    } else if (hit) {
+      spawnCsSparks(hit.point, 5, true);
     }
     if (net?.isInMatch?.()) net.sendCsShoot({ weapon: spec.key, origin, endPoint: endPt, targetId, headshot, point: hit?.point, dir });
     if (a.mag <= 0) startReload(); else syncHud();
@@ -250,13 +225,13 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
 
   function startPrimary() {
     if (!enabled || blocked || player.isSpectator?.()) return;
-    csAudio?.unlock?.(); audio?.unlock?.(); firingHeld = true;
+    csAudio?.unlock?.(); audio?.unlock?.(); firingHeld = true; inspectTimer = 0;
     if (activeSlot === 0) attackKnife(false); else if (activeSlot <= 4) fireGun(); else throwGrenade(false);
   }
   function releasePrimary() { firingHeld = false; }
   function triggerSecondary() {
     if (!enabled || blocked || player.isSpectator?.()) return;
-    csAudio?.unlock?.();
+    csAudio?.unlock?.(); inspectTimer = 0;
     if (activeSlot === 0) attackKnife(true); else if (activeSlot === 4) setScoped(!scoped); else if (activeSlot >= 5) throwGrenade(true);
   }
 
@@ -265,9 +240,16 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
       if (!t.active) continue;
       if ((t.t += dt) >= t.dur) { t.active = false; t.mesh.visible = false; } else t.mesh.material.opacity = 0.85 * (1 - t.t / t.dur);
     }
+    for (const s of sparkPool) {
+      if (!s.active) continue;
+      if ((s.t += dt) >= s.dur) { s.active = false; s.mesh.visible = false; continue; }
+      s.vy -= 14 * dt; s.mesh.position.x += s.vx * dt; s.mesh.position.y += s.vy * dt; s.mesh.position.z += s.vz * dt;
+      s.mesh.scale.setScalar((1 - s.t / s.dur) * 0.9 + 0.15);
+    }
     if (!enabled) return;
     fireCd = Math.max(0, fireCd - dt); boltTimer = Math.max(0, boltTimer - dt); knifeAnim = Math.max(0, knifeAnim - dt);
     recoil = Math.max(0, recoil - dt * 5.2); muzzleTimer = Math.max(0, muzzleTimer - dt);
+    equipAnim = Math.max(0, equipAnim - dt); inspectTimer = Math.max(0, inspectTimer - dt);
     muzzleFlash.visible = muzzleTimer > 0 && !scoped && activeSlot >= 1 && activeSlot <= 4;
     if (reloadTimer > 0 && (reloadTimer -= dt) <= 0) {
       const spec = GUN_SPECS[activeSlot], a = ammo[activeSlot];
@@ -278,16 +260,24 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
 
     const spd = Math.hypot(player.state.velocity.x, player.state.velocity.z);
     sway += dt * (spd > 0.5 ? 8.5 : 1.7);
-    const sx = Math.sin(sway) * (spd > 0.5 ? 0.012 : 0.003), sy = Math.cos(sway * 2) * (spd > 0.5 ? 0.009 : 0.002);
+    const ms = player.getWeaponSway?.() || { x: 0, y: 0, landDip: 0 };
+    const sx = Math.sin(sway) * (spd > 0.5 ? 0.013 : 0.003) + ms.x;
+    const sy = Math.cos(sway * 2) * (spd > 0.5 ? 0.009 : 0.002) + ms.y - ms.landDip;
+    const eqT = equipAnim / 0.2, eqDip = eqT * eqT * eqT * -0.22;
+    const inspT = inspectTimer > 0 ? 1 - inspectTimer / INSPECT_DUR : 0;
+    const inspEnv = inspT > 0 ? Math.sin(inspT * Math.PI) : 0;
+    const inspSpin = inspT > 0 ? Math.sin(inspT * Math.PI * 2) * 0.68 : 0;
     const relDrop = reloadTimer > 0 ? -0.18 : 0, ka = knifeAnim > 0 ? Math.sin((knifeAnim / 0.28) * Math.PI) : 0;
-    knifeVm.position.set(0.24 - ka * 0.16 + sx, -0.22 + sy, -0.36 - ka * 0.2); knifeVm.rotation.set(-0.2 - ka * 0.65, 0.25 + ka * 0.8, 0.2);
-    pisVm.position.set(0.2 + sx, -0.17 + sy + relDrop, -0.4 + recoil * 0.05); pisVm.rotation.set(recoil * 0.12 + (reloadTimer > 0 ? -0.3 : 0), 0.03, 0); pisSlide.position.z = -0.14 + recoil * 0.05;
-    smgVm.position.set(0.22 + sx, -0.19 + sy + relDrop, -0.36 + recoil * 0.06); smgVm.rotation.set(recoil * 0.09 + (reloadTimer > 0 ? -0.3 : 0), 0.04, 0);
-    rifleVm.position.set(0.23 + sx, -0.2 + sy + relDrop, -0.32 + recoil * 0.08); rifleVm.rotation.set(recoil * 0.12 + (reloadTimer > 0 ? -0.3 : 0), 0.04, 0);
-    awpVm.position.set(0.24 + sx, -0.2 + sy + relDrop, -0.32 + recoil * 0.12); awpVm.rotation.set(recoil * 0.18 + (reloadTimer > 0 ? -0.3 : 0), 0.04, 0);
+    knifeTrail.visible = activeSlot === 0 && ka > 0.25;
+    if (knifeTrail.visible) { mats.slashTrail.opacity = ka * 0.72; knifeTrail.rotation.set(0, 0, -0.3 + ka * 0.9); }
+    knifeVm.position.set(0.24 - ka * 0.16 + sx - inspEnv * 0.12, -0.22 + sy + eqDip + inspEnv * 0.08, -0.36 - ka * 0.2); knifeVm.rotation.set(-0.2 - ka * 0.65 + inspEnv * 0.25, 0.25 + ka * 0.8 + inspSpin * 1.1, 0.2 + inspEnv * 0.55);
+    pisVm.position.set(0.2 + sx - inspEnv * 0.1, -0.17 + sy + relDrop + eqDip + inspEnv * 0.08, -0.4 + recoil * 0.05); pisVm.rotation.set(recoil * 0.12 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.15, 0.03 + inspSpin * 0.9, inspEnv * 0.45); pisSlide.position.z = recoil * 0.05;
+    smgVm.position.set(0.22 + sx - inspEnv * 0.12, -0.19 + sy + relDrop + eqDip + inspEnv * 0.06, -0.36 + recoil * 0.06); smgVm.rotation.set(recoil * 0.09 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.14, 0.04 + inspSpin * 0.85, inspEnv * 0.4);
+    rifleVm.position.set(0.23 + sx - inspEnv * 0.12, -0.2 + sy + relDrop + eqDip + inspEnv * 0.07, -0.32 + recoil * 0.08); rifleVm.rotation.set(recoil * 0.12 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.16, 0.04 + inspSpin * 0.9, inspEnv * 0.42);
+    awpVm.position.set(0.24 + sx - inspEnv * 0.12, -0.2 + sy + relDrop + eqDip + inspEnv * 0.06, -0.32 + recoil * 0.12); awpVm.rotation.set(recoil * 0.18 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.14, 0.04 + inspSpin * 0.72, inspEnv * 0.35);
     awpBolt.position.z = boltTimer > 0.25 && boltTimer < 0.65 ? 0.12 : -0.02;
-    for (let i = 5; i < 8; i++) viewmodels[i].position.set(0.24 + sx, -0.22 + sy, -0.46);
-    if (muzzleFlash.visible) { muzzleFlash.position.set(activeSlot === 4 ? 0.24 : 0.21, -0.15, activeSlot === 4 ? -1.4 : -0.95); muzzleFlash.rotation.z += dt * 30; }
+    for (let i = 5; i < 8; i++) { viewmodels[i].position.set(0.24 + sx - inspEnv * 0.1, -0.22 + sy + eqDip + inspEnv * 0.08, -0.46); viewmodels[i].rotation.set(inspEnv * 0.2, inspSpin * 0.9, 0); }
+    if (muzzleFlash.visible) { muzzleFlash.position.set(activeSlot === 4 ? 0.24 : 0.21, -0.15, activeSlot === 4 ? -1.52 : -1.24); muzzleFlash.rotation.z += dt * 36; }
   }
 
   const inputOk = () => enabled && !blocked && (player.isActiveInput ? player.isActiveInput() : player.isLocked());
@@ -295,6 +285,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     if (!inputOk()) return;
     if (e.code?.startsWith('Digit')) { const s = parseInt(e.code.slice(5), 10) - 1; if (s >= 0 && s <= 7) selectSlot(s); }
     else if (e.code === 'KeyR') startReload();
+    else if (!e.repeat && (e.code === 'KeyV' || (!player.isBotTestMode?.() && e.code === 'KeyF'))) triggerInspect();
     else if (player.isBotTestMode?.() && !e.repeat) { if (e.code === 'KeyF') startPrimary(); else if (e.code === 'KeyG') triggerSecondary(); }
   };
   const onKeyUp = (e) => { if (player.isBotTestMode?.() && e.code === 'KeyF') releasePrimary(); };

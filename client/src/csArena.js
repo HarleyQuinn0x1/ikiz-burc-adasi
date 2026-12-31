@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { moveAndCollide } from './physics.js';
+import { getTextures, tiledTex } from './textures.js';
 
 /** Low-poly Dust 2 Mini arena (CT, T terrace, Mid Double Doors, Xbox, Catwalk, A Site/Long, B Site/Tunnels). */
 export function createCsArena() {
@@ -10,12 +11,18 @@ export function createCsArena() {
   const killY = -6.0;
   let dummiesVisible = true;
 
+  const tx = getTextures();
   const M = (color, r = 0.88, m = 0.04, ex = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, flatShading: true, ...ex });
   const mats = {
-    sand: M(0xd9b882, 0.9), wall: M(0xe4cca4, 0.88), trim: M(0xc69358, 0.85),
-    darkWall: M(0x9e8c72, 0.9), door: M(0x6b4423, 0.86), crate: M(0x8e5d30, 0.86),
-    milCrate: M(0x4b6344, 0.84), siteFloor: M(0xc4a472, 0.88),
+    sand: M(0xead09e, 0.92, 0.02, { map: tiledTex(tx.dustSand, 10, 10) }),
+    wall: M(0xf0dbb4, 0.88, 0.03, { map: tiledTex(tx.sandstoneWall, 4, 2) }),
+    trim: M(0xcf9b60, 0.86, 0.04, { map: tiledTex(tx.stoneBrick, 3, 1) }),
+    darkWall: M(0xb29d7e, 0.9, 0.03, { map: tiledTex(tx.sandstoneWall, 3, 2) }),
+    door: M(0x8a5b32, 0.84, 0.05, { map: tiledTex(tx.woodGrain, 2, 2) }),
+    crate: M(0xb47b44, 0.82, 0.04, { map: tiledTex(tx.woodGrain, 1, 1) }),
+    milCrate: M(0x5d7252, 0.84, 0.06, { map: tiledTex(tx.camoGreen, 1, 1) }),
+    siteFloor: M(0xdfd0b2, 0.86, 0.03, { map: tiledTex(tx.stoneTile, 4, 4) }),
     red: M(0xd93838, 0.55, 0.05, { emissive: 0x7d1414, emissiveIntensity: 0.35 }),
     blue: M(0x2b6cb0, 0.55, 0.08, { emissive: 0x164178, emissiveIntensity: 0.25 }),
     dummyWood: M(0xd99652, 0.84), white: M(0xfff9eb, 0.86),

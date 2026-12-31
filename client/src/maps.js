@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 const WEATHER_PRESETS = {
-  day: { bg: 0x4fc3f7, fog: 0x7dd8ff, near: 68, far: 165, hemi: 1.2, sun: 2.4, sunColor: 0xfff4d4 },
-  night: { bg: 0x162547, fog: 0x1f3563, near: 46, far: 155, hemi: 0.92, sun: 1.38, sunColor: 0xc2dcff },
-  fog: { bg: 0x9bb0c4, fog: 0x9bb0c4, near: 14, far: 54, hemi: 0.9, sun: 1.15, sunColor: 0xd8e4f0 },
+  day: { bg: 0x4fc3f7, fog: 0x7dd8ff, density: 0.0052, hemi: 1.2, sun: 2.5, sunColor: 0xfff0cc },
+  night: { bg: 0x162547, fog: 0x1f3563, density: 0.0085, hemi: 0.92, sun: 1.38, sunColor: 0xc2dcff },
+  fog: { bg: 0x9bb0c4, fog: 0x9bb0c4, density: 0.032, hemi: 0.9, sun: 1.15, sunColor: 0xd8e4f0 },
 };
 
 const BRIDGE_FALL_DELAY = 1.5;
@@ -162,8 +162,7 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
     scene.background?.lerp?.(bgTarget, alpha);
     if (scene.fog) {
       scene.fog.color.lerp(fogTarget, alpha);
-      scene.fog.near += (pr.near - scene.fog.near) * alpha;
-      scene.fog.far += (pr.far - scene.fog.far) * alpha;
+      scene.fog.density += (pr.density - scene.fog.density) * alpha;
     }
     if (hemiLight) hemiLight.intensity += (pr.hemi - hemiLight.intensity) * alpha;
     if (sunLight) { sunLight.intensity += (pr.sun - sunLight.intensity) * alpha; sunLight.color.lerp(sunTarget, alpha); }

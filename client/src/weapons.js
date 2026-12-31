@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { checkMeleeHit } from './physics.js';
 import { createBallistics } from './ballistics.js';
 import { isNearTorch } from './props.js';
-import { getKnightAssets } from './knightMesh.js';
+import { buildMedievalViewmodels } from './weaponModels.js';
 
 const WEAPON_NAMES = ['Kılıç', 'Mızrak', 'Yay', 'Arbalet', 'Majör Sopası'];
 const MODE_SLOTS = { ALL: [0, 1, 2, 3], MELEE_ONLY: [0, 1], RANGED_ONLY: [2, 3] };
@@ -27,63 +27,10 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
     spearTrail: mkMat(0xf0fbff, 0.2, 0.0, { emissive: 0x6ce3ff, emissiveIntensity: 1.45, transparent: true, opacity: 0, depthWrite: false }),
     projTrail: mkMat(0xffffff, 0.2, 0.0, { emissive: 0x8be2ff, emissiveIntensity: 1.1, transparent: true, opacity: 0.6, depthWrite: false }),
   };
-  const part = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
-    m.castShadow = false; m.receiveShadow = false; parent.add(m); return m;
-  };
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s), cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
-
-  // Turkish Officer Saber (seamless extruded blade + curved brass D-guard)
-  const { G: sG } = getKnightAssets();
-  const swordVm = new THREE.Group(); vmRoot.add(swordVm);
-  const saberPivot = new THREE.Group(); saberPivot.rotation.y = -Math.PI * 0.34; swordVm.add(saberPivot);
-  part(saberPivot, sG.saberGrip, mats.leather, 0, -0.105, 0);
-  part(saberPivot, sG.saberPommel, mats.gold, 0, -0.22, 0);
-  part(saberPivot, sG.saberTassel, mats.feather, 0.02, -0.275, 0.01, 0, 0, 0.15);
-  part(saberPivot, sG.saberCross, mats.gold, 0.008, 0.006, 0);
-  part(saberPivot, sG.saberGuard, mats.gold, 0, 0, 0);
-  part(saberPivot, sG.saberCollar, mats.gold, 0, 0.026, 0);
-  part(saberPivot, sG.saberBlade, mats.steel, 0, 0.015, 0);
-  const swordTrail = new THREE.Group(); swordTrail.visible = false; vmRoot.add(swordTrail);
-  part(swordTrail, box(0.64, 0.036, 0.014), mats.slashTrail, 0, 0.02, -0.68, 0, 0.12, 0.14);
-  part(swordTrail, box(0.5, 0.024, 0.012), mats.slashTrail, -0.05, 0.08, -0.71, 0, 0.1, 0.1);
-  part(swordTrail, box(0.42, 0.018, 0.01), mats.slashTrail, 0.04, -0.06, -0.66, 0, 0.08, 0.18);
-
-  const spearVm = new THREE.Group(); vmRoot.add(spearVm);
-  part(spearVm, cyl(0.022, 0.025, 1.45, 6), mats.wood, 0, 0, -0.15, Math.PI * 0.5, 0, 0);
-  part(spearVm, cyl(0.032, 0.03, 0.09, 6), mats.darkIron, 0, 0, -0.88, Math.PI * 0.5, 0, 0);
-  part(spearVm, cone(0.048, 0.28, 4), mats.steel, 0, 0, -1.06, -Math.PI * 0.5, Math.PI * 0.25, 0);
-  part(spearVm, box(0.11, 0.02, 0.04), mats.darkIron, 0, 0, -0.92);
-  const spearTrail = new THREE.Group(); spearTrail.visible = false; spearVm.add(spearTrail);
-  part(spearTrail, box(0.022, 0.022, 0.78), mats.spearTrail, 0.07, 0.035, -0.58); part(spearTrail, box(0.022, 0.022, 0.78), mats.spearTrail, -0.07, -0.035, -0.54);
-
-  const bowVm = new THREE.Group(); vmRoot.add(bowVm);
-  part(bowVm, box(0.042, 0.22, 0.052), mats.leather, 0, 0, 0);
-  part(bowVm, box(0.036, 0.34, 0.042), mats.wood, 0, 0.25, 0.05, 0.28, 0, 0); part(bowVm, box(0.03, 0.28, 0.034), mats.wood, 0, 0.5, 0.17, 0.62, 0, 0);
-  part(bowVm, box(0.036, 0.34, 0.042), mats.wood, 0, -0.25, 0.05, -0.28, 0, 0); part(bowVm, box(0.03, 0.28, 0.034), mats.wood, 0, -0.5, 0.17, -0.62, 0, 0);
-  const bowStrTop = part(bowVm, box(0.008, 0.62, 0.008), mats.string, 0, 0.3, 0.27);
-  const bowStrBot = part(bowVm, box(0.008, 0.62, 0.008), mats.string, 0, -0.3, 0.27);
-  const nockedArrow = new THREE.Group(); bowVm.add(nockedArrow);
-  part(nockedArrow, cyl(0.01, 0.01, 0.68, 5), mats.wood, 0, 0, -0.06, Math.PI * 0.5, 0, 0);
-  part(nockedArrow, cone(0.024, 0.09, 4), mats.steel, 0, 0, -0.43, -Math.PI * 0.5, 0, 0);
-  part(nockedArrow, box(0.055, 0.008, 0.11), mats.feather, 0, 0, 0.24);
-  const nockedFlame = part(nockedArrow, cone(0.055, 0.16, 5), mats.flame, 0, 0, -0.48, -Math.PI * 0.5, 0, 0);
-  nockedFlame.visible = false;
-
-  const xbowVm = new THREE.Group(); vmRoot.add(xbowVm);
-  part(xbowVm, box(0.075, 0.085, 0.58), mats.darkWood, 0, -0.02, 0.04); part(xbowVm, box(0.055, 0.04, 0.16), mats.wood, 0, -0.08, 0.22, -0.35, 0, 0);
-  part(xbowVm, box(0.54, 0.032, 0.05), mats.darkIron, 0, 0.01, -0.22); part(xbowVm, box(0.14, 0.02, 0.1), mats.darkIron, 0, 0.0, -0.29);
-  part(xbowVm, box(0.48, 0.008, 0.008), mats.string, 0, 0.03, -0.14);
-  const xbowBoltMesh = new THREE.Group(); xbowVm.add(xbowBoltMesh);
-  part(xbowBoltMesh, cyl(0.012, 0.012, 0.42, 5), mats.darkIron, 0, 0.04, -0.16, Math.PI * 0.5, 0, 0);
-  part(xbowBoltMesh, cone(0.026, 0.09, 4), mats.steel, 0, 0.04, -0.4, -Math.PI * 0.5, 0, 0);
-  const xbowCrank = new THREE.Group(); xbowCrank.position.set(0.07, -0.01, 0.14); xbowVm.add(xbowCrank);
-  part(xbowCrank, box(0.03, 0.03, 0.08), mats.steel, 0.015, 0, 0); part(xbowCrank, box(0.02, 0.11, 0.022), mats.gold, 0.035, 0.045, 0.03);
-  // 5th weapon: Majör Sopası (single-use gleaming chrome baseball bat)
-  const batVm = new THREE.Group(); vmRoot.add(batVm);
-  part(batVm, cyl(0.025, 0.032, 0.28, 7), mats.feather, 0, -0.06, 0); part(batVm, cyl(0.038, 0.038, 0.04, 7), mats.gold, 0, -0.21, 0);
-  part(batVm, cyl(0.042, 0.028, 0.26, 8), mats.steel, 0, 0.2, 0); part(batVm, cyl(0.062, 0.042, 0.44, 9), mats.steel, 0, 0.54, 0);
-  part(batVm, cyl(0.064, 0.062, 0.045, 9), mats.gold, 0, 0.42, 0); part(batVm, cyl(0.064, 0.062, 0.06, 9), mats.gold, 0, 0.78, 0);
+  const {
+    swordVm, swordTrail, spearVm, spearTrail, bowVm, bowStrTop, bowStrBot, nockedArrow, nockedFlame,
+    xbowVm, xbowBoltMesh, xbowCrank, xbowStrL, xbowStrR, batVm,
+  } = buildMedievalViewmodels(vmRoot, mats);
   const viewmodels = [swordVm, spearVm, bowVm, xbowVm, batVm];
 
   let net = null, allowedSlots = MODE_SLOTS.ALL, combatEnabled = true, flagLocked = false;
@@ -99,7 +46,12 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   let bowDrawing = false, bowCharge = 0, bowFlaming = false;
   let javelinCharging = false, javelinCharge = 0, javelinCooldown = 0, javelinSeq = 0;
   let crossbowLoaded = true, crossbowReloadTimer = 0, reloadTickStage = 0, lastWheelTime = 0, swayPhase = 0;
-  let tauntTimer = 0, tauntCooldown = 0;
+  let tauntTimer = 0, tauntCooldown = 0, inspectTimer = 0;
+  const INSPECT_DUR = 1.9;
+  const triggerInspect = () => {
+    if (!combatEnabled || activeSlot < 0 || swingAnimTimer > 0 || bowDrawing || javelinCharging || parryTimer > 0) return;
+    inspectTimer = INSPECT_DUR;
+  };
 
   const getTargets = () => (net?.isInMatch() ? net.getRemoteHitboxes() : arena.dummies);
   const getParryState = () => ({ active: combatEnabled && activeSlot === 0 && parryTimer > 0, perfect: parryElapsed <= PERFECT_PARRY });
@@ -116,7 +68,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   const getOwnedSlots = () => [0, 1, 2, 3, 4].filter(isSlotOwned);
   const cancelActions = () => {
     bowDrawing = false; bowCharge = 0; bowFlaming = false; nockedFlame.visible = false;
-    javelinCharging = false; javelinCharge = 0; pendingMelee = null; parryTimer = 0; parryElapsed = 0; swingAnimTimer = 0;
+    javelinCharging = false; javelinCharge = 0; pendingMelee = null; parryTimer = 0; parryElapsed = 0; swingAnimTimer = 0; inspectTimer = 0;
     player.setFovOffset?.(0); player.setSpeedMultiplier?.(1.0);
   };
   const applyVis = () => {
@@ -174,7 +126,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
 
   function startPrimary() {
     if (!combatEnabled || activeSlot < 0 || !isSlotOwned(activeSlot) || player.isStunned?.()) return;
-    audio?.unlock();
+    audio?.unlock(); inspectTimer = 0;
     if (activeSlot === 0) {
       if (attackCooldown > 0 || parryTimer > 0) return;
       attackCooldown = 0.42; swingAnimDuration = 0.34; swingAnimTimer = 0.34; swingParity = 1 - swingParity;
@@ -212,7 +164,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   }
   function triggerSecondary() {
     if (!combatEnabled || activeSlot < 0 || !isSlotOwned(activeSlot) || player.isStunned?.()) return;
-    audio?.unlock();
+    audio?.unlock(); inspectTimer = 0;
     if (activeSlot === 0 && parryCooldown <= 0 && parryTimer <= 0) {
       if (player.consumeStamina && !player.consumeStamina(PARRY_STAMINA)) { ui?.showCombatBanner?.('Yetersiz Stamina!', false); return; }
       parryTimer = PARRY_WINDOW; parryElapsed = 0; parryCooldown = PARRY_COOLDOWN; pendingMelee = null;
@@ -289,6 +241,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
     if (parryTimer > 0) { parryTimer = Math.max(0, parryTimer - dt); parryElapsed += dt; }
     parryCooldown = Math.max(0, parryCooldown - dt); equipAnim = Math.max(0, equipAnim - dt);
     tauntTimer = Math.max(0, tauntTimer - dt); tauntCooldown = Math.max(0, tauntCooldown - dt);
+    inspectTimer = Math.max(0, inspectTimer - dt);
     if (javelinCooldown > 0) {
       javelinCooldown = Math.max(0, javelinCooldown - dt); ui?.setSpearCooldown?.(javelinCooldown);
       if (javelinCooldown === 0) { ui?.setOwnedWeapons?.(getOwnedSlots()); ui?.showCombatBanner?.('🔱 Mızrak Hazır!', false); }
@@ -312,9 +265,15 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
     ballistics.update(dt);
 
     const spd = Math.hypot(player.state.velocity.x, player.state.velocity.z);
-    swayPhase += dt * (spd > 0.5 ? 7.5 : 1.6);
-    const sx = Math.sin(swayPhase) * (spd > 0.5 ? 0.014 : 0.004), sy = Math.cos(swayPhase * 2) * (spd > 0.5 ? 0.01 : 0.003);
-    const dip = (equipAnim / 0.22) * -0.22, lift = tauntTimer > 0 ? Math.sin((tauntTimer / 1.1) * Math.PI) * 0.48 : 0;
+    swayPhase += dt * (spd > 0.5 ? 7.8 : 1.7);
+    const ms = player.getWeaponSway?.() || { x: 0, y: 0, landDip: 0 };
+    const sx = Math.sin(swayPhase) * (spd > 0.5 ? 0.015 : 0.004) + ms.x;
+    const sy = Math.cos(swayPhase * 2) * (spd > 0.5 ? 0.011 : 0.003) + ms.y - ms.landDip;
+    const eqT = equipAnim / 0.22;
+    const dip = eqT * eqT * eqT * -0.24, lift = tauntTimer > 0 ? Math.sin((tauntTimer / 1.1) * Math.PI) * 0.48 : 0;
+    const inspT = inspectTimer > 0 ? 1 - inspectTimer / INSPECT_DUR : 0;
+    const inspEnv = inspT > 0 ? Math.sin(inspT * Math.PI) : 0;
+    const inspSpin = inspT > 0 ? Math.sin(inspT * Math.PI * 2) * 0.72 : 0;
     const sw = swingAnimTimer > 0 ? 1 - swingAnimTimer / swingAnimDuration : 0, arc = Math.sin(sw * Math.PI);
     swordTrail.visible = false; spearTrail.visible = false;
     if (activeSlot === 0) {
@@ -323,28 +282,36 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
         const at = sw > 0.14 && sw < 0.72; swordTrail.visible = at; if (at) mats.slashTrail.opacity = Math.sin(((sw - 0.14) / 0.58) * Math.PI) * 0.78;
         if (swingParity === 0) { swordVm.position.set(0.36 - arc * 0.62, -0.2 + arc * 0.08 + dip, -0.58 - arc * 0.12); swordVm.rotation.set(-0.35 - arc * 0.55, 0.42 + arc * 1.15, 0.35 + arc * 1.15); swordTrail.position.set(0.02 - (sw - 0.4) * 0.35, -0.06, -0.02); swordTrail.rotation.set(0, 0, -0.18 + (sw - 0.4) * 0.7); }
         else { swordVm.position.set(0.32 - arc * 0.18, 0.04 - arc * 0.44 + dip, -0.56 - arc * 0.14); swordVm.rotation.set(0.22 - arc * 1.55, 0.18, 0.08); swordTrail.position.set(0.14, 0.06 - (sw - 0.4) * 0.45, -0.02); swordTrail.rotation.set(0, 0, 1.38); }
-      } else { swordVm.position.set(0.36 + sx, -0.3 + sy + dip + lift, -0.56); swordVm.rotation.set(-0.22 + lift * 0.9, 0.18, 0.12 + lift * 0.4); }
+      } else { swordVm.position.set(0.36 + sx - inspEnv * 0.18, -0.3 + sy + dip + lift + inspEnv * 0.14, -0.56 + inspEnv * 0.06); swordVm.rotation.set(-0.22 + lift * 0.9 + inspEnv * 0.22, 0.18 + inspSpin * 1.1, 0.12 + lift * 0.4 + inspEnv * 0.42); }
     } else if (activeSlot === 1) {
       const thrust = swingAnimTimer > 0 ? Math.sin(sw * Math.PI) : 0, jc = javelinCharging ? javelinCharge : 0;
-      spearVm.position.set(0.28 - thrust * 0.05 + sx, -0.25 + thrust * 0.04 + sy + dip + jc * 0.28 + lift, -0.44 - thrust * 0.34 + jc * 0.24);
-      spearVm.rotation.set(0.05 - thrust * 0.03 + jc * 0.38 + lift * 0.8, 0.08, -0.08);
+      spearVm.position.set(0.28 - thrust * 0.05 + sx - inspEnv * 0.1, -0.25 + thrust * 0.04 + sy + dip + jc * 0.28 + lift + inspEnv * 0.08, -0.44 - thrust * 0.34 + jc * 0.24);
+      spearVm.rotation.set(0.05 - thrust * 0.03 + jc * 0.38 + lift * 0.8, 0.08 + inspSpin * 0.85, -0.08 + inspEnv * 0.45);
       if (swingAnimTimer > 0 && sw > 0.1 && sw < 0.78) { spearTrail.visible = true; mats.spearTrail.opacity = Math.sin(((sw - 0.1) / 0.68) * Math.PI) * 0.78; }
     } else if (activeSlot === 2) {
       const tremor = bowCharge > 0.85 ? Math.sin(swayPhase * 18) * 0.004 : 0;
-      bowVm.position.set(0.28 - bowCharge * 0.12 + sx + tremor, -0.18 + sy + dip + tremor + lift, -0.58);
-      bowVm.rotation.set(lift * 0.6, 0.14 - bowCharge * 0.08, 0.12);
-      nockedArrow.position.z = bowCharge * 0.26; bowStrTop.rotation.x = 0.25 + bowCharge * 0.5; bowStrBot.rotation.x = -0.25 - bowCharge * 0.5;
+      bowVm.position.set(0.28 - bowCharge * 0.12 + sx + tremor - inspEnv * 0.14, -0.18 + sy + dip + tremor + lift + inspEnv * 0.06, -0.58);
+      bowVm.rotation.set(lift * 0.6 + inspEnv * 0.15, 0.14 - bowCharge * 0.08 + inspSpin * 0.9, 0.12 + inspEnv * 0.35);
+      const nockZ = 0.18 + bowCharge * 0.32, tipZ = 0.185, tipY = 0.635;
+      const sLen = Math.hypot(tipY, nockZ - tipZ), sAng = Math.atan2(nockZ - tipZ, tipY);
+      nockedArrow.position.z = bowCharge * 0.28;
+      bowStrTop.position.set(0, tipY * 0.5, (tipZ + nockZ) * 0.5); bowStrTop.scale.set(1, sLen, 1); bowStrTop.rotation.x = -sAng;
+      bowStrBot.position.set(0, -tipY * 0.5, (tipZ + nockZ) * 0.5); bowStrBot.scale.set(1, sLen, 1); bowStrBot.rotation.x = sAng;
     } else if (activeSlot === 4) {
       if (swingAnimTimer > 0) {
         const at = sw > 0.12 && sw < 0.72; swordTrail.visible = at; if (at) mats.slashTrail.opacity = Math.sin(((sw - 0.12) / 0.6) * Math.PI) * 0.85;
         batVm.position.set(0.42 - arc * 0.78, -0.22 + arc * 0.14 + dip, -0.52 - arc * 0.14);
         batVm.rotation.set(-0.3 - arc * 0.35, 0.35 + arc * 1.4, -0.25 + arc * 1.45);
         swordTrail.position.set(0.05 - (sw - 0.4) * 0.4, -0.02, -0.04); swordTrail.rotation.set(0, 0, -0.1 + (sw - 0.4) * 0.6);
-      } else { batVm.position.set(0.38 + sx, -0.28 + sy + dip + lift, -0.5); batVm.rotation.set(-0.18 + lift * 0.8, 0.15, -0.35 + lift * 0.3); }
+      } else { batVm.position.set(0.38 + sx - inspEnv * 0.14, -0.28 + sy + dip + lift + inspEnv * 0.1, -0.5); batVm.rotation.set(-0.18 + lift * 0.8 + inspEnv * 0.18, 0.15 + inspSpin, -0.35 + lift * 0.3 + inspEnv * 0.3); }
     } else if (activeSlot === 3) {
       const rel = !crossbowLoaded, rec = swingAnimTimer > 0 ? arc * 0.095 : 0;
-      xbowVm.position.set(0.26 + sx, -0.24 - (rel ? 0.06 : 0) + sy + dip + lift, -0.54 + rec);
-      xbowVm.rotation.set((rel ? -0.24 : 0.02 + rec * 1.4) + lift * 0.6, 0.06, 0);
+      const pull = rel ? (1 - crossbowReloadTimer / CROSSBOW_RELOAD_TIME) * 0.22 - 0.16 : 0.06;
+      xbowVm.position.set(0.26 + sx - inspEnv * 0.12, -0.24 - (rel ? 0.06 : 0) + sy + dip + lift + inspEnv * 0.08, -0.54 + rec);
+      xbowVm.rotation.set((rel ? -0.24 : 0.02 + rec * 1.4) + lift * 0.6 + inspEnv * 0.14, 0.06 + inspSpin * 0.85, inspEnv * 0.22);
+      const xLen = Math.hypot(0.33, pull + 0.16), xAng = Math.atan2(pull + 0.16, 0.33);
+      xbowStrL.position.set(-0.165, 0.026, (-0.16 + pull) * 0.5); xbowStrL.scale.set(1, xLen / 0.36, 1); xbowStrL.rotation.set(0, xAng, Math.PI * 0.5);
+      xbowStrR.position.set(0.165, 0.026, (-0.16 + pull) * 0.5); xbowStrR.scale.set(1, xLen / 0.36, 1); xbowStrR.rotation.set(0, -xAng, Math.PI * 0.5);
       xbowBoltMesh.visible = crossbowLoaded; xbowCrank.rotation.x = rel ? crossbowReloadTimer * 9.0 : 0;
     }
 
@@ -362,6 +329,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   const onKeyDown = (e) => {
     if (!inputOk()) return;
     if (e.code === 'Digit1') selectWeapon(0); else if (e.code === 'Digit2') selectWeapon(1); else if (e.code === 'Digit3') selectWeapon(2); else if (e.code === 'Digit4') selectWeapon(3); else if (e.code === 'Digit5') selectWeapon(4);
+    else if (!e.repeat && (e.code === 'KeyV' || (!player.isBotTestMode?.() && e.code === 'KeyF'))) triggerInspect();
     else if (player.isBotTestMode?.() && !e.repeat) { if (e.code === 'KeyF') startPrimary(); else if (e.code === 'KeyG') triggerSecondary(); }
   };
   const onKeyUp = (e) => { if (player.isBotTestMode?.()) { if (e.code === 'KeyF') releasePrimary(); else if (e.code === 'KeyG') releaseSecondary(); } };
