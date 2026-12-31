@@ -22,7 +22,7 @@ export const CS_FFA_SPAWNS = [
 ];
 
 export const CS_WEAPON_SPECS = {
-  knife: { slot: 0, minIntervalMs: 360, bodyDmg: 42, heavyDmg: 68, headDmg: 95, kbH: 2.8, kbY: 0.4 },
+  knife: { minIntervalMs: 280, bodyDmg: 42, heavyDmg: 68, headDmg: 95, kbH: 2.8, kbY: 0.4 },
   pistol: { slot: 1, minIntervalMs: 140, bodyDmg: 34, headDmg: 85, kbH: 2.0, kbY: 0.4 },
   smg: { slot: 2, minIntervalMs: 65, bodyDmg: 22, headDmg: 48, kbH: 1.2, kbY: 0.2 },
   rifle: { slot: 3, minIntervalMs: 90, bodyDmg: 34, headDmg: 110, kbH: 2.6, kbY: 0.4 },
@@ -56,20 +56,22 @@ export function handleCsKnife(room, attacker, payload, now, io, applyDamageFn, f
   if (!room || room.settings.gameType !== 'cs' || room.status !== 'playing') return { ok: false };
   if (room.cs && !['KNIFE_ROUND', 'LIVE', 'ROUND_END'].includes(room.cs.phase)) return { ok: false, reason: 'phase_locked' };
   if (!attacker || !attacker.alive || now < (attacker.stunUntil || 0)) return { ok: false };
-  if (now - (attacker.lastCsShotAt || 0) < CS_WEAPON_SPECS.knife.minIntervalMs) return { ok: false, reason: 'cooldown' };
-  attacker.lastCsShotAt = now;
+  const spec = CS_WEAPON_SPECS.knife;
+  if (now - (attacker.lastCsShotAt || 0) < spec.minIntervalMs) return { ok: false, reason: 'cooldown' };
   const victim = room.players.get(payload?.targetId);
   if (!victim || !victim.alive || victim.id === attacker.id) return { ok: false };
   if (now < (victim.spawnProtectUntil || 0)) return { ok: false, reason: 'spawn_protected' };
   if (ffBlockedFn(room, attacker, victim)) return { ok: false, reason: 'friendly_fire_off' };
-  const dist = Math.hypot(attacker.x - victim.x, attacker.y - victim.y, attacker.z - victim.z);
-  if (dist > 3.8) return { ok: false, reason: 'out_of_range' };
+  const hDist = Math.hypot(attacker.x - victim.x, attacker.z - victim.z);
+  const vDist = Math.abs(attacker.y - victim.y);
+  if (hDist > 4.6 || vDist > 2.4) return { ok: false, reason: 'out_of_range' };
+  attacker.lastCsShotAt = now;
   const heavy = Boolean(payload?.heavy);
   const headshot = Boolean(payload?.headshot);
-  const raw = headshot ? CS_WEAPON_SPECS.knife.headDmg : heavy ? CS_WEAPON_SPECS.knife.heavyDmg : CS_WEAPON_SPECS.knife.bodyDmg;
+  const raw = headshot ? spec.headDmg : heavy ? spec.heavyDmg : spec.bodyDmg;
   const damage = applyHelmet(victim, raw, headshot);
   const dir = payload?.dir || {}, dLen = Math.hypot(dir.x || 0, dir.z || 0) || 1;
-  const kb = { x: ((dir.x || 0) / dLen) * 2.8, y: 0.4, z: ((dir.z || 0) / dLen) * 2.8 };
+  const kb = { x: ((dir.x || 0) / dLen) * spec.kbH, y: spec.kbY, z: ((dir.z || 0) / dLen) * spec.kbH };
   applyDamageFn(room, attacker, victim, damage, 'knife', kb, payload?.point || { x: victim.x, y: victim.y + 1.1, z: victim.z }, now, io, { headshot });
   return { ok: true, damage, headshot };
 }
@@ -125,7 +127,10 @@ export function handleCsHeExplode(room, attacker, payload, now, io, applyDamageF
   if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y) || !Number.isFinite(pt.z)) return { ok: false };
   if (!room.explodedNades) room.explodedNades = new Set();
   if (id && room.explodedNades.has(id)) return { ok: false, reason: 'dup' };
-  if (id) room.explodedNades.add(id);
+  if (id) {
+    if (room.explodedNades.size > 64) room.explodedNades.clear();
+    room.explodedNades.add(id);
+  }
 
   const point = { x: pt.x, y: pt.y, z: pt.z };
   io.to(room.code).emit('cs:heExplode', { id, ownerId: attacker?.id || null, point });

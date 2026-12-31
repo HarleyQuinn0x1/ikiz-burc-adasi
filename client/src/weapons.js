@@ -18,8 +18,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   const mats = {
     steel: mkMat(0xe6f0fa, 0.2, 0.88), darkIron: mkMat(0x525d6b, 0.4, 0.75),
     gold: mkMat(0xffc940, 0.26, 0.85, { emissive: 0x6b4500, emissiveIntensity: 0.18 }), wood: mkMat(0xb86d32, 0.85, 0.05),
-    darkWood: mkMat(0x78431e, 0.88, 0.05), leather: mkMat(0x543622, 0.92, 0.02),
-    string: mkMat(0xfff6e5, 0.82, 0.0), feather: mkMat(0xff3b3b, 0.78, 0.0),
+    feather: mkMat(0xff3b3b, 0.78, 0.0),
     flame: mkMat(0xff8c1a, 0.2, 0.0, { emissive: 0xff4500, emissiveIntensity: 1.8 }),
     sparkGold: mkMat(0xffe047, 0.2, 0.0, { emissive: 0xffae00, emissiveIntensity: 1.8 }),
     sparkWood: mkMat(0xf0a356, 0.8, 0.0, { emissive: 0x995218, emissiveIntensity: 0.4 }),
@@ -62,7 +61,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
       applyVis();
     }
   };
-  const ballistics = createBallistics(scene, camera, arena, player, gadgets, showcase, ui, audio, mats, getTargets, () => net, popDmg, getParryState, recoverJavelin);
+  const ballistics = createBallistics(scene, arena, player, gadgets, showcase, ui, audio, mats, getTargets, () => net, popDmg, getParryState, recoverJavelin);
 
   const isSlotOwned = (idx) => idx === 4 ? baseOwnedSlots.has(4) : (allowedSlots.includes(idx) && baseOwnedSlots.has(idx) && !(idx === 1 && javelinCooldown > 0));
   const getOwnedSlots = () => [0, 1, 2, 3, 4].filter(isSlotOwned);
@@ -343,15 +342,13 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   }
   ui?.setOwnedWeapons?.(getOwnedSlots()); applyVis();
   return {
-    names: WEAPON_NAMES, update, selectWeapon, setWeaponMode, setCombatEnabled, setFlagLocked,
+    names: WEAPON_NAMES, update, setWeaponMode, setCombatEnabled, setFlagLocked,
     spawnVisualProjectile: (origin, vel, isBolt, kindOverride, flaming = false) => ballistics.spawnProjectile({ kind: kindOverride || (isBolt ? 'crossbow' : 'bow'), origin, vel, flaming, visualOnly: true }),
     spawnReflectedProjectile: (origin, vel, weapon, flaming = false) => ballistics.spawnProjectile({ kind: weapon || 'bow', origin, vel, damage: weapon === 'javelin' ? 90 : weapon === 'crossbow' ? 75 : 48, charge: 1, flaming, deflected: true, visualOnly: false }),
     spawnSparks: ballistics.spawnSparks, grantWeapon, consumeMajorBat, resetInventory, getOwnedSlots, onParrySuccess, triggerTaunt,
     onRemoteJavelinPicked: (d) => { if (d?.playerId === net?.getSelfId?.()) recoverJavelin(); },
-    setNetworkBridge: (n) => { net = n; }, startPrimary, releasePrimary, triggerSecondary, releaseSecondary,
-    isParrying: () => combatEnabled && activeSlot === 0 && isSlotOwned(0) && parryTimer > 0, getParryState,
+    setNetworkBridge: (n) => { net = n; },
+    isParrying: () => combatEnabled && activeSlot === 0 && isSlotOwned(0) && parryTimer > 0,
     getState: () => ({ activeSlot, bowDrawing, bowCharge, bowFlaming, parryTimer, swinging: swingAnimTimer > 0, crossbowLoaded, crossbowReloadTimer, javelinCooldown }),
-    getPoolStats: ballistics.getPoolStats,
-    dispose: () => { if (typeof window !== 'undefined') { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('wheel', onWheel); window.removeEventListener('mousedown', onMouseDown); window.removeEventListener('mouseup', onMouseUp); window.removeEventListener('contextmenu', onContextMenu); } },
   };
 }

@@ -1,8 +1,12 @@
 import * as THREE from 'three';
-import { raycastSegmentWorld } from './physics.js';
+import { raycastSegmentAABB, raycastSegmentWorld } from './physics.js';
 
 const SMOKE_COOLDOWN = 16.0, SMOKE_DURATION = 8.0, SMOKE_RADIUS = 4.8;
 const PAVISE_COOLDOWN = 14.0, PAVISE_MAX_HP = 120, PAVISE_LIFETIME = 5.0;
+const _pvBox = { minX: -1.34, maxX: 1.34, minY: 0, maxY: 1.9, minZ: -0.22, maxZ: 0.22 };
+const _pa = { x: 0, y: 0, z: 0 }, _pb = { x: 0, y: 0, z: 0 };
+const _prev = { x: 0, y: 0, z: 0 }, _next = { x: 0, y: 0, z: 0 };
+const _cdOut = { smoke: 0, pavise: 0 };
 
 /** Pooled tactical gadgets: Smoke Pots (Q) & deployable Wooden Pavise Shields (C). */
 export function createGadgets(scene, audio, spawnSparksCb) {
@@ -13,7 +17,7 @@ export function createGadgets(scene, audio, spawnSparksCb) {
   const M = (c, r = 0.88, m = 0.05, ex = {}) =>
     new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, flatShading: true, ...ex });
   const mats = {
-    clay: M(0x9c6644, 0.9), rim: M(0x5c3d2e, 0.9),
+    clay: M(0x9c6644, 0.9),
     ember: M(0xff8c24, 0.25, 0, { emissive: 0xff5a00, emissiveIntensity: 1.7 }),
     smoke: M(0xe6edf5, 0.95, 0, { emissive: 0x7a8ca3, emissiveIntensity: 0.28, transparent: true, opacity: 0.92, depthWrite: false }),
     wood: M(0xb56d32, 0.88), woodDark: M(0x693a17, 0.92), iron: M(0x454e59, 0.45, 0.72),
@@ -39,7 +43,7 @@ export function createGadgets(scene, audio, spawnSparksCb) {
       mesh.position.set(Math.cos(a) * r, 0.65 + (i % 4) * 0.62, Math.sin(a) * r);
       mesh.rotation.set(i * 0.4, i * 0.7, i * 0.2);
       g.add(mesh);
-      return { mesh, a, r, y: mesh.position.y };
+      return { mesh, y: mesh.position.y };
     });
     return { group: g, mat, puffs, active: false, t: 0, dur: SMOKE_DURATION, x: 0, y: 0, z: 0 };
   });
@@ -170,28 +174,17 @@ export function createGadgets(scene, audio, spawnSparksCb) {
   }
 
   function raycastPavises(p0, p1) {
-    let best = null;
+    let best = null, bestT = 1;
     for (let i = 0; i < pavises.length; i++) {
       const pv = pavises[i]; if (!pv.active) continue;
       const cos = Math.cos(-pv.yaw), sin = Math.sin(-pv.yaw);
-      const toLocal = (pt) => {
-        const dx = pt.x - pv.x, dz = pt.z - pv.z;
-        return { x: dx * cos - dz * sin, y: pt.y - pv.y, z: dx * sin + dz * cos };
-      };
-      const a = toLocal(p0), b = toLocal(p1);
-      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-      let tMin = 0, tMax = 1, hit = true;
-      const axes = [[a.x, dx, -1.34, 1.34], [a.y, dy, 0, 1.9], [a.z, dz, -0.22, 0.22]];
-      for (let k = 0; k < 3; k++) {
-        const [o, d, lo, hi] = axes[k];
-        if (Math.abs(d) < 1e-8) { if (o < lo || o > hi) { hit = false; break; } continue; }
-        let t1 = (lo - o) / d, t2 = (hi - o) / d;
-        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-        tMin = Math.max(tMin, t1); tMax = Math.min(tMax, t2);
-        if (tMin > tMax) { hit = false; break; }
-      }
-      if (hit && (!best || tMin < best.t)) {
-        best = { pavise: pv, t: tMin, point: { x: p0.x + (p1.x - p0.x) * tMin, y: p0.y + (p1.y - p0.y) * tMin, z: p0.z + (p1.z - p0.z) * tMin } };
+      const ax = p0.x - pv.x, az = p0.z - pv.z, bx = p1.x - pv.x, bz = p1.z - pv.z;
+      _pa.x = ax * cos - az * sin; _pa.y = p0.y - pv.y; _pa.z = ax * sin + az * cos;
+      _pb.x = bx * cos - bz * sin; _pb.y = p1.y - pv.y; _pb.z = bx * sin + bz * cos;
+      const hit = raycastSegmentAABB(_pa, _pb, _pvBox, bestT);
+      if (hit && (!best || hit.t < bestT)) {
+        bestT = hit.t;
+        best = { pavise: pv, t: hit.t, point: { x: p0.x + (p1.x - p0.x) * hit.t, y: p0.y + (p1.y - p0.y) * hit.t, z: p0.z + (p1.z - p0.z) * hit.t } };
       }
     }
     return best;
@@ -224,16 +217,16 @@ export function createGadgets(scene, audio, spawnSparksCb) {
     for (const p of potPool) {
       if (!p.active) continue;
       p.age += dt;
-      const prev = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
+      _prev.x = p.pos.x; _prev.y = p.pos.y; _prev.z = p.pos.z;
       p.vel.y -= 22.0 * dt;
-      const next = { x: prev.x + p.vel.x * dt, y: prev.y + p.vel.y * dt, z: prev.z + p.vel.z * dt };
-      const hit = raycastSegmentWorld(prev, next, arena, []);
-      if (hit || next.y <= 0.1 || p.age >= 1.6) {
+      _next.x = _prev.x + p.vel.x * dt; _next.y = _prev.y + p.vel.y * dt; _next.z = _prev.z + p.vel.z * dt;
+      const hit = raycastSegmentWorld(_prev, _next, arena, []);
+      if (hit || _next.y <= 0.1 || p.age >= 1.6) {
         p.active = false; p.mesh.visible = false;
-        spawnSmokeCloud(hit ? hit.point : { x: next.x, y: Math.max(0.05, next.y), z: next.z });
+        spawnSmokeCloud(hit ? hit.point : { x: _next.x, y: Math.max(0.05, _next.y), z: _next.z });
       } else {
-        p.pos.x = next.x; p.pos.y = next.y; p.pos.z = next.z;
-        p.mesh.position.set(next.x, next.y, next.z); p.mesh.rotation.x += dt * 9;
+        p.pos.x = _next.x; p.pos.y = _next.y; p.pos.z = _next.z;
+        p.mesh.position.set(_next.x, _next.y, _next.z); p.mesh.rotation.x += dt * 9;
       }
     }
     for (const s of smokePool) {
@@ -273,7 +266,7 @@ export function createGadgets(scene, audio, spawnSparksCb) {
     throwSmoke, spawnRemoteSmoke: (d) => { if (d?.origin && d?.vel) launchSmokePot(d.origin, d.vel); },
     placePavise, setPavises, onPaviseBreak, damagePaviseLocal,
     raycastPavises, isSegmentInSmoke, resetAll,
-    getCooldowns: () => ({ smoke: smokeCooldown, pavise: paviseCooldown }),
+    getCooldowns: () => { _cdOut.smoke = smokeCooldown; _cdOut.pavise = paviseCooldown; return _cdOut; },
     update,
   };
 }

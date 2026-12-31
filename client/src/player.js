@@ -5,7 +5,8 @@ const GROUND_ACCEL = 65.0, AIR_ACCEL = 18.0, JUMP_VELOCITY = 8.4;
 const COYOTE_TIME = 0.08, JUMP_BUFFER = 0.08;
 const STAMINA_DRAIN = 26.0, STAMINA_REGEN = 22.0, STAMINA_REGEN_DELAY = 0.65, EXHAUST_RECOVERY = 15.0;
 const MOUSE_SENSITIVITY = 0.0022, MAX_PITCH = Math.PI / 2 - 0.02;
-const BASE_FOV = 75, SPRINT_FOV = 81, DEFAULT_PITCH = -0.04, MAX_MOUSE_GLITCH = 1200, MAX_MOUSE_STEP = 380;
+const BASE_FOV = 75, DEFAULT_PITCH = -0.04, MAX_MOUSE_GLITCH = 1200, MAX_MOUSE_STEP = 380;
+const _swayOut = { x: 0, y: 0, landDip: 0 };
 
 export function createPlayer(camera, domElement, arena, ui) {
   let world = arena;
@@ -372,10 +373,9 @@ export function createPlayer(camera, domElement, arena, ui) {
 
   return {
     state, requestLock, respawn, takeDamage, heal, addShield, setShield, getShield: () => shield,
-    setSpawnProtect, isSpawnProtected: () => spawnProtectTimer > 0,
-    addShake, getAimRay, update, dispose,
+    setSpawnProtect, addShake, getAimRay, update, dispose,
     isLocked: () => isLocked, isActiveInput, isBotTestMode: () => botTestMode,
-    getWeaponSway: () => ({ x: swayX, y: swayY, landDip }),
+    getWeaponSway: () => { _swayOut.x = swayX; _swayOut.y = swayY; _swayOut.landDip = landDip; return _swayOut; },
     setBotTestMode: (v) => { botTestMode = Boolean(v); },
     setPlayable: (v) => { playable = Boolean(v); if (!playable) { keys.clear(); unmountCannon(); cannonFlight = false; cannonFlightTimer = 0; } },
     mountCannon, unmountCannon, launchFromCannon,
@@ -385,13 +385,13 @@ export function createPlayer(camera, domElement, arena, ui) {
     setArena: (a) => { if (a) world = a; }, setFrozen: (v) => { frozen = Boolean(v); if (frozen) { state.velocity.x = 0; state.velocity.z = 0; jumpBufferTimer = 0; } }, isFrozen: () => frozen, setMaxShield: (v) => { maxShield = v >= 100 ? 100 : 50; },
     setBaseFov: (deg) => { baseFov = Math.max(65, Math.min(100, Number(deg) || BASE_FOV)); camera.fov = baseFov; camera.updateProjectionMatrix(); }, getBaseFov: () => baseFov,
     isMountedCannon: () => Boolean(mountedCannon), getMountedCannon: () => mountedCannon,
-    isInCannonFlight: () => cannonFlight, setCannonLandHandler: (cb) => { onCannonLandCb = cb || null; },
+    setCannonLandHandler: (cb) => { onCannonLandCb = cb || null; },
     isSpectator: () => spectator, isStunned: () => stunTimer > 0, setSpectator, setStunned: (sec) => { stunTimer = Math.max(0, sec); },
     setPositionAndYaw, setHealth: (hp) => { health = Math.max(0, Math.min(maxHealth, hp)); }, getHealth: () => health,
     applyImpulse: (vx, vy, vz) => { state.velocity.x += vx; state.velocity.y += vy; state.velocity.z += vz; if (vy > 0.1) state.onGround = false; },
     setOnlineMode: (enabled, cb) => { onlineMode = Boolean(enabled); onPitFallCb = cb || null; },
     setLocalDeathHandler: (cb) => { onLocalDeathCb = cb || null; },
-    setSpeedMultiplier: (m) => { speedMultiplier = m; }, getSpeedMultiplier: () => speedMultiplier,
+    setSpeedMultiplier: (m) => { speedMultiplier = m; },
     setFlagCarrying: (v) => { flagCarryMul = v ? 0.85 : 1.0; }, isFlagCarrying: () => flagCarryMul < 1,
     consumeStamina, addStamina, setFovOffset: (deg) => { fovOffset = deg; },
     getTransform: () => ({ x: state.position.x, y: state.position.y, z: state.position.z, yaw, pitch, onGround: state.onGround }),

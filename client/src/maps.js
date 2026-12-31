@@ -12,8 +12,8 @@ const MAJOR_BAT_SPOT = { x: 0, y: 0, z: 2.6 };
 const MAJOR_BAT_RESPAWN_TIME = 45.0;
 
 /** Manages dynamic weather (Day/Night/Fog), optional Crumbling Bridge tiles & Majör Sopası center pickup. */
-export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparksCb) {
-  let spawnSparks = spawnSparksCb || null;
+export function createMaps(scene, arena, hemiLight, sunLight, audio) {
+  let spawnSparks = null;
   const M = (c, r = 0.8, m = 0.1, ex = {}) =>
     new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, flatShading: true, ...ex });
   const mats = {
@@ -143,29 +143,41 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
   }
 
   // Dynamic Weather state
-  let currentWeather = 'day', targetWeather = 'day', animT = 0, soloWeatherTimer = 50;
+  let currentWeather = 'day', weatherSettled = true, animT = 0, soloWeatherTimer = 50;
   const bgTarget = new THREE.Color(WEATHER_PRESETS.day.bg);
   const fogTarget = new THREE.Color(WEATHER_PRESETS.day.fog);
   const sunTarget = new THREE.Color(WEATHER_PRESETS.day.sunColor);
 
   function setWeather(w) {
-    targetWeather = WEATHER_PRESETS[w] ? w : 'day';
-    currentWeather = targetWeather;
-    const p = WEATHER_PRESETS[targetWeather];
+    currentWeather = WEATHER_PRESETS[w] ? w : 'day';
+    const p = WEATHER_PRESETS[currentWeather];
     bgTarget.setHex(p.bg); fogTarget.setHex(p.fog); sunTarget.setHex(p.sunColor);
+    weatherSettled = false;
   }
 
   function update(dt, player, isSolo, ui) {
     animT += dt;
-    const pr = WEATHER_PRESETS[targetWeather];
-    const alpha = Math.min(1, dt * 1.4);
-    scene.background?.lerp?.(bgTarget, alpha);
-    if (scene.fog) {
-      scene.fog.color.lerp(fogTarget, alpha);
-      scene.fog.density += (pr.density - scene.fog.density) * alpha;
+    if (!weatherSettled) {
+      const pr = WEATHER_PRESETS[currentWeather];
+      const alpha = Math.min(1, dt * 1.4);
+      scene.background?.lerp?.(bgTarget, alpha);
+      if (scene.fog) {
+        scene.fog.color.lerp(fogTarget, alpha);
+        scene.fog.density += (pr.density - scene.fog.density) * alpha;
+      }
+      if (hemiLight) hemiLight.intensity += (pr.hemi - hemiLight.intensity) * alpha;
+      if (sunLight) { sunLight.intensity += (pr.sun - sunLight.intensity) * alpha; sunLight.color.lerp(sunTarget, alpha); }
+      const dDens = scene.fog ? Math.abs(pr.density - scene.fog.density) : 0;
+      const dHemi = hemiLight ? Math.abs(pr.hemi - hemiLight.intensity) : 0;
+      const dSun = sunLight ? Math.abs(pr.sun - sunLight.intensity) : 0;
+      if (dDens < 0.0001 && dHemi < 0.005 && dSun < 0.005) {
+        scene.background?.copy?.(bgTarget);
+        if (scene.fog) { scene.fog.color.copy(fogTarget); scene.fog.density = pr.density; }
+        if (hemiLight) hemiLight.intensity = pr.hemi;
+        if (sunLight) { sunLight.intensity = pr.sun; sunLight.color.copy(sunTarget); }
+        weatherSettled = true;
+      }
     }
-    if (hemiLight) hemiLight.intensity += (pr.hemi - hemiLight.intensity) * alpha;
-    if (sunLight) { sunLight.intensity += (pr.sun - sunLight.intensity) * alpha; sunLight.color.lerp(sunTarget, alpha); }
 
     if (isSolo && ui?.getActiveScreen?.() === 'playing') {
       if ((soloWeatherTimer -= dt) <= 0) {
@@ -213,8 +225,7 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
   }
 
   return {
-    setWeather, getWeather: () => currentWeather,
-    setCrumblingBridge, syncBridgeTiles, isCrumblingBridge: () => crumblingEnabled,
+    setWeather, setCrumblingBridge, syncBridgeTiles,
     setMajorBat, spawnSoloMajorBat, collectNearbyMajorBat,
     setSpawnSparks: (fn) => { spawnSparks = fn || null; }, update,
   };

@@ -1,6 +1,6 @@
 import { createCsHud } from './csHud.js';
 
-const WEAPON_ICONS = { sword: '⚔️', spear: '🔱', javelin: '🔱', bow: '🏹', crossbow: '🎯', major_bat: '⚾', awp: '🎯', smg: '🔫', pistol: '🔫', he: '💣', flash: '⚡', cannon: '💣', log: '🪵', barrel: '🛢️', burn: '🔥', deflect: '⚡', pit: '🌊' };
+const WEAPON_ICONS = { sword: '⚔️', knife: '🔪', spear: '🔱', javelin: '🔱', bow: '🏹', crossbow: '🎯', major_bat: '⚾', awp: '🎯', rifle: '🔫', smg: '🔫', pistol: '🔫', he: '💣', cannon: '💣', log: '🪵', burn: '🔥', pit: '🌊' };
 const MODE_LABELS = {
   FFA: 'FFA (Serbest)', TDM_2V2: '2v2 TDM', TDM_3V3: '3v3 TDM',
   DUEL_1V1: '1v1 Düello', DUEL_2V2: '2v2 Düello', DUEL_3V3: '3v3 Düello',
@@ -25,6 +25,9 @@ export function createUI(callbacks) {
   const combatBannerEl = $('combat-banner'), roundBannerEl = $('round-banner'), spectatorBannerEl = $('spectator-banner');
   const respawnToastEl = $('respawn-toast'), killFeedEl = $('kill-feed');
   const weaponSlots = Array.from(document.querySelectorAll('#weapon-bar .weapon-slot'));
+  const spearLabelEl = weaponSlots[1]?.querySelector('span') || null;
+  const smokeLabelEl = gadgetSmokeEl?.querySelector('span') || null;
+  const paviseLabelEl = gadgetPaviseEl?.querySelector('span') || null;
 
   const matchHudEl = $('match-hud'), mhBlueEl = $('mh-blue-score'), mhRedEl = $('mh-red-score');
   const mhModeEl = $('mh-mode'), mhRoundEl = $('mh-round'), ctfHudEl = $('ctf-hud'), ctfBlueEl = $('ctf-blue'), ctfRedEl = $('ctf-red');
@@ -40,21 +43,16 @@ export function createUI(callbacks) {
   const btnReady = $('btn-ready'), btnStart = $('btn-start-match'), btnRematch = $('btn-rematch');
 
   let frameCount = 0, lastFpsSample = performance.now();
-  let lastHpText = '', lastShieldText = '', lastStText = '', lastExhausted = false, lastSpread = -1, lastSlot = -2, lastMeterMode = '';
+  let lastHpText = '', lastLowHp = false, lastShieldText = '', lastStText = '', lastExhausted = false, lastSpread = -1, lastSlot = -2, lastMeterMode = '', lastMeterLbl = '', lastMeterPct = -1;
+  let lastFps = -1, lastProtKey = '', lastPromptKey = '', lastSpearSec = -1, lastSmokeSec = -1, lastPaviseSec = -1, lastCrown = false, lastMatchSig = '';
+  let sbCache = { players: null, mode: '', selfId: '' };
   let activeScreen = 'entry';
   let toastTimer = null, hitmarkerTimer = null, bannerTimer = null, roundTimer = null;
   let dmgHitTimer = null, hpCardTimer = null, shieldCardTimer = null, hpDeltaTimer = null, dmgPoolIdx = 0;
 
   // Pre-allocated pool of 12 RPG floating damage number DOM nodes
   const dmgPool = [];
-  if (dmgLayerEl) {
-    for (let i = 0; i < 12; i++) {
-      const el = document.createElement('div');
-      el.className = 'dmg-float';
-      dmgLayerEl.appendChild(el);
-      dmgPool.push(el);
-    }
-  }
+  if (dmgLayerEl) for (let i = 0; i < 12; i++) { const el = document.createElement('div'); el.className = 'dmg-float'; dmgLayerEl.appendChild(el); dmgPool.push(el); }
 
   function setScreen(name) {
     activeScreen = name;
@@ -113,7 +111,8 @@ export function createUI(callbacks) {
     frameCount += 1;
     const elapsed = nowMs - lastFpsSample;
     if (elapsed >= 250) {
-      fpsEl.textContent = `FPS: ${Math.round((frameCount * 1000) / elapsed)}`;
+      const f = Math.round((frameCount * 1000) / elapsed);
+      if (f !== lastFps) { lastFps = f; fpsEl.textContent = `FPS: ${f}`; }
       frameCount = 0; lastFpsSample = nowMs;
     }
   }
@@ -128,7 +127,8 @@ export function createUI(callbacks) {
       healthValueEl.textContent = ht;
       lastHpText = ht;
     }
-    if (dmgVignetteEl) dmgVignetteEl.classList.toggle('low-hp', activeScreen === 'playing' && ch > 0 && ch <= 35);
+    const lowHp = activeScreen === 'playing' && ch > 0 && ch <= 35;
+    if (dmgVignetteEl && lowHp !== lastLowHp) { lastLowHp = lowHp; dmgVignetteEl.classList.toggle('low-hp', lowHp); }
     const cs = Math.max(0, Math.min(maxSt, st)), stt = `${Math.round(cs)}`;
     if (stt !== lastStText) { staminaFillEl.style.width = `${(cs / maxSt) * 100}%`; staminaValueEl.textContent = stt; lastStText = stt; }
     if (exhausted !== lastExhausted) { staminaFillEl.classList.toggle('exhausted', exhausted); lastExhausted = exhausted; }
@@ -145,42 +145,23 @@ export function createUI(callbacks) {
   }
 
   function triggerShieldGain(amount) {
-    if (shieldCardEl) {
-      shieldCardEl.classList.remove('gained');
-      void shieldCardEl.offsetWidth;
-      shieldCardEl.classList.add('gained');
-      if (shieldCardTimer) clearTimeout(shieldCardTimer);
-      shieldCardTimer = window.setTimeout(() => shieldCardEl.classList.remove('gained'), 420);
-    }
-    if (hpDeltaPopEl) {
-      hpDeltaPopEl.textContent = `+${Math.round(amount)}`;
-      hpDeltaPopEl.className = 'heal';
-      if (hpDeltaTimer) clearTimeout(hpDeltaTimer);
-      hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950);
-    }
+    if (shieldCardEl) { shieldCardEl.classList.remove('gained'); void shieldCardEl.offsetWidth; shieldCardEl.classList.add('gained'); if (shieldCardTimer) clearTimeout(shieldCardTimer); shieldCardTimer = window.setTimeout(() => shieldCardEl.classList.remove('gained'), 420); }
+    if (hpDeltaPopEl) { hpDeltaPopEl.textContent = `+${Math.round(amount)}`; hpDeltaPopEl.className = 'heal'; if (hpDeltaTimer) clearTimeout(hpDeltaTimer); hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950); }
   }
 
   function setSpawnProtect(active, sec = 0) {
-    const on = Boolean(active) && activeScreen === 'playing';
-    if (spawnProtectPillEl) {
-      spawnProtectPillEl.classList.toggle('hidden', !on);
-      spawnProtectPillEl.classList.toggle('visible', on);
-      if (on) spawnProtectPillEl.textContent = `DOĞUŞ KORUMASI ${sec > 0 ? sec.toFixed(1) + 's' : ''}`.trim();
-    }
+    const on = Boolean(active) && activeScreen === 'playing', key = on ? `1|${sec > 0 ? sec.toFixed(1) : ''}` : '0';
+    if (key === lastProtKey) return; lastProtKey = key;
+    if (spawnProtectPillEl) { spawnProtectPillEl.classList.toggle('hidden', !on); spawnProtectPillEl.classList.toggle('visible', on); if (on) spawnProtectPillEl.textContent = `DOĞUŞ KORUMASI ${sec > 0 ? sec.toFixed(1) + 's' : ''}`.trim(); }
     healthCardEl?.classList.toggle('protected', on);
   }
 
   function setCannonPrompt(text, ready = true) {
     if (!cannonPromptEl) return;
-    if (!text || activeScreen !== 'playing') {
-      cannonPromptEl.classList.add('hidden');
-      cannonPromptEl.classList.remove('visible', 'cooling');
-      return;
-    }
-    cannonPromptEl.textContent = text;
-    cannonPromptEl.classList.remove('hidden');
-    cannonPromptEl.classList.add('visible');
-    cannonPromptEl.classList.toggle('cooling', !ready);
+    const on = Boolean(text) && activeScreen === 'playing', key = on ? `${text}|${ready ? 1 : 0}` : '';
+    if (key === lastPromptKey) return; lastPromptKey = key;
+    if (!on) { cannonPromptEl.classList.add('hidden'); cannonPromptEl.classList.remove('visible', 'cooling'); return; }
+    cannonPromptEl.textContent = text; cannonPromptEl.classList.remove('hidden'); cannonPromptEl.classList.add('visible'); cannonPromptEl.classList.toggle('cooling', !ready);
   }
 
   function spawnDamageNumber(x, y, amount, variant = 'normal') {
@@ -235,13 +216,8 @@ export function createUI(callbacks) {
 
   function setPointerLocked(locked) {
     if (activeScreen !== 'playing') return;
-    if (isBotTest) {
-      overlayEl.classList.toggle('hidden', true);
-      crosshairEl.classList.add('visible');
-      return;
-    }
-    overlayEl.classList.toggle('hidden', locked);
-    crosshairEl.classList.toggle('visible', locked);
+    overlayEl.classList.toggle('hidden', isBotTest ? true : locked);
+    crosshairEl.classList.toggle('visible', isBotTest ? true : locked);
   }
 
   function setPauseVisible(visible) {
@@ -290,16 +266,21 @@ export function createUI(callbacks) {
   }
 
   function updateMatchHUD(snap) {
+    const sig = `${snap.mode}|${snap.scores?.blue ?? 0}|${snap.scores?.red ?? 0}|${snap.round || 1}`;
+    if (sig === lastMatchSig) return;
+    lastMatchSig = sig;
     mhModeEl.textContent = MODE_LABELS[snap.mode] || snap.mode;
     mhBlueEl.textContent = String(snap.scores?.blue ?? 0); mhRedEl.textContent = String(snap.scores?.red ?? 0);
     mhRoundEl.textContent = snap.mode?.startsWith('DUEL_') ? `Raund ${snap.round || 1}` : '';
   }
 
-  function updateScoreboard(players, mode, selfId) {
-    const sorted = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-    const tl = (p) => mode === 'FFA' ? 'FFA' : p.team === 'blue' ? 'Jandarma' : 'TSK Kara';
-    scoreboardRowsEl.innerHTML = sorted.map((p) => `<div class="sb-row ${p.id === selfId ? 'self' : ''}"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${tl(p)}</span><span>${p.kills}</span><span>${p.deaths}</span><span>${p.ping}ms</span></div>`).join('');
+  function renderScoreboard() {
+    if (!sbCache.players || scoreboardEl.classList.contains('hidden')) return;
+    const sorted = [...sbCache.players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const tl = (p) => sbCache.mode === 'FFA' ? 'FFA' : p.team === 'blue' ? 'Jandarma' : 'TSK Kara';
+    scoreboardRowsEl.innerHTML = sorted.map((p) => `<div class="sb-row ${p.id === sbCache.selfId ? 'self' : ''}"><span><span class="roster-dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${tl(p)}</span><span>${p.kills}</span><span>${p.deaths}</span><span>${p.ping}ms</span></div>`).join('');
   }
+  function updateScoreboard(players, mode, selfId) { sbCache.players = players; sbCache.mode = mode; sbCache.selfId = selfId; if (!scoreboardEl.classList.contains('hidden')) renderScoreboard(); }
 
   function updateCtfHUD(flags) {
     if (!ctfHudEl) return;
@@ -311,24 +292,24 @@ export function createUI(callbacks) {
   }
 
   function setSpearCooldown(sec) {
-    const label = weaponSlots[1]?.querySelector('span');
-    if (label) label.textContent = sec > 0 ? `Mızrak (${Math.ceil(sec)}s)` : 'Mızrak';
-    weaponSlots[1]?.classList.toggle('cooldown', sec > 0);
+    const s = Math.max(0, Math.ceil(sec || 0));
+    if (s === lastSpearSec) return;
+    lastSpearSec = s;
+    if (spearLabelEl) spearLabelEl.textContent = s > 0 ? `Mızrak (${s}s)` : 'Mızrak';
+    weaponSlots[1]?.classList.toggle('cooldown', s > 0);
   }
 
   function setDuelMode(isDuel) { shieldCardEl?.classList.toggle('hidden', Boolean(isDuel)); }
-  function setCrownBadge(active) { crownPillEl?.classList.toggle('hidden', !active || activeScreen !== 'playing'); }
+  function setCrownBadge(active) {
+    const show = Boolean(active) && activeScreen === 'playing';
+    if (show === lastCrown) return;
+    lastCrown = show; crownPillEl?.classList.toggle('hidden', !show);
+  }
   function updateGadgets(smokeCd, paviseCd) {
-    if (gadgetSmokeEl) {
-      const s = Math.ceil(smokeCd || 0);
-      gadgetSmokeEl.classList.toggle('cooling', s > 0);
-      const sp = gadgetSmokeEl.querySelector('span'); if (sp) sp.textContent = s > 0 ? `Sis (${s}s)` : 'Sis';
-    }
-    if (gadgetPaviseEl) {
-      const p = Math.ceil(paviseCd || 0);
-      gadgetPaviseEl.classList.toggle('cooling', p > 0);
-      const sp = gadgetPaviseEl.querySelector('span'); if (sp) sp.textContent = p > 0 ? `Siper (${p}s)` : 'Siper';
-    }
+    const s = Math.max(0, Math.ceil(smokeCd || 0));
+    if (gadgetSmokeEl && s !== lastSmokeSec) { lastSmokeSec = s; gadgetSmokeEl.classList.toggle('cooling', s > 0); if (smokeLabelEl) smokeLabelEl.textContent = s > 0 ? `Sis (${s}s)` : 'Sis'; }
+    const p = Math.max(0, Math.ceil(paviseCd || 0));
+    if (gadgetPaviseEl && p !== lastPaviseSec) { lastPaviseSec = p; gadgetPaviseEl.classList.toggle('cooling', p > 0); if (paviseLabelEl) paviseLabelEl.textContent = p > 0 ? `Siper (${p}s)` : 'Siper'; }
   }
   function showFreezeCam(killerName, caption) {
     if (!freezeCamEl) return;
@@ -380,7 +361,7 @@ export function createUI(callbacks) {
     showLobby, enterMatchUI, updateMatchHUD, updateScoreboard, addKillFeed, showMatchOver,
     spawnDamageNumber, triggerSelfDamage, triggerSelfHeal,
     setEntryError: (m) => { entryError.textContent = m || ''; }, setLobbyError: (m) => { lobbyError.textContent = m || ''; },
-    setScoreboardVisible: (v) => { if (activeScreen === 'playing') scoreboardEl.classList.toggle('hidden', !v); },
+    setScoreboardVisible: (v) => { if (activeScreen === 'playing') { scoreboardEl.classList.toggle('hidden', !v); if (v) renderScoreboard(); } },
     setSpectatorBanner: (v) => { const a = Boolean(v); spectatorBannerEl.classList.toggle('visible', a); hudEl?.classList.toggle('spectating', a); if (a) dmgVignetteEl?.classList.remove('hit', 'low-hp'); },
     setRoundBanner: (t, ms = 2000) => { if (roundTimer) clearTimeout(roundTimer); if (!t) { roundBannerEl.classList.remove('visible'); return; } roundBannerEl.textContent = t; roundBannerEl.classList.add('visible'); roundTimer = window.setTimeout(() => roundBannerEl.classList.remove('visible'), ms); },
     setCrosshairSpread: (px) => { if (px !== lastSpread) { crosshairEl.style.setProperty('--spread', `${px}px`); lastSpread = px; } },
@@ -388,9 +369,11 @@ export function createUI(callbacks) {
     setAllowedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('disabled', !slots.includes(i))); },
     setOwnedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('unowned', !slots.includes(i))); },
     setWeaponMeter: (label, ratio, mode) => {
-      if (mode === 'hidden') { if (lastMeterMode !== 'hidden') { weaponMeterEl.classList.remove('visible', 'parry', 'bow', 'bow-low', 'reload', 'fire'); lastMeterMode = 'hidden'; } return; }
+      if (mode === 'hidden') { if (lastMeterMode !== 'hidden') { weaponMeterEl.classList.remove('visible', 'parry', 'bow', 'bow-low', 'reload', 'fire'); lastMeterMode = 'hidden'; lastMeterLbl = ''; lastMeterPct = -1; } return; }
       if (mode !== lastMeterMode) { weaponMeterEl.classList.remove('parry', 'bow', 'bow-low', 'reload', 'fire'); weaponMeterEl.classList.add('visible', mode); lastMeterMode = mode; }
-      weaponMeterLabelEl.textContent = label; weaponMeterFillEl.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+      if (label !== lastMeterLbl) { lastMeterLbl = label; weaponMeterLabelEl.textContent = label; }
+      const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+      if (pct !== lastMeterPct) { lastMeterPct = pct; weaponMeterFillEl.style.width = `${pct}%`; }
     },
     flashHitmarker: (isParry = false) => { hitmarkerEl.classList.toggle('parry', isParry); hitmarkerEl.classList.add('visible'); if (hitmarkerTimer) clearTimeout(hitmarkerTimer); hitmarkerTimer = window.setTimeout(() => hitmarkerEl.classList.remove('visible', 'parry'), isParry ? 240 : 120); },
     showCombatBanner: (text, isParry = false) => { combatBannerEl.textContent = text; combatBannerEl.classList.toggle('parry', isParry); combatBannerEl.classList.add('visible'); if (bannerTimer) clearTimeout(bannerTimer); bannerTimer = window.setTimeout(() => combatBannerEl.classList.remove('visible', 'parry'), 1100); },

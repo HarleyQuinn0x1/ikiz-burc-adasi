@@ -55,7 +55,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
   function disposePreviewActor() {
     if (!previewActor) return;
     previewGroup.remove(previewActor.root);
-    previewActor.teamMat.dispose(); previewActor.hitBoxMat.dispose();
+    previewActor.hitBoxMat.dispose();
     previewActor = null; previewTeam = ''; previewColor = ''; previewSkin = '';
   }
 
@@ -81,7 +81,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
     if (!previewActor) return;
     const nextSkin = skin || previewSkin;
     if (nextSkin !== previewSkin) {
-      showLobbyPreview({ team: previewTeam, color: previewColor, hat, skin: nextSkin });
+      showLobbyPreview({ team: previewTeam, color: previewColor, hat, skin: nextSkin, isCs: previewIsCs, anchor: previewAnchor });
     } else previewActor.applyCosmetics?.(hat);
     previewPop = 0.28; previewSpinPause = 2.0; previewTargetYaw = Math.PI + 0.25;
   }
@@ -93,7 +93,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
 
   function spawnRagdoll({ x = 0, y = 0, z = 0, yaw = 0, color = '#d93838', team = 'ffa', hat = 'none', skin = '', knockback = null, headshot = false }) {
     const slot = ragdollPool.find((r) => !r.active) || ragdollPool[0];
-    if (slot.mesh) { scene.remove(slot.mesh.root); slot.mesh.teamMat.dispose(); slot.mesh.hitBoxMat.dispose(); slot.mesh = null; }
+    if (slot.mesh) { scene.remove(slot.mesh.root); slot.mesh.hitBoxMat.dispose(); slot.mesh = null; }
     slot.mesh = buildKnightMesh(scene, color, team, { hat, skin: skin || (team === 'red' ? 'k_kamuflaj' : 'j_asayis') });
     slot.mesh.root.position.set(x, y + 0.3, z);
     slot.mesh.root.rotation.set(0, yaw, 0);
@@ -147,7 +147,6 @@ export function createShowcase(scene, camera, audio, ui, player) {
   function clearShowcaseActors() {
     for (const a of actors) {
       podiumGroup.remove(a.mesh.root);
-      a.mesh.teamMat.dispose();
       a.mesh.hitBoxMat.dispose();
     }
     actors = [];
@@ -181,7 +180,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
       r.t += dt;
       if (r.t >= r.dur) {
         r.active = false;
-        scene.remove(r.mesh.root); r.mesh.teamMat.dispose(); r.mesh.hitBoxMat.dispose(); r.mesh = null;
+        scene.remove(r.mesh.root); r.mesh.hitBoxMat.dispose(); r.mesh = null;
         continue;
       }
       r.vel.y -= 22.0 * dt;
@@ -206,8 +205,8 @@ export function createShowcase(scene, camera, audio, ui, player) {
       const ease = 1 - Math.pow(1 - k, 3);
       camera.position.lerpVectors(freezeStartPos, freezeGoalPos, ease);
       const baseFov = player?.getBaseFov?.() || 75;
-      camera.fov = baseFov + (50 - baseFov) * ease;
-      camera.updateProjectionMatrix();
+      const nextFov = baseFov + (50 - baseFov) * ease;
+      if (Math.abs(camera.fov - nextFov) > 0.05) { camera.fov = nextFov; camera.updateProjectionMatrix(); }
       camera.lookAt(freezeTargetPos);
       if (freezeTime >= freezeDur) stopFreezeCam(true);
       return;

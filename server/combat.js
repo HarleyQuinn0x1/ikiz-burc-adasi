@@ -1,5 +1,5 @@
 import {
-  CANNON_COOLDOWN_MS, CANNON_SPOTS, LOG_COOLDOWN_MS, LOG_DAMAGE, LOG_SPOTS,
+  CANNON_COOLDOWN_MS, LOG_COOLDOWN_MS, LOG_DAMAGE, LOG_SPOTS,
   WEAPON_NAME_BY_SLOT, evaluateMatchProgress, getMode, isWeaponAllowed,
 } from './gameModes.js';
 import { JAVELIN_COOLDOWN_MS, applyBurn, buildKillMessage, dropFlagForPlayer } from './features.js';
@@ -64,11 +64,12 @@ export function applyDamageAndKill(room, attacker, victim, damage, weapon, knock
     }
     const crownPlayerId = updateCrownLeader(room, !mode.isTeam);
     if (!mode.isDuel && !csComp) victim.respawnAt = now + RESPAWN_DELAY_MS;
-    const funnyText = buildKillMessage({ killerName: attacker ? attacker.name : null, victimName: victim.name, weapon, headshot, distance, fellInPit: Boolean(meta.fellInPit || weapon === 'pit'), deflected: Boolean(meta.deflected), bountyKill });
+    const awardMoney = csComp && ['LIVE', 'ROUND_END'].includes(room.cs.phase);
+    const funnyText = buildKillMessage({ killerName: attacker ? attacker.name : null, victimName: victim.name, weapon, headshot, distance, fellInPit: Boolean(meta.fellInPit || weapon === 'pit'), deflected: Boolean(meta.deflected), bountyKill, awardMoney });
     io.to(room.code).emit('combat:kill', {
       killerId: attacker ? attacker.id : null, killerName: attacker ? attacker.name : null, killerTeam: attacker ? attacker.team : null,
       killerPos: attacker ? { x: attacker.x, y: attacker.y, z: attacker.z } : null,
-      victimId: victim.id, victimName: victim.name, victimTeam: victim.team, weapon, headshot, distance, funnyText, bountyKill, crownPlayerId,
+      victimId: victim.id, victimName: victim.name, victimTeam: victim.team, weapon, headshot, funnyText, bountyKill,
       knockback: knockback || { x: 0, y: 0, z: 0 },
     });
     evaluateMatchProgress(room, now, io);
@@ -76,7 +77,7 @@ export function applyDamageAndKill(room, attacker, victim, damage, weapon, knock
 }
 
 export function handleParryStart(room, player, now) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return false;
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return false;
   if (!player || !player.alive || now < player.stunUntil) return false;
   if (!isWeaponAllowed(room.settings.weaponMode, 'sword') || !ownsWeapon(player, 'sword')) return false;
   if (now < player.parryCooldownUntil) return false;
@@ -85,7 +86,7 @@ export function handleParryStart(room, player, now) {
 }
 
 export function handleMeleeAttack(room, attacker, payload, now, io) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
   const weapon = payload?.weapon === 'major_bat' ? 'major_bat' : payload?.weapon === 'spear' ? 'spear' : 'sword';
   const isBat = weapon === 'major_bat';
@@ -122,7 +123,7 @@ export function handleMeleeAttack(room, attacker, payload, now, io) {
 }
 
 export function handleProjectileFire(room, attacker, payload, socket, now) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
   const weapon = payload?.weapon === 'crossbow' ? 'crossbow' : payload?.weapon === 'javelin' ? 'javelin' : 'bow';
   const reqW = weapon === 'javelin' ? 'spear' : weapon;
@@ -145,7 +146,7 @@ export function handleProjectileFire(room, attacker, payload, socket, now) {
 }
 
 export function handleProjectileHit(room, attacker, payload, now, io) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing' || !attacker) return { ok: false };
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing' || !attacker) return { ok: false };
   const weapon = payload?.weapon === 'crossbow' ? 'crossbow' : payload?.weapon === 'javelin' ? 'javelin' : 'bow';
   const deflected = Boolean(payload?.deflected);
   const reqW = weapon === 'javelin' ? 'spear' : weapon;
@@ -179,58 +180,40 @@ export function handleProjectileHit(room, attacker, payload, now, io) {
   return { ok: true, damage, headshot };
 }
 
-export function handleCannonFire(room, attacker, payload, now, io) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+function validateCannonAction(room, attacker, payload, now) {
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
-  const list = Array.isArray(room.cannons) && room.cannons.length ? room.cannons : CANNON_SPOTS;
-  const cannon = list.find((c) => c.id === payload?.cannonId);
+  if (!Array.isArray(room.cannons) || !room.cannons.length) return { ok: false, reason: 'invalid_cannon' };
+  const cannon = room.cannons.find((c) => c.id === payload?.cannonId);
   if (!cannon) return { ok: false, reason: 'invalid_cannon' };
-  if (Math.hypot(attacker.x - cannon.x, attacker.z - cannon.z) > 5.0 || Math.abs(attacker.y - cannon.y) > 2.8) {
-    return { ok: false, reason: 'out_of_range' };
-  }
-  if (now < (cannon.cooldownUntil || 0)) {
-    return { ok: false, reason: 'cooldown', cooldownMs: cannon.cooldownUntil - now };
-  }
+  if (Math.hypot(attacker.x - cannon.x, attacker.z - cannon.z) > 5.0 || Math.abs(attacker.y - cannon.y) > 2.8) return { ok: false, reason: 'out_of_range' };
+  if (now < (cannon.cooldownUntil || 0)) return { ok: false, reason: 'cooldown', cooldownMs: cannon.cooldownUntil - now };
   cannon.cooldownUntil = now + CANNON_COOLDOWN_MS;
+  return { ok: true, cannon };
+}
+
+export function handleCannonFire(room, attacker, payload, now, io) {
+  const v = validateCannonAction(room, attacker, payload, now);
+  if (!v.ok) return v;
   io.to(room.code).emit('combat:cannonSpawn', {
-    ownerId: attacker.id,
-    cannonId: cannon.id,
-    origin: payload?.origin,
-    vel: payload?.vel,
-    yaw: payload?.yaw,
-    pitch: payload?.pitch,
-    cooldownMs: CANNON_COOLDOWN_MS,
+    ownerId: attacker.id, cannonId: v.cannon.id, origin: payload?.origin, vel: payload?.vel,
+    yaw: payload?.yaw, pitch: payload?.pitch, cooldownMs: CANNON_COOLDOWN_MS,
   });
   return { ok: true, cooldownMs: CANNON_COOLDOWN_MS };
 }
 
 export function handleCannonLaunch(room, attacker, payload, now, io) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
-  if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
-  const list = Array.isArray(room.cannons) && room.cannons.length ? room.cannons : CANNON_SPOTS;
-  const cannon = list.find((c) => c.id === payload?.cannonId);
-  if (!cannon) return { ok: false, reason: 'invalid_cannon' };
-  if (Math.hypot(attacker.x - cannon.x, attacker.z - cannon.z) > 5.0 || Math.abs(attacker.y - cannon.y) > 2.8) {
-    return { ok: false, reason: 'out_of_range' };
-  }
-  if (now < (cannon.cooldownUntil || 0)) {
-    return { ok: false, reason: 'cooldown', cooldownMs: cannon.cooldownUntil - now };
-  }
-  cannon.cooldownUntil = now + CANNON_COOLDOWN_MS;
+  const v = validateCannonAction(room, attacker, payload, now);
+  if (!v.ok) return v;
   io.to(room.code).emit('combat:cannonLaunch', {
-    ownerId: attacker.id,
-    cannonId: cannon.id,
-    origin: payload?.origin,
-    vel: payload?.vel,
-    yaw: payload?.yaw,
-    pitch: payload?.pitch,
-    cooldownMs: CANNON_COOLDOWN_MS,
+    ownerId: attacker.id, cannonId: v.cannon.id, origin: payload?.origin, vel: payload?.vel,
+    yaw: payload?.yaw, pitch: payload?.pitch, cooldownMs: CANNON_COOLDOWN_MS,
   });
   return { ok: true, cooldownMs: CANNON_COOLDOWN_MS };
 }
 
 export function handleCannonExplode(room, attacker, payload, now, io) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   const pt = payload?.point;
   if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y) || !Number.isFinite(pt.z)) {
     return { ok: false, reason: 'invalid_point' };
@@ -260,7 +243,7 @@ export function handleCannonExplode(room, attacker, payload, now, io) {
 }
 
 export function handleLogTrigger(room, attacker, payload, now, io) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   if (!attacker || !attacker.alive || now < attacker.stunUntil) return { ok: false };
   if (!Array.isArray(room.logs) || !room.logs.length) {
     room.logs = LOG_SPOTS.map((l) => ({ ...l, cooldownUntil: 0 }));
@@ -297,7 +280,6 @@ export function stepRoomLogs(room, now, io) {
   if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return;
   if (!Array.isArray(room.activeLogs) || room.activeLogs.length === 0) return;
   const mode = getMode(room.settings.mode);
-  const players = Array.from(room.players.values());
 
   for (let i = room.activeLogs.length - 1; i >= 0; i--) {
     const log = room.activeLogs[i];
@@ -314,7 +296,7 @@ export function stepRoomLogs(room, now, io) {
     const y = groundY + 0.54;
     const attacker = room.players.get(log.ownerId) || null;
 
-    for (const p of players) {
+    for (const p of room.players.values()) {
       if (!p.alive || log.hitIds.has(p.id)) continue;
       if (p.id === log.ownerId) continue;
       if (now < (p.spawnProtectUntil || 0)) continue;

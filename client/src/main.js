@@ -30,9 +30,8 @@ scene.add(camera);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
@@ -67,15 +66,20 @@ function switchGame(gameType) {
   const isCs = activeGame === 'cs';
   arena.group.visible = !isCs;
   props.group.visible = !isCs;
+  logs?.setVisible?.(!isCs);
   csArena.group.visible = isCs;
   player?.setArena?.(isCs ? csArena : arena);
   ui?.setGameType?.(activeGame);
   if (isCs) {
-    maps?.setCrumblingBridge?.(false);
+    maps?.setCrumblingBridge?.(false); maps?.setMajorBat?.(null);
+    sunLight.shadow.camera.left = -34; sunLight.shadow.camera.right = 34; sunLight.shadow.camera.top = 34; sunLight.shadow.camera.bottom = -34;
+    sunLight.shadow.camera.near = 12; sunLight.shadow.camera.far = 115; sunLight.shadow.camera.updateProjectionMatrix();
     scene.background.setHex(0x8ecae6); scene.fog.color.setHex(0xd8c6a5); scene.fog.density = 0.0068;
     hemiLight.color.setHex(0xffe8c2); hemiLight.groundColor.setHex(0xb88b58); hemiLight.intensity = 1.15;
     sunLight.color.setHex(0xfff0cb); sunLight.intensity = 2.4;
   } else {
+    sunLight.shadow.camera.left = -46; sunLight.shadow.camera.right = 46; sunLight.shadow.camera.top = 46; sunLight.shadow.camera.bottom = -46;
+    sunLight.shadow.camera.near = 5; sunLight.shadow.camera.far = 140; sunLight.shadow.camera.updateProjectionMatrix();
     scene.background.setHex(0x4fc3f7); scene.fog.color.setHex(0x7dd8ff); scene.fog.density = 0.0052;
     hemiLight.color.setHex(0xb2eaff); hemiLight.groundColor.setHex(0x4ca650); hemiLight.intensity = 1.2;
     sunLight.color.setHex(0xfff0cc); sunLight.intensity = 2.5;
@@ -249,26 +253,26 @@ function animate(now) {
   requestAnimationFrame(animate);
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
-  const isCs = activeGame === 'cs';
+  const isCs = activeGame === 'cs', playing = ui.getActiveScreen() === 'playing';
 
   if (!showcase.isActive()) {
     if (isCs) csWeapons.update(dt); else weapons.update(dt);
     player.update(dt);
   }
   showcase.update(dt);
-  if (isCs) {
-    csArena.updateDummies(dt, camera);
-    csGrenades.update(dt, csArena, network, network.getSelfId(), onSoloHeBoom);
-    ui.setCannonPrompt?.('');
-  } else {
-    arena.updateDummies(dt, camera, player, weapons, audio);
-    arena.updatePickups?.(dt);
-    props.update(dt);
-    maps.update(dt, player, !network.isInMatch(), ui);
-    gadgets.update(dt, arena);
-    logs.update(dt, player, arena, ui, network.isInMatch());
-    const cannonPrompt = cannons.update(dt);
-    if (ui.getActiveScreen() === 'playing') {
+  if (playing) {
+    if (isCs) {
+      csArena.updateDummies(dt, camera);
+      csGrenades.update(dt, csArena, network, network.getSelfId(), onSoloHeBoom);
+      ui.setCannonPrompt?.('');
+    } else {
+      arena.updateDummies(dt, camera, player, weapons, audio);
+      arena.updatePickups?.(dt);
+      props.update(dt);
+      maps.update(dt, player, !network.isInMatch(), ui);
+      gadgets.update(dt, arena);
+      logs.update(dt, player, arena, ui, network.isInMatch());
+      const cannonPrompt = cannons.update(dt);
       const gc = gadgets.getCooldowns(); ui.updateGadgets?.(gc.smoke, gc.pavise);
       if (cannonPrompt) ui.setCannonPrompt?.(cannonPrompt.text, cannonPrompt.ready);
       else {
@@ -277,18 +281,19 @@ function animate(now) {
         else ui.setCannonPrompt?.('');
       }
       if (!network.isInMatch()) {
-        const picked = arena.collectNearbyPickup?.(player.state.position, weapons.getOwnedSlots?.() || []);
+        const owned = weapons.getOwnedSlots();
+        const picked = arena.collectNearbyPickup?.(player.state.position, owned);
         if (picked) { weapons.grantWeapon?.(picked.slot, true); audio.playPickup?.(); ui.showCombatBanner(`+ ${weapons.names[picked.slot]} Alındı!`, false); }
         const heart = arena.collectNearbyHeart?.(player.state.position, player.getHealth());
         if (heart) { const healed = player.heal(heart.heal); audio.playHeal?.(); ui.showCombatBanner(`+${healed} CAN!`, false); }
         const sh = arena.collectNearbyShield?.(player.state.position, player.getShield());
         if (sh) { const g = player.addShield(sh.amount); audio.playShieldPickup?.(); ui.showCombatBanner(`+${g} KALKAN!`, false); }
-        if (maps.collectNearbyMajorBat?.(player.state.position, weapons.getOwnedSlots?.() || [])) {
+        if (maps.collectNearbyMajorBat?.(player.state.position, owned)) {
           weapons.grantWeapon?.(4, true); audio.playPickup?.(); ui.showCombatBanner('⚾ MAJÖR SOPASI ALDIN! (Tek Kullanımlık)', true);
         }
       }
-    } else ui.setCannonPrompt?.('');
-  }
+    }
+  } else ui.setCannonPrompt?.('');
   network.update(dt);
   ui.updateFPS(now);
   renderer.render(scene, camera);

@@ -6,7 +6,7 @@ const STUCK_LIFETIME = 10.0, JAVELIN_STUCK_LIFETIME = 12.0;
 const BOW_GRAVITY = 18.0, CROSSBOW_GRAVITY = 3.5, JAVELIN_GRAVITY = 14.5;
 
 /** Manages pooled arrows (normal/flaming/enemy), bolts, throwable javelins, sparks & solo burn/deflect. */
-export function createBallistics(scene, camera, arena, player, gadgets, showcase, ui, audio, mats, getTargets, getNet, popDmg, getParryState, onJavelinRecovered) {
+export function createBallistics(scene, arena, player, gadgets, showcase, ui, audio, mats, getTargets, getNet, popDmg, getParryState, onJavelinRecovered) {
   const part = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
     m.castShadow = false; m.receiveShadow = false; parent.add(m); return m;
@@ -15,10 +15,16 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
   const cyl = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s);
   const cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
 
-  const flameMat = new THREE.MeshStandardMaterial({ color: 0xff8c1a, emissive: 0xff4500, emissiveIntensity: 1.7, flatShading: true });
   const flameTrailMat = new THREE.MeshStandardMaterial({ color: 0xffaa2b, emissive: 0xff5500, emissiveIntensity: 1.4, transparent: true, opacity: 0.72, depthWrite: false, flatShading: true });
   const pickupRingMat = new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffb703, emissiveIntensity: 1.2, transparent: true, opacity: 0.72, depthWrite: false, flatShading: true });
   const sparkGeo = box(0.045, 0.045, 0.14);
+  const _prev = { x: 0, y: 0, z: 0 }, _next = { x: 0, y: 0, z: 0 }, EMPTY_ARR = [];
+  const G = {
+    xShaft: cyl(0.014, 0.014, 0.52, 5), xHead: cone(0.028, 0.11, 4), xFletch: box(0.07, 0.01, 0.09),
+    jShaft: cyl(0.026, 0.028, 1.75, 6), jCollar: cyl(0.036, 0.034, 0.1, 6), jHead: cone(0.06, 0.34, 4), jRing: cyl(0.32, 0.32, 0.05, 8),
+    aShaft: cyl(0.011, 0.011, 0.78, 5), aHead: cone(0.026, 0.11, 4), aFletchH: box(0.075, 0.008, 0.13), aFletchV: box(0.008, 0.075, 0.13), aFlame: cone(0.055, 0.18, 5),
+    jTrail: box(0.028, 0.028, 0.9), aTrail: box(0.012, 0.012, 0.56),
+  };
   const sparkPool = Array.from({ length: SPARK_POOL_SIZE }, () => {
     const m = new THREE.Mesh(sparkGeo, mats.sparkGold); m.visible = false; scene.add(m);
     return { mesh: m, active: false, life: 0, maxLife: 0.25, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
@@ -28,24 +34,24 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
     const g = new THREE.Group();
     let flameTip = null, pickupRing = null;
     if (kind === 'crossbow') {
-      part(g, cyl(0.014, 0.014, 0.52, 5), mats.darkIron, 0, 0, 0, Math.PI * 0.5, 0, 0);
-      part(g, cone(0.028, 0.11, 4), mats.steel, 0, 0, 0.31, Math.PI * 0.5, 0, 0);
-      part(g, box(0.07, 0.01, 0.09), mats.gold, 0, 0, -0.2);
+      part(g, G.xShaft, mats.darkIron, 0, 0, 0, Math.PI * 0.5);
+      part(g, G.xHead, mats.steel, 0, 0, 0.31, Math.PI * 0.5);
+      part(g, G.xFletch, mats.gold, 0, 0, -0.2);
     } else if (kind === 'javelin') {
-      part(g, cyl(0.026, 0.028, 1.75, 6), mats.wood, 0, 0, 0, Math.PI * 0.5, 0, 0);
-      part(g, cyl(0.036, 0.034, 0.1, 6), mats.darkIron, 0, 0, 0.85, Math.PI * 0.5, 0, 0);
-      part(g, cone(0.06, 0.34, 4), mats.steel, 0, 0, 1.06, Math.PI * 0.5, Math.PI * 0.25, 0);
-      pickupRing = part(g, cyl(0.32, 0.32, 0.05, 8), pickupRingMat, 0, 0, 0.15, Math.PI * 0.5, 0, 0);
+      part(g, G.jShaft, mats.wood, 0, 0, 0, Math.PI * 0.5);
+      part(g, G.jCollar, mats.darkIron, 0, 0, 0.85, Math.PI * 0.5);
+      part(g, G.jHead, mats.steel, 0, 0, 1.06, Math.PI * 0.5, Math.PI * 0.25);
+      pickupRing = part(g, G.jRing, pickupRingMat, 0, 0, 0.15, Math.PI * 0.5);
       pickupRing.visible = false;
     } else {
-      part(g, cyl(0.011, 0.011, 0.78, 5), mats.wood, 0, 0, 0, Math.PI * 0.5, 0, 0);
-      part(g, cone(0.026, 0.11, 4), mats.steel, 0, 0, 0.44, Math.PI * 0.5, 0, 0);
-      part(g, box(0.075, 0.008, 0.13), mats.feather, 0, 0, -0.32);
-      part(g, box(0.008, 0.075, 0.13), mats.feather, 0, 0, -0.32);
-      flameTip = part(g, cone(0.055, 0.18, 5), flameMat, 0, 0, 0.48, Math.PI * 0.5, 0, 0);
+      part(g, G.aShaft, mats.wood, 0, 0, 0, Math.PI * 0.5);
+      part(g, G.aHead, mats.steel, 0, 0, 0.44, Math.PI * 0.5);
+      part(g, G.aFletchH, mats.feather, 0, 0, -0.32);
+      part(g, G.aFletchV, mats.feather, 0, 0, -0.32);
+      flameTip = part(g, G.aFlame, mats.flame, 0, 0, 0.48, Math.PI * 0.5);
       flameTip.visible = false;
     }
-    const trail = part(g, box(kind === 'javelin' ? 0.028 : 0.012, kind === 'javelin' ? 0.028 : 0.012, kind === 'javelin' ? 0.9 : 0.56), mats.projTrail, 0, 0, kind === 'javelin' ? -0.95 : -0.58);
+    const trail = part(g, kind === 'javelin' ? G.jTrail : G.aTrail, mats.projTrail, 0, 0, kind === 'javelin' ? -0.95 : -0.58);
     g.visible = false; scene.add(g);
     return { g, trail, flameTip, pickupRing };
   };
@@ -55,7 +61,7 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
     return {
       mesh: g, trail, flameTip, pickupRing, kind, gravity: grav,
       active: false, stuck: false, stuckTimer: 0, visualOnly: false, enemySolo: false,
-      flaming: false, deflected: false, javelinId: null, ownerId: null,
+      flaming: false, deflected: false, javelinId: null,
       charge: 0, damage: 20, stuckDummy: null, localOffset: { x: 0, y: 0, z: 0 },
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
     };
@@ -94,13 +100,13 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
     return oldest;
   };
 
-  function spawnProjectile({ kind, origin, vel, damage = 20, charge = 0, flaming = false, deflected = false, visualOnly = false, enemySolo = false, javelinId = null, ownerId = null }) {
+  function spawnProjectile({ kind, origin, vel, damage = 20, charge = 0, flaming = false, deflected = false, visualOnly = false, enemySolo = false, javelinId = null }) {
     const p = acquire(getPool(kind));
     if (!p || !origin || !vel) return null;
     p.active = true; p.stuck = false; p.stuckTimer = 0; p.stuckDummy = null;
     p.visualOnly = Boolean(visualOnly); p.enemySolo = Boolean(enemySolo);
     p.flaming = Boolean(flaming); p.deflected = Boolean(deflected);
-    p.javelinId = javelinId; p.ownerId = ownerId;
+    p.javelinId = javelinId;
     p.charge = charge; p.damage = damage;
     p.pos.x = origin.x; p.pos.y = origin.y; p.pos.z = origin.z;
     p.vel.x = vel.x; p.vel.y = vel.y; p.vel.z = vel.z;
@@ -120,6 +126,9 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
   }
 
   function stepPool(pool, fdt) {
+    let anyActive = false;
+    for (let i = 0; i < pool.length; i++) if (pool[i].active) { anyActive = true; break; }
+    if (!anyActive) return;
     const targets = getTargets(), net = getNet(), isOnline = Boolean(net?.isInMatch());
     const pp = player.state.position;
     for (let i = 0; i < pool.length; i++) {
@@ -139,13 +148,13 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
         continue;
       }
 
-      const prev = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
+      _prev.x = p.pos.x; _prev.y = p.pos.y; _prev.z = p.pos.z;
       p.vel.y -= p.gravity * fdt;
-      const next = { x: prev.x + p.vel.x * fdt, y: prev.y + p.vel.y * fdt, z: prev.z + p.vel.z * fdt };
+      _next.x = _prev.x + p.vel.x * fdt; _next.y = _prev.y + p.vel.y * fdt; _next.z = _prev.z + p.vel.z * fdt;
 
       // Solo enemy dummy arrow -> player check (supports normal parry & perfect deflect!)
       if (p.enemySolo) {
-        const pHit = Math.hypot(next.x - pp.x, next.z - pp.z) <= 0.85 && next.y >= pp.y && next.y <= pp.y + 1.85;
+        const pHit = Math.hypot(_next.x - pp.x, _next.z - pp.z) <= 0.85 && _next.y >= pp.y && _next.y <= pp.y + 1.85;
         if (pHit) {
           const ps = getParryState?.() || { active: false, perfect: false };
           if (ps.active) {
@@ -153,14 +162,14 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
               p.enemySolo = false; p.deflected = true; p.damage = 45;
               const d = arena.dummies[1];
               const tx = d ? d.position.x : 0, ty = d ? d.position.y + 1.3 : 1.3, tz = d ? d.position.z : -2.5;
-              const dx = tx - next.x, dy = ty - next.y, dz = tz - next.z, dl = Math.hypot(dx, dy, dz) || 1;
+              const dx = tx - _next.x, dy = ty - _next.y, dz = tz - _next.z, dl = Math.hypot(dx, dy, dz) || 1;
               p.vel.x = (dx / dl) * 42; p.vel.y = (dy / dl) * 42 + 1.2; p.vel.z = (dz / dl) * 42;
-              player.addStamina?.(20); audio?.playDeflect?.(true); spawnSparks(next, 20, false);
+              player.addStamina?.(20); audio?.playDeflect?.(true); spawnSparks(_next, 20, false);
               ui?.flashHitmarker?.(true); ui?.showCombatBanner?.('⚡ MÜKEMMEL SAVUŞTURMA! (Geri Sekti!)', true);
               continue;
             }
             p.active = false; p.mesh.visible = false;
-            audio?.playDeflect?.(false); spawnSparks(next, 12, false);
+            audio?.playDeflect?.(false); spawnSparks(_next, 12, false);
             ui?.flashHitmarker?.(true); ui?.showCombatBanner?.('⚔️ OK SAVUŞTURULDU!', true);
             continue;
           }
@@ -171,10 +180,9 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
       }
 
       // Check deployable Pavise wooden shields first
-      const pvHit = gadgets?.raycastPavises?.(prev, next);
-      const wHit = raycastSegmentWorld(prev, next, arena, p.enemySolo ? [] : targets);
+      const pvHit = gadgets?.raycastPavises?.(_prev, _next);
+      const wHit = raycastSegmentWorld(_prev, _next, arena, p.enemySolo ? EMPTY_ARR : targets);
       if (pvHit && (!wHit || pvHit.t <= wHit.t)) {
-        const vLen = Math.hypot(p.vel.x, p.vel.y, p.vel.z) || 1;
         p.stuck = true; p.stuckTimer = 4.0; p.trail.visible = false;
         p.pos.x = pvHit.point.x; p.pos.y = pvHit.point.y; p.pos.z = pvHit.point.z;
         p.mesh.position.set(p.pos.x, p.pos.y, p.pos.z);
@@ -220,9 +228,9 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
         else { audio?.playMetalClang(0.55); spawnSparks(wHit.point, 8, false); }
         continue;
       }
-      p.pos.x = next.x; p.pos.y = next.y; p.pos.z = next.z;
-      p.mesh.position.set(next.x, next.y, next.z); p.mesh.lookAt(next.x + p.vel.x, next.y + p.vel.y, next.z + p.vel.z);
-      if (next.y < arena.killY - 10 || Math.hypot(next.x, next.z) > 125) { p.active = false; p.mesh.visible = false; }
+      p.pos.x = _next.x; p.pos.y = _next.y; p.pos.z = _next.z;
+      p.mesh.position.set(_next.x, _next.y, _next.z); p.mesh.lookAt(_next.x + p.vel.x, _next.y + p.vel.y, _next.z + p.vel.z);
+      if (_next.y < arena.killY - 10 || Math.hypot(_next.x, _next.z) > 125) { p.active = false; p.mesh.visible = false; }
     }
   }
 
@@ -266,15 +274,5 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
     }
   }
 
-  return {
-    spawnProjectile, spawnSparks, clearAll, update,
-    getPoolStats: () => ({
-      activeArrows: arrowPool.filter((p) => p.active).length,
-      stuckArrows: arrowPool.filter((p) => p.active && p.stuck).length,
-      activeBolts: boltPool.filter((p) => p.active).length,
-      stuckBolts: boltPool.filter((p) => p.active && p.stuck).length,
-      activeJavelins: javelinPool.filter((p) => p.active).length,
-      activeSparks: sparkPool.filter((s) => s.active).length,
-    }),
-  };
+  return { spawnProjectile, spawnSparks, clearAll, update };
 }

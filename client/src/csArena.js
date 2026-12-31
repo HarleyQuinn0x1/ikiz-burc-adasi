@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { moveAndCollide } from './physics.js';
 import { getTextures, tiledTex } from './textures.js';
+import { mergeStaticGroup } from './geoMerge.js';
 
 /** Low-poly Dust 2 Mini arena (CT, T terrace, Mid Double Doors, Xbox, Catwalk, A Site/Long, B Site/Tunnels). */
 export function createCsArena() {
   const group = new THREE.Group();
+  const staticGrp = new THREE.Group();
   group.visible = false;
   const colliders = [], ramps = [], dummies = [];
   const spawnPoint = { x: 0, y: 1.6, z: 20.5, yaw: 0 };
@@ -20,8 +22,8 @@ export function createCsArena() {
     trim: M(0xcf9b60, 0.86, 0.04, { map: tiledTex(tx.stoneBrick, 3, 1) }),
     darkWall: M(0xb29d7e, 0.9, 0.03, { map: tiledTex(tx.sandstoneWall, 3, 2) }),
     door: M(0x8a5b32, 0.84, 0.05, { map: tiledTex(tx.woodGrain, 2, 2) }),
-    crate: M(0xb47b44, 0.82, 0.04, { map: tiledTex(tx.woodGrain, 1, 1) }),
-    milCrate: M(0x5d7252, 0.84, 0.06, { map: tiledTex(tx.camoGreen, 1, 1) }),
+    crate: M(0xb47b44, 0.82, 0.04, { map: tx.woodGrain }),
+    milCrate: M(0x5d7252, 0.84, 0.06, { map: tx.camoGreen }),
     siteFloor: M(0xdfd0b2, 0.86, 0.03, { map: tiledTex(tx.stoneTile, 4, 4) }),
     red: M(0xd93838, 0.55, 0.05, { emissive: 0x7d1414, emissiveIntensity: 0.35 }),
     blue: M(0x2b6cb0, 0.55, 0.08, { emissive: 0x164178, emissiveIntensity: 0.25 }),
@@ -35,12 +37,12 @@ export function createCsArena() {
     const minX = Math.min(x1, x2), maxX = Math.max(x1, x2), minY = Math.min(y1, y2), maxY = Math.max(y1, y2), minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
     const m = new THREE.Mesh(new THREE.BoxGeometry(maxX - minX, maxY - minY, maxZ - minZ), mat);
     m.position.set((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
-    m.castShadow = o.castShadow ?? true; m.receiveShadow = o.receiveShadow ?? true; (o.parent || group).add(m);
+    m.castShadow = o.castShadow ?? true; m.receiveShadow = o.receiveShadow ?? true; (o.parent || staticGrp).add(m);
     if (o.collide !== false && !o.parent) colliders.push({ minX, maxX, minY, maxY, minZ, maxZ, material: o.material || 'stone' });
     return m;
   };
-  const addPart = (parent, geo, mat, x, y, z, cast = true) => {
-    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m;
+  const addPart = (parent, geo, mat, x, y, z, cast = true, recv = true) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = recv; parent.add(m); return m;
   };
   function addRamp(x1, x2, z1, z2, yLow, yHigh, axis, direction, mat = mats.sand) {
     const minX = Math.min(x1, x2), maxX = Math.max(x1, x2), minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
@@ -48,18 +50,18 @@ export function createCsArena() {
     const len = Math.hypot(run, rise), ang = Math.atan2(rise, run), th = 0.25;
     const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5, cy = (yLow + yHigh) * 0.5;
     const w = axis === 'z' ? maxX - minX : len, d = axis === 'z' ? len : maxZ - minZ;
-    const m = addPart(group, new THREE.BoxGeometry(w, th, d), mat, cx, cy - th * 0.45, cz, false);
+    const m = addPart(staticGrp, new THREE.BoxGeometry(w, th, d), mat, cx, cy - th * 0.45, cz, false);
     if (axis === 'z') m.rotation.x = -direction * ang; else m.rotation.z = direction * ang;
     ramps.push({ minX, maxX, minZ, maxZ, yLow, yHigh, axis, direction });
   }
   const addCrate = (x, y, z, s = 1.35, mat = mats.crate) => {
     addBox(x - s * 0.5, x + s * 0.5, y, y + s, z - s * 0.5, z + s * 0.5, mat, { material: 'wood' });
-    addBox(x - s * 0.52, x + s * 0.52, y + s * 0.88, y + s * 1.0, z - s * 0.52, z + s * 1.0 * 0.52, mats.trim, { collide: false, castShadow: false });
+    addBox(x - s * 0.52, x + s * 0.52, y + s * 0.88, y + s, z - s * 0.52, z + s * 0.52, mats.trim, { collide: false, castShadow: false });
   };
 
   function addLetter(cx, y, cz, letter, rotY = 0) {
-    const g = new THREE.Group(); g.position.set(cx, y, cz); g.rotation.y = rotY; group.add(g);
-    const b = (px, py, w, h) => addBox(px - w * 0.5, px + w * 0.5, py - h * 0.5, py + h * 0.5, -0.06, 0.06, mats.red, { parent: g, collide: false, castShadow: false });
+    const g = new THREE.Group(); g.position.set(cx, y, cz); g.rotation.y = rotY; staticGrp.add(g);
+    const b = (px, py, w, h) => addBox(px - w * 0.5, px + w * 0.5, py - h * 0.5, py + h * 0.5, -0.06, 0.06, mats.red, { parent: g, collide: false, castShadow: false, receiveShadow: false });
     if (letter === 'A') { b(-0.55, 0, 0.28, 1.9); b(0.55, 0, 0.28, 1.9); b(0, 0.82, 1.35, 0.28); b(0, -0.05, 1.15, 0.25); }
     else { b(-0.5, 0, 0.28, 1.9); b(0.05, 0.82, 1.1, 0.26); b(0.05, 0, 1.1, 0.24); b(0.05, -0.82, 1.1, 0.26); b(0.52, 0.42, 0.26, 0.82); b(0.52, -0.42, 0.26, 0.82); }
   }
@@ -97,8 +99,8 @@ export function createCsArena() {
     addBox(-5.0, -0.85, 0, 3.6, -8.9, -8.1, mats.door, { material: 'wood' });
     addBox(0.85, 5.0, 0, 3.6, -8.9, -8.1, mats.door, { material: 'wood' });
     addBox(-5.0, 5.0, 3.6, 5.0, -9.0, -8.0, mats.wall);
-    addBox(-1.1, -0.82, 0, 3.6, -9.02, -7.98, mats.trim, { collide: false });
-    addBox(0.82, 1.1, 0, 3.6, -9.02, -7.98, mats.trim, { collide: false });
+    addBox(-1.1, -0.82, 0, 3.6, -9.02, -7.98, mats.trim, { collide: false, castShadow: false });
+    addBox(0.82, 1.1, 0, 3.6, -9.02, -7.98, mats.trim, { collide: false, castShadow: false });
 
     // Xbox & Catwalk (A Short, Y = 2.0) overlooking Mid -> A Site
     addCrate(-2.1, 0, 1.6, 1.4, mats.crate);
@@ -143,6 +145,7 @@ export function createCsArena() {
       addBox(px - 1.5, px + 1.5, 4.4, 5.0, pz - 0.45, pz + 0.45, mats.palm, { collide: false, castShadow: false });
       addBox(px - 0.45, px + 0.45, 4.4, 5.0, pz - 1.5, pz + 1.5, mats.palm, { collide: false, castShadow: false });
     }
+    mergeStaticGroup(staticGrp, group);
   }
 
   function buildDummies() {
@@ -162,10 +165,10 @@ export function createCsArena() {
       addPart(bodyGroup, new THREE.BoxGeometry(0.24, 0.24, 0.08), mats.red, 0, 1.08, 0.34, false);
       addPart(bodyGroup, new THREE.CylinderGeometry(0.21, 0.22, 0.36, 7), mats.dummyWood, 0, 1.62, 0);
       addPart(bodyGroup, new THREE.ConeGeometry(0.25, 0.24, 7), mats.blue, 0, 1.9, 0);
-      const hitBox = addPart(root, new THREE.BoxGeometry(0.96, 1.95, 0.96), mats.hitBox, 0, 0.98, 0, false); hitBox.visible = false;
+      const hitBox = addPart(root, new THREE.BoxGeometry(0.96, 1.95, 0.96), mats.hitBox, 0, 0.98, 0, false, false); hitBox.visible = false;
       const hpGroup = new THREE.Group(); hpGroup.position.set(0, 2.32, 0); root.add(hpGroup);
-      addPart(hpGroup, new THREE.BoxGeometry(1.12, 0.14, 0.04), mats.hpBack, 0, 0, 0, false);
-      const hpFill = addPart(hpGroup, new THREE.BoxGeometry(1.04, 0.09, 0.05), mats.hpFill, 0, 0, 0.01, false);
+      addPart(hpGroup, new THREE.BoxGeometry(1.12, 0.14, 0.04), mats.hpBack, 0, 0, 0, false, false);
+      const hpFill = addPart(hpGroup, new THREE.BoxGeometry(1.04, 0.09, 0.05), mats.hpFill, 0, 0, 0.01, false, false);
       dummies.push({
         id: spec.id, group: root, bodyGroup, torso, hitBox, hpGroup, hpFill,
         spawnPos: { x: spec.x, y: spec.y, z: spec.z }, position: { x: spec.x, y: spec.y, z: spec.z },

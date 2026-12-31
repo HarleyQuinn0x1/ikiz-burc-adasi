@@ -1,22 +1,23 @@
-export const PLAYER_RADIUS = 0.4;
-export const PLAYER_HEIGHT = 1.8;
+const PLAYER_RADIUS = 0.4;
+const PLAYER_HEIGHT = 1.8;
 export const EYE_HEIGHT = 1.62;
-export const GRAVITY = 24.0;
-export const STEP_HEIGHT = 0.45;
-export const MAX_SNAP_DOWN = 0.35;
+const GRAVITY = 24.0;
+const STEP_HEIGHT = 0.45;
+const MAX_SNAP_DOWN = 0.35;
 export const BALLISTIC_FIXED_DT = 1 / 120;
 const MAX_FALL_SPEED = 35.0;
 const EPS = 0.005;
+const EMPTY_ARR = [];
+const _dummyBox = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0 };
+const _moveRes = { fellInPit: false };
+const _candPt = { x: 0, y: 0, z: 0 };
+const _endPt = { x: 0, y: 0, z: 0 };
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
 }
 
-/**
- * Computes ramp surface height at the player's uphill-most footprint edge
- * so ascending/descending stays flush with top and bottom landings.
- */
-export function getRampHeightForPlayer(ramp, x, z, radius) {
+function getRampHeightForPlayer(ramp, x, z, radius) {
   if (ramp.axis === 'z') {
     const span = ramp.maxZ - ramp.minZ;
     if (span <= EPS) return ramp.yHigh;
@@ -33,7 +34,7 @@ export function getRampHeightForPlayer(ramp, x, z, radius) {
   return ramp.yLow + t * (ramp.yHigh - ramp.yLow);
 }
 
-export function overlapsHorizontally(x, z, r, box) {
+function overlapsHorizontally(x, z, r, box) {
   return (
     x + r > box.minX + EPS &&
     x - r < box.maxX - EPS &&
@@ -42,7 +43,7 @@ export function overlapsHorizontally(x, z, r, box) {
   );
 }
 
-export function hasHeadroom(x, z, r, y, colliders) {
+function hasHeadroom(x, z, r, y, colliders) {
   const top = y + PLAYER_HEIGHT - EPS;
   const bottom = y + EPS;
   for (let i = 0; i < colliders.length; i++) {
@@ -153,40 +154,43 @@ export function moveAndCollide(state, deltaX, deltaZ, dt, world) {
       state.onGround = false;
     }
 
-    if (pos.y < world.killY) return { fellInPit: true };
+    if (pos.y < world.killY) { _moveRes.fellInPit = true; return _moveRes; }
   }
-  return { fellInPit: false };
+  _moveRes.fellInPit = false;
+  return _moveRes;
 }
 
-/** 3D slab test for line segment p0 -> p1 against an axis-aligned bounding box. */
-export function raycastSegmentAABB(p0, p1, box) {
+/** Zero-allocation 3D slab test for line segment p0 -> p1 against an AABB. */
+export function raycastSegmentAABB(p0, p1, box, maxT = 1) {
   const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z;
-  let tMin = 0, tMax = 1;
-  let nx = 0, ny = 0, nz = 0;
+  let tMin = 0, tMax = maxT, nx = 0, ny = 0, nz = 0;
 
-  const axes = [
-    [p0.x, dx, box.minX, box.maxX, -1, 0, 0],
-    [p0.y, dy, box.minY, box.maxY, 0, -1, 0],
-    [p0.z, dz, box.minZ, box.maxZ, 0, 0, -1],
-  ];
+  if (Math.abs(dx) < 1e-8) { if (p0.x < box.minX || p0.x > box.maxX) return null; }
+  else {
+    const inv = 1 / dx;
+    let t1 = (box.minX - p0.x) * inv, t2 = (box.maxX - p0.x) * inv, s = -1;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; s = 1; }
+    if (t1 > tMin) { tMin = t1; nx = s; ny = 0; nz = 0; }
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return null;
+  }
 
-  for (let i = 0; i < 3; i++) {
-    const [o, d, minB, maxB, ax, ay, az] = axes[i];
-    if (Math.abs(d) < 1e-8) {
-      if (o < minB || o > maxB) return null;
-      continue;
-    }
-    const inv = 1 / d;
-    let t1 = (minB - o) * inv;
-    let t2 = (maxB - o) * inv;
-    let sign = 1;
-    if (t1 > t2) {
-      const tmp = t1; t1 = t2; t2 = tmp; sign = -1;
-    }
-    if (t1 > tMin) {
-      tMin = t1;
-      nx = ax * sign; ny = ay * sign; nz = az * sign;
-    }
+  if (Math.abs(dy) < 1e-8) { if (p0.y < box.minY || p0.y > box.maxY) return null; }
+  else {
+    const inv = 1 / dy;
+    let t1 = (box.minY - p0.y) * inv, t2 = (box.maxY - p0.y) * inv, s = -1;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; s = 1; }
+    if (t1 > tMin) { tMin = t1; nx = 0; ny = s; nz = 0; }
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return null;
+  }
+
+  if (Math.abs(dz) < 1e-8) { if (p0.z < box.minZ || p0.z > box.maxZ) return null; }
+  else {
+    const inv = 1 / dz;
+    let t1 = (box.minZ - p0.z) * inv, t2 = (box.maxZ - p0.z) * inv, s = -1;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; s = 1; }
+    if (t1 > tMin) { tMin = t1; nx = 0; ny = 0; nz = s; }
     if (t2 < tMax) tMax = t2;
     if (tMin > tMax) return null;
   }
@@ -199,8 +203,7 @@ export function raycastSegmentAABB(p0, p1, box) {
   };
 }
 
-/** Intersects segment p0 -> p1 against a sloped ramp top surface within its bounds. */
-export function raycastSegmentRamp(p0, p1, ramp) {
+function raycastSegmentRamp(p0, p1, ramp) {
   const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z;
   const rise = ramp.yHigh - ramp.yLow;
   let slope, runCoord0, dCoord;
@@ -238,33 +241,33 @@ export function raycastSegmentRamp(p0, p1, ramp) {
 }
 
 /** Finds closest hit along segment p0 -> p1 against static colliders, ramps, and alive dummies. */
-export function raycastSegmentWorld(p0, p1, world, dummies = []) {
-  let best = null;
+export function raycastSegmentWorld(p0, p1, world, dummies = EMPTY_ARR) {
+  let best = null, bestT = 1;
   const { colliders, ramps } = world;
 
   for (let i = 0; i < colliders.length; i++) {
     const b = colliders[i];
-    const hit = raycastSegmentAABB(p0, p1, b);
-    if (hit && (!best || hit.t < best.t)) {
+    const hit = raycastSegmentAABB(p0, p1, b, bestT);
+    if (hit && (!best || hit.t < bestT)) {
+      bestT = hit.t;
       best = { t: hit.t, point: hit.point, normal: hit.normal, type: b.material || 'stone' };
     }
   }
 
   for (let i = 0; i < ramps.length; i++) {
     const hit = raycastSegmentRamp(p0, p1, ramps[i]);
-    if (hit && (!best || hit.t < best.t)) best = hit;
+    if (hit && (!best || hit.t < bestT)) { bestT = hit.t; best = hit; }
   }
 
   for (let i = 0; i < dummies.length; i++) {
     const d = dummies[i];
     if (!d.alive) continue;
-    const box = {
-      minX: d.position.x - 0.42, maxX: d.position.x + 0.42,
-      minY: d.position.y, maxY: d.position.y + 1.85,
-      minZ: d.position.z - 0.42, maxZ: d.position.z + 0.42,
-    };
-    const hit = raycastSegmentAABB(p0, p1, box);
-    if (hit && (!best || hit.t < best.t)) {
+    _dummyBox.minX = d.position.x - 0.42; _dummyBox.maxX = d.position.x + 0.42;
+    _dummyBox.minY = d.position.y; _dummyBox.maxY = d.position.y + 1.85;
+    _dummyBox.minZ = d.position.z - 0.42; _dummyBox.maxZ = d.position.z + 0.42;
+    const hit = raycastSegmentAABB(p0, p1, _dummyBox, bestT);
+    if (hit && (!best || hit.t < bestT)) {
+      bestT = hit.t;
       best = { t: hit.t, point: hit.point, normal: hit.normal, type: 'dummy', dummy: d };
     }
   }
@@ -272,36 +275,52 @@ export function raycastSegmentWorld(p0, p1, world, dummies = []) {
   return best;
 }
 
-/** Melee raycast + angular cone check against alive dummies, falling back to static wall hits. */
-export function checkMeleeHit(origin, forward, range, halfAngleRad, world, dummies = []) {
-  const end = {
-    x: origin.x + forward.x * range,
-    y: origin.y + forward.y * range,
-    z: origin.z + forward.z * range,
-  };
-  const worldHit = raycastSegmentWorld(origin, end, world, []);
+/** Two-stage melee check: direct torso/head AABB ray first, then close-quarters/cone fallback. */
+export function checkMeleeHit(origin, forward, range, halfAngleRad, world, dummies = EMPTY_ARR) {
+  const segLen = range + 0.35;
+  _endPt.x = origin.x + forward.x * segLen;
+  _endPt.y = origin.y + forward.y * segLen;
+  _endPt.z = origin.z + forward.z * segLen;
   const cosLimit = Math.cos(halfAngleRad);
   let bestDummy = null;
 
   for (let i = 0; i < dummies.length; i++) {
     const d = dummies[i];
     if (!d.alive) continue;
-    const targetY = clamp(origin.y, d.position.y + 0.35, d.position.y + 1.7);
-    const tx = d.position.x, tz = d.position.z;
-    const vx = tx - origin.x, vy = targetY - origin.y, vz = tz - origin.z;
-    const dist = Math.hypot(vx, vy, vz);
-    if (dist > range + 0.42 || dist < 1e-4) continue;
+    const dx = d.position.x, dy = d.position.y, dz = d.position.z;
+    _dummyBox.minX = dx - 0.48; _dummyBox.maxX = dx + 0.48;
+    _dummyBox.minY = dy; _dummyBox.maxY = dy + 1.9;
+    _dummyBox.minZ = dz - 0.48; _dummyBox.maxZ = dz + 0.48;
 
-    const dot = (vx * forward.x + vy * forward.y + vz * forward.z) / dist;
-    if (dot < cosLimit) continue;
+    let hitPt = null, dist = 0;
+    const direct = raycastSegmentAABB(origin, _endPt, _dummyBox, 1);
+    if (direct) {
+      hitPt = direct.point;
+      dist = direct.t * segLen;
+    } else {
+      if (origin.y < dy - 0.5 || origin.y > dy + 2.3) continue;
+      const hDist = Math.hypot(dx - origin.x, dz - origin.z);
+      const aimY = clamp(origin.y + forward.y * hDist, dy + 0.35, dy + 1.72);
+      const vx = dx - origin.x, vy = aimY - origin.y, vz = dz - origin.z;
+      dist = Math.hypot(vx, vy, vz);
+      const dot = dist > 1e-4 ? (vx * forward.x + vy * forward.y + vz * forward.z) / dist : 1;
+      const okClose = dist <= 1.2 && dot > -0.15;
+      const okCone = dist <= range + 0.45 && dot >= cosLimit;
+      if (!okClose && !okCone) continue;
+      hitPt = { x: dx, y: aimY, z: dz };
+    }
 
-    const targetPt = { x: tx, y: targetY, z: tz };
-    if (raycastSegmentWorld(origin, targetPt, world, []) !== null) continue;
+    _candPt.x = hitPt.x; _candPt.y = hitPt.y; _candPt.z = hitPt.z;
+    const wObs = raycastSegmentWorld(origin, _candPt, world, EMPTY_ARR);
+    if (wObs && wObs.t < 0.92) continue;
     if (!bestDummy || dist < bestDummy.distance) {
-      bestDummy = { type: 'dummy', dummy: d, point: targetPt, distance: dist };
+      bestDummy = { type: 'dummy', dummy: d, point: hitPt, distance: dist };
     }
   }
 
   if (bestDummy) return bestDummy;
-  return worldHit || null;
+  _endPt.x = origin.x + forward.x * range;
+  _endPt.y = origin.y + forward.y * range;
+  _endPt.z = origin.z + forward.z * range;
+  return raycastSegmentWorld(origin, _endPt, world, EMPTY_ARR) || null;
 }

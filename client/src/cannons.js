@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { BALLISTIC_FIXED_DT, raycastSegmentWorld } from './physics.js';
 
-export const CANNON_GRAVITY = 19.5;
-export const CANNON_SPEED = 35;
-export const HUMAN_LAUNCH_SPEED = 38.8; // 38.8^2 / 24.0 ≈ 35^2 / 19.5 -> matches gold arc preview!
+const CANNON_GRAVITY = 19.5;
+const CANNON_SPEED = 35;
+const HUMAN_LAUNCH_SPEED = 38.8; // 38.8^2 / 24.0 ≈ 35^2 / 19.5 -> matches gold arc preview!
 const BLAST_RADIUS = 4.2;
 const CANNON_COOLDOWN_SEC = 3.0;
+const _prev = { x: 0, y: 0, z: 0 }, _next = { x: 0, y: 0, z: 0 };
+const _promptOut = { text: '', ready: true, mounted: false };
 
 /** Pooled castle cannons: cannonball fire, human-cannonball self-launch, bursts & arc preview. */
 export function createCannons(scene, camera, arena, player, weapons, network, ui, audio, gadgets) {
@@ -33,7 +35,7 @@ export function createCannons(scene, camera, arena, player, weapons, network, ui
     const c1 = new THREE.Mesh(ballGeo, ballMat); c1.rotation.x = Math.PI * 0.5; g.add(c1);
     g.add(new THREE.Mesh(ballCapGeo, ballMat));
     g.visible = false; scene.add(g);
-    return { mesh: g, active: false, isLocal: false, ownerId: null, cannonId: 0, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
+    return { mesh: g, active: false, isLocal: false, cannonId: 0, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
   });
 
   const burstPool = Array.from({ length: 6 }, () => {
@@ -89,23 +91,26 @@ export function createCannons(scene, camera, arena, player, weapons, network, ui
     if (d < 16) player.addShake(0.48 * (1 - d / 16), 0.28);
   }
 
-  function spawnCannonball(ownerId, cannonId, origin, vel, isLocal) {
+  function spawnCannonball(cannonId, origin, vel, isLocal) {
     if (!origin || !vel) return;
     const b = ballPool.find((x) => !x.active) || ballPool[0];
-    b.active = true; b.isLocal = Boolean(isLocal); b.ownerId = ownerId; b.cannonId = cannonId;
+    b.active = true; b.isLocal = Boolean(isLocal); b.cannonId = cannonId;
     b.pos.x = origin.x; b.pos.y = origin.y; b.pos.z = origin.z;
     b.vel.x = vel.x; b.vel.y = vel.y; b.vel.z = vel.z;
     b.mesh.position.set(origin.x, origin.y, origin.z); b.mesh.visible = true;
   }
 
   function stepCannonballs(fdt) {
+    let anyActive = false;
+    for (let i = 0; i < ballPool.length; i++) if (ballPool[i].active) { anyActive = true; break; }
+    if (!anyActive) return;
     const targets = network.isInMatch() ? network.getRemoteHitboxes() : arena.dummies;
     for (let i = 0; i < ballPool.length; i++) {
       const b = ballPool[i]; if (!b.active) continue;
-      const prev = { x: b.pos.x, y: b.pos.y, z: b.pos.z };
+      _prev.x = b.pos.x; _prev.y = b.pos.y; _prev.z = b.pos.z;
       b.vel.y -= CANNON_GRAVITY * fdt;
-      const next = { x: prev.x + b.vel.x * fdt, y: prev.y + b.vel.y * fdt, z: prev.z + b.vel.z * fdt };
-      const hit = raycastSegmentWorld(prev, next, arena, targets);
+      _next.x = _prev.x + b.vel.x * fdt; _next.y = _prev.y + b.vel.y * fdt; _next.z = _prev.z + b.vel.z * fdt;
+      const hit = raycastSegmentWorld(_prev, _next, arena, targets);
       if (hit) {
         b.active = false; b.mesh.visible = false;
         if (b.isLocal) {
@@ -140,10 +145,10 @@ export function createCannons(scene, camera, arena, player, weapons, network, ui
         }
         continue;
       }
-      b.pos.x = next.x; b.pos.y = next.y; b.pos.z = next.z;
-      b.mesh.position.set(next.x, next.y, next.z);
+      b.pos.x = _next.x; b.pos.y = _next.y; b.pos.z = _next.z;
+      b.mesh.position.set(_next.x, _next.y, _next.z);
       b.mesh.rotation.x += fdt * 7; b.mesh.rotation.y += fdt * 4;
-      if (next.y < arena.killY - 12 || Math.hypot(next.x, next.z) > 130) { b.active = false; b.mesh.visible = false; }
+      if (_next.y < arena.killY - 12 || Math.hypot(_next.x, _next.z) > 130) { b.active = false; b.mesh.visible = false; }
     }
   }
 
@@ -163,7 +168,7 @@ export function createCannons(scene, camera, arena, player, weapons, network, ui
       arena.aimCannon?.(c.id, yaw, elev);
       audio.playCannonFire?.();
       spawnMuzzleBlast(origin);
-      spawnCannonball('solo', c.id, origin, vel, true);
+      spawnCannonball(c.id, origin, vel, true);
     }
     exitCannon(false);
   }
@@ -194,7 +199,7 @@ export function createCannons(scene, camera, arena, player, weapons, network, ui
       if (d.cannonId !== undefined) cannonCooldowns[d.cannonId] = (d.cooldownMs || 3000) / 1000;
       audio.playCannonFire?.();
       spawnMuzzleBlast(d.origin);
-      spawnCannonball(d.ownerId, d.cannonId, d.origin, d.vel, d.ownerId === network.getSelfId());
+      spawnCannonball(d.cannonId, d.origin, d.vel, d.ownerId === network.getSelfId());
     },
     onLaunch: (d) => {
       arena.aimCannon?.(d.cannonId, d.yaw, d.pitch);
@@ -214,7 +219,7 @@ export function createCannons(scene, camera, arena, player, weapons, network, ui
     for (const id in cannonCooldowns) {
       if (cannonCooldowns[id] > 0) cannonCooldowns[id] = Math.max(0, cannonCooldowns[id] - dt);
     }
-    cannonAccum += dt;
+    cannonAccum += Math.min(dt, 0.1);
     while (cannonAccum >= BALLISTIC_FIXED_DT) {
       stepCannonballs(BALLISTIC_FIXED_DT);
       cannonAccum -= BALLISTIC_FIXED_DT;
@@ -244,13 +249,17 @@ export function createCannons(scene, camera, arena, player, weapons, network, ui
         else { arcDots[i].position.set(pt.x, pt.y, pt.z); arcDots[i].visible = true; prev = pt; }
       }
       if (hitPt) { arcRing.position.set(hitPt.x, hitPt.y + 0.08, hitPt.z); arcRing.visible = true; } else arcRing.visible = false;
-      return { text: '[SOL TIK] GÜLLE  •  [SPACE / SAĞ TIK] KENDİNİ FIRLAT  •  [E] ÇIK', ready: true, mounted: true };
+      _promptOut.text = '[SOL TIK] GÜLLE  •  [SPACE / SAĞ TIK] KENDİNİ FIRLAT  •  [E] ÇIK';
+      _promptOut.ready = true; _promptOut.mounted = true;
+      return _promptOut;
     }
     hideArc();
     const nearC = !player.isSpectator() ? arena.getNearbyCannon?.(player.state.position) : null;
     if (!nearC) return null;
     const cd = cannonCooldowns[nearC.id] || 0;
-    return { text: cd > 0 ? `TOP DOLUYOR ${cd.toFixed(1)}s` : '[E] TOPA BİN / KULLAN', ready: cd <= 0, mounted: false };
+    _promptOut.text = cd > 0 ? `TOP DOLUYOR ${cd.toFixed(1)}s` : '[E] TOPA BİN / KULLAN';
+    _promptOut.ready = cd <= 0; _promptOut.mounted = false;
+    return _promptOut;
   }
 
   return {

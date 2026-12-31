@@ -211,20 +211,6 @@ export function resetPlayersForRound(room) {
   return { spawns, pickups, hearts, shield, cannons, logs, flags, weather: room.weather, pavises: room.pavises, bridge: room.bridge, majorBat: room.majorBat };
 }
 
-export function buildStandings(room) {
-  return Array.from(room.players.values())
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      team: p.team,
-      color: p.color,
-      kills: p.kills,
-      deaths: p.deaths,
-      ping: p.ping,
-    }))
-    .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.name.localeCompare(b.name));
-}
-
 export function endMatch(room, winner, io) {
   if (room.status === 'finished') return;
   room.status = 'finished'; room.roundPhase = 'ended'; room.nextRoundAt = 0;
@@ -235,7 +221,7 @@ export function endMatch(room, winner, io) {
   io.to(room.code).emit('match:over', {
     winner: typeof winner === 'string' ? winner : winner?.id || 'draw',
     winnerLabel, mode: room.settings.mode, scores: { ...room.scores },
-    standings: buildStandings(room), top4: buildTop4Showcase(room),
+    top4: buildTop4Showcase(room),
   });
 }
 
@@ -243,7 +229,6 @@ export function evaluateMatchProgress(room, now, io, serializeRoomFn = null) {
   if (room.status !== 'playing') return;
   if (isCsCompetitive(room)) { stepCsMatch(room, now, io, endMatch, serializeRoomFn); return; }
   const mode = getMode(room.settings.mode);
-  const players = Array.from(room.players.values());
 
   // Loot respawn & walk-over pickup checks during active play
   if (room.roundPhase === 'playing' && Array.isArray(room.pickups) && room.pickups.length > 0) {
@@ -258,7 +243,7 @@ export function evaluateMatchProgress(room, now, io, serializeRoomFn = null) {
     if (revived) {
       io.to(room.code).emit('loot:sync', { pickups: room.pickups });
     }
-    for (const p of players) {
+    for (const p of room.players.values()) {
       if (!p.alive) continue;
       if (!p.ownedSlots) p.ownedSlots = new Set();
       for (const pk of room.pickups) {
@@ -289,7 +274,7 @@ export function evaluateMatchProgress(room, now, io, serializeRoomFn = null) {
       }
     }
     if (heartRevived) io.to(room.code).emit('hearts:sync', { hearts: room.hearts });
-    for (const p of players) {
+    for (const p of room.players.values()) {
       if (!p.alive || p.hp >= 100) continue;
       for (const h of room.hearts) {
         if (!h.active || Math.abs(p.y - h.y) > PICKUP_HEIGHT || Math.hypot(p.x - h.x, p.z - h.z) > PICKUP_RADIUS) continue;
@@ -307,7 +292,7 @@ export function evaluateMatchProgress(room, now, io, serializeRoomFn = null) {
       io.to(room.code).emit('shield:sync', { shield: room.shield });
     }
     if (room.shield.active) {
-      for (const p of players) {
+      for (const p of room.players.values()) {
         if (!p.alive || (p.shield || 0) >= MAX_SHIELD) continue;
         if (Math.abs(p.y - room.shield.y) > PICKUP_HEIGHT || Math.hypot(p.x - room.shield.x, p.z - room.shield.z) > PICKUP_RADIUS) continue;
         const gained = Math.min(MAX_SHIELD - (p.shield || 0), SHIELD_AMOUNT);
@@ -321,12 +306,12 @@ export function evaluateMatchProgress(room, now, io, serializeRoomFn = null) {
 
   if (mode.isDuel) {
     if (room.roundPhase === 'playing') {
-      const hasBlue = players.some((p) => p.team === 'blue');
-      const hasRed = players.some((p) => p.team === 'red');
+      let hasBlue = false, hasRed = false, aliveBlue = 0, aliveRed = 0;
+      for (const p of room.players.values()) {
+        if (p.team === 'blue') { hasBlue = true; if (p.alive) aliveBlue += 1; }
+        else if (p.team === 'red') { hasRed = true; if (p.alive) aliveRed += 1; }
+      }
       if (!hasBlue && !hasRed) return;
-
-      const aliveBlue = players.filter((p) => p.team === 'blue' && p.alive).length;
-      const aliveRed = players.filter((p) => p.team === 'red' && p.alive).length;
       if ((hasBlue && aliveBlue === 0) || (hasRed && aliveRed === 0)) {
         let winnerTeam = 'draw';
         if (aliveBlue > 0 && aliveRed === 0) winnerTeam = 'blue';
@@ -351,17 +336,17 @@ export function evaluateMatchProgress(room, now, io, serializeRoomFn = null) {
       room.round += 1;
       room.roundPhase = 'playing';
       room.nextRoundAt = 0;
-      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat } = resetPlayersForRound(room);
-      io.to(room.code).emit('match:roundStart', { round: room.round, spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat, scores: { ...room.scores } });
+      const { spawns, pickups, hearts, shield, flags, weather, pavises, bridge, majorBat } = resetPlayersForRound(room);
+      io.to(room.code).emit('match:roundStart', { round: room.round, spawns, pickups, hearts, shield, flags, weather, pavises, bridge, majorBat, scores: { ...room.scores } });
     }
     return;
   }
 
   // Non-duel (FFA / TDM): handle individual 3s respawns & score victory
-  for (let i = 0; i < players.length; i++) {
-    const p = players[i];
+  let idx = 0;
+  for (const p of room.players.values()) {
     if (!p.alive && p.respawnAt > 0 && now >= p.respawnAt) {
-      const sp = getSpawnPoint(room.settings.mode, p.team, i, room.settings.gameType);
+      const sp = getSpawnPoint(room.settings.mode, p.team, idx, room.settings.gameType);
       p.x = sp.x; p.y = sp.y; p.z = sp.z; p.yaw = sp.yaw; p.pitch = -0.04;
       p.hp = 100; p.shield = 0; p.alive = true; p.respawnAt = 0; p.stunUntil = 0; p.parryUntil = 0;
       p.spawnProtectUntil = now + SPAWN_PROTECT_MS;
@@ -369,21 +354,17 @@ export function evaluateMatchProgress(room, now, io, serializeRoomFn = null) {
       if (room.settings.gameType === 'cs') resetCsPlayerLoadout(p, room.settings.weaponMode);
       else resetPlayerLoadout(p, room.settings.weaponMode);
       io.to(room.code).emit('player:respawn', {
-        playerId: p.id,
-        spawn: sp,
-        shield: 0,
-        protected: true,
-        weaponSlot: p.weaponSlot,
-        ownedSlots: Array.from(p.ownedSlots),
+        playerId: p.id, spawn: sp, shield: 0, protected: true,
+        weaponSlot: p.weaponSlot, ownedSlots: Array.from(p.ownedSlots),
       });
     }
+    idx += 1;
   }
 
   if (mode.isTeam && !mode.isCtf) {
     if (room.scores.blue >= mode.targetScore) endMatch(room, 'blue', io);
     else if (room.scores.red >= mode.targetScore) endMatch(room, 'red', io);
   } else if (!mode.isTeam) {
-    const leader = players.find((p) => p.kills >= mode.targetScore);
-    if (leader) endMatch(room, leader, io);
+    for (const p of room.players.values()) if (p.kills >= mode.targetScore) { endMatch(room, p, io); break; }
   }
 }

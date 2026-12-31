@@ -56,7 +56,8 @@ export function createCsGrenades(scene, csAudio, ui, player) {
     return { group: g, mat, puffs, active: false, t: 0, dur: SMOKE_DURATION, x: 0, y: 0, z: 0 };
   });
 
-  let seq = 0, localFlashStrength = 0;
+  let seq = 0;
+  const _prev = { x: 0, y: 0, z: 0 }, _next = { x: 0, y: 0, z: 0 };
 
   function spawnGrenade({ id, ownerId, kind = 'he', origin, vel }) {
     const n = nadePool.find((x) => !x.active) || nadePool[0];
@@ -103,7 +104,6 @@ export function createCsGrenades(scene, csAudio, ui, player) {
     const dot = ray.forward.x * dx * inv + ray.forward.y * dy * inv + ray.forward.z * dz * inv;
     const distMul = Math.max(0.35, 1 - dist / 26);
     const strength = dot > 0.38 ? Math.min(1, distMul * 1.15) : dot > -0.15 ? distMul * 0.55 : distMul * 0.25;
-    localFlashStrength = Math.max(localFlashStrength, strength);
     csAudio?.playFlashPop?.(strength);
     ui?.triggerCsFlash?.(strength);
   }
@@ -121,21 +121,20 @@ export function createCsGrenades(scene, csAudio, ui, player) {
   }
 
   function resetAll() {
-    localFlashStrength = 0; ui?.triggerCsFlash?.(0);
+    ui?.triggerCsFlash?.(0);
     for (const n of nadePool) { n.active = false; n.mesh.visible = false; }
     for (const b of boomPool) { b.active = false; b.mesh.visible = false; }
     for (const s of smokePool) { s.active = false; s.group.visible = false; }
   }
 
   function update(dt, arena, net, selfId, onSoloHeBoom) {
-    if (localFlashStrength > 0) localFlashStrength = Math.max(0, localFlashStrength - dt * 0.42);
     for (const n of nadePool) {
       if (!n.active) continue;
       n.fuse -= dt;
-      const prev = { x: n.pos.x, y: n.pos.y, z: n.pos.z };
+      _prev.x = n.pos.x; _prev.y = n.pos.y; _prev.z = n.pos.z;
       n.vel.y -= 22.0 * dt;
-      const next = { x: prev.x + n.vel.x * dt, y: prev.y + n.vel.y * dt, z: prev.z + n.vel.z * dt };
-      const hit = raycastSegmentWorld(prev, next, arena, []);
+      _next.x = _prev.x + n.vel.x * dt; _next.y = _prev.y + n.vel.y * dt; _next.z = _prev.z + n.vel.z * dt;
+      const hit = raycastSegmentWorld(_prev, _next, arena, []);
       if (hit) {
         const dot = n.vel.x * hit.normal.x + n.vel.y * hit.normal.y + n.vel.z * hit.normal.z;
         const rest = Math.abs(hit.normal.y) > 0.7 ? 0.36 : 0.48;
@@ -148,7 +147,7 @@ export function createCsGrenades(scene, csAudio, ui, player) {
         n.pos.z = hit.point.z + hit.normal.z * 0.12;
         if (n.bounces++ < 6 && Math.abs(dot) > 1.2) csAudio?.playGrenadeBounce?.();
       } else {
-        n.pos.x = next.x; n.pos.y = next.y; n.pos.z = next.z;
+        n.pos.x = _next.x; n.pos.y = _next.y; n.pos.z = _next.z;
       }
       n.mesh.position.set(n.pos.x, n.pos.y, n.pos.z);
       n.mesh.rotation.x += dt * 10; n.mesh.rotation.z += dt * 7;

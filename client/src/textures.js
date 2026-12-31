@@ -18,14 +18,13 @@ function mkCanvas(size = 128) {
   return c;
 }
 
-function finalize(canvas, rx = 1, ry = 1) {
+function finalize(canvas) {
   if (!canvas) return null;
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(rx, ry);
-  t.needsUpdate = true;
+  t.anisotropy = 4;
   return t;
 }
 
@@ -228,6 +227,5 @@ export function tiledTex(baseTex, rx = 1, ry = 1) {
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx, ry);
-  t.needsUpdate = true;
   return t;
 }

@@ -97,8 +97,7 @@ export function createSettings(player, audio, ui, onCosmeticsChange) {
 
   apply();
   return {
-    open, close, syncTeamSkins,
-    getPrefs: () => ({ ...prefs }),
+    syncTeamSkins,
     applyCosmeticsToServer: (team = activeTeam) => {
       const { hat, skin } = syncTeamSkins(team);
       onCosmeticsChange?.(hat, skin);

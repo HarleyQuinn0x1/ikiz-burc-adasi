@@ -17,11 +17,6 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
   const vmRoot = new THREE.Group(); vmRoot.visible = false; camera.add(vmRoot);
   const M = (c, r = 0.55, m = 0.45, ex = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, flatShading: true, ...ex });
   const mats = {
-    olive: M(0x4b5d3f, 0.78, 0.12), dark: M(0x1f252d, 0.42, 0.72), gunmetal: M(0x52606d, 0.3, 0.85),
-    wood: M(0x9a5b2c, 0.82, 0.06), steel: M(0xe6f0fa, 0.2, 0.9),
-    glass: M(0x38bdf8, 0.12, 0.2, { emissive: 0x0284c7, emissiveIntensity: 0.8 }),
-    he: M(0x4b6344, 0.75, 0.2), flash: M(0xd8dee9, 0.45, 0.55), smoke: M(0x52606d, 0.7, 0.3),
-    red: M(0xe63946, 0.5, 0.1), blue: M(0x38bdf8, 0.4, 0.1), green: M(0x4ade80, 0.5, 0.1),
     tracer: M(0xfff3a6, 0.1, 0, { emissive: 0xffd23f, emissiveIntensity: 1.8, transparent: true, opacity: 0.9, depthWrite: false }),
     muzzle: M(0xffbe3b, 0.1, 0, { emissive: 0xff7b00, emissiveIntensity: 2.0, transparent: true, opacity: 0.92, depthWrite: false }),
     slashTrail: M(0xe8f9ff, 0.2, 0.0, { emissive: 0x4fd2ff, emissiveIntensity: 1.4, transparent: true, opacity: 0, depthWrite: false }),
@@ -30,6 +25,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
   };
   const { knifeVm, knifeTrail, pisVm, pisSlide, smgVm, rifleVm, awpVm, awpBolt, viewmodels, muzzleFlash } = buildCsViewmodels(vmRoot, mats);
   const sparkGeo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+  const _tP0 = new THREE.Vector3(), _tP1 = new THREE.Vector3();
   const sparkPool = Array.from({ length: 16 }, () => {
     const m = new THREE.Mesh(sparkGeo, mats.sparkMetal); m.visible = false; scene.add(m);
     return { mesh: m, active: false, t: 0, dur: 0.34, vx: 0, vy: 0, vz: 0 };
@@ -112,7 +108,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     if (refillAmmo) refillAllAmmo();
     if (typeof weaponSlot === 'number' && ownedSlots.has(weaponSlot)) { activeSlot = weaponSlot; if (weaponSlot <= 4) lastGunSlot = weaponSlot; }
     else if (!ownedSlots.has(activeSlot)) activeSlot = ownedSlots.has(lastGunSlot) ? lastGunSlot : 0;
-    reloadTimer = 0; setScoped(false); applyVis();
+    reloadTimer = 0; fireCd = 0; setScoped(false); applyVis();
   }
 
   function resetLoadout(weaponMode = 'ALL') {
@@ -132,10 +128,10 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
   function spawnTracer(origin, endPoint) {
     if (!origin || !endPoint) return;
     const t = tracerPool.find((x) => !x.active) || tracerPool[0];
-    const p0 = new THREE.Vector3(origin.x, origin.y, origin.z), p1 = new THREE.Vector3(endPoint.x, endPoint.y, endPoint.z);
-    const len = p0.distanceTo(p1); if (len < 0.2) return;
+    _tP0.set(origin.x, origin.y, origin.z); _tP1.set(endPoint.x, endPoint.y, endPoint.z);
+    const len = _tP0.distanceTo(_tP1); if (len < 0.2) return;
     t.active = true; t.t = 0; t.mesh.visible = true;
-    t.mesh.position.copy(p0).lerp(p1, 0.5); t.mesh.lookAt(p1); t.mesh.scale.set(1, 1, len);
+    t.mesh.position.copy(_tP0).lerp(_tP1, 0.5); t.mesh.lookAt(_tP1); t.mesh.scale.set(1, 1, len);
     t.mesh.material.opacity = 0.85;
   }
 
@@ -269,14 +265,22 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     const inspSpin = inspT > 0 ? Math.sin(inspT * Math.PI * 2) * 0.68 : 0;
     const relDrop = reloadTimer > 0 ? -0.18 : 0, ka = knifeAnim > 0 ? Math.sin((knifeAnim / 0.28) * Math.PI) : 0;
     knifeTrail.visible = activeSlot === 0 && ka > 0.25;
-    if (knifeTrail.visible) { mats.slashTrail.opacity = ka * 0.72; knifeTrail.rotation.set(0, 0, -0.3 + ka * 0.9); }
-    knifeVm.position.set(0.24 - ka * 0.16 + sx - inspEnv * 0.12, -0.22 + sy + eqDip + inspEnv * 0.08, -0.36 - ka * 0.2); knifeVm.rotation.set(-0.2 - ka * 0.65 + inspEnv * 0.25, 0.25 + ka * 0.8 + inspSpin * 1.1, 0.2 + inspEnv * 0.55);
-    pisVm.position.set(0.2 + sx - inspEnv * 0.1, -0.17 + sy + relDrop + eqDip + inspEnv * 0.08, -0.4 + recoil * 0.05); pisVm.rotation.set(recoil * 0.12 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.15, 0.03 + inspSpin * 0.9, inspEnv * 0.45); pisSlide.position.z = recoil * 0.05;
-    smgVm.position.set(0.22 + sx - inspEnv * 0.12, -0.19 + sy + relDrop + eqDip + inspEnv * 0.06, -0.36 + recoil * 0.06); smgVm.rotation.set(recoil * 0.09 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.14, 0.04 + inspSpin * 0.85, inspEnv * 0.4);
-    rifleVm.position.set(0.23 + sx - inspEnv * 0.12, -0.2 + sy + relDrop + eqDip + inspEnv * 0.07, -0.32 + recoil * 0.08); rifleVm.rotation.set(recoil * 0.12 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.16, 0.04 + inspSpin * 0.9, inspEnv * 0.42);
-    awpVm.position.set(0.24 + sx - inspEnv * 0.12, -0.2 + sy + relDrop + eqDip + inspEnv * 0.06, -0.32 + recoil * 0.12); awpVm.rotation.set(recoil * 0.18 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.14, 0.04 + inspSpin * 0.72, inspEnv * 0.35);
-    awpBolt.position.z = boltTimer > 0.25 && boltTimer < 0.65 ? 0.12 : -0.02;
-    for (let i = 5; i < 8; i++) { viewmodels[i].position.set(0.24 + sx - inspEnv * 0.1, -0.22 + sy + eqDip + inspEnv * 0.08, -0.46); viewmodels[i].rotation.set(inspEnv * 0.2, inspSpin * 0.9, 0); }
+    if (activeSlot === 0) {
+      if (knifeTrail.visible) { mats.slashTrail.opacity = ka * 0.72; knifeTrail.rotation.set(0, 0, -0.3 + ka * 0.9); }
+      knifeVm.position.set(0.24 - ka * 0.16 + sx - inspEnv * 0.12, -0.22 + sy + eqDip + inspEnv * 0.08, -0.36 - ka * 0.2); knifeVm.rotation.set(-0.2 - ka * 0.65 + inspEnv * 0.25, 0.25 + ka * 0.8 + inspSpin * 1.1, 0.2 + inspEnv * 0.55);
+    } else if (activeSlot === 1) {
+      pisVm.position.set(0.2 + sx - inspEnv * 0.1, -0.17 + sy + relDrop + eqDip + inspEnv * 0.08, -0.4 + recoil * 0.05); pisVm.rotation.set(recoil * 0.12 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.15, 0.03 + inspSpin * 0.9, inspEnv * 0.45); pisSlide.position.z = recoil * 0.05;
+    } else if (activeSlot === 2) {
+      smgVm.position.set(0.22 + sx - inspEnv * 0.12, -0.19 + sy + relDrop + eqDip + inspEnv * 0.06, -0.36 + recoil * 0.06); smgVm.rotation.set(recoil * 0.09 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.14, 0.04 + inspSpin * 0.85, inspEnv * 0.4);
+    } else if (activeSlot === 3) {
+      rifleVm.position.set(0.23 + sx - inspEnv * 0.12, -0.2 + sy + relDrop + eqDip + inspEnv * 0.07, -0.32 + recoil * 0.08); rifleVm.rotation.set(recoil * 0.12 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.16, 0.04 + inspSpin * 0.9, inspEnv * 0.42);
+    } else if (activeSlot === 4) {
+      awpVm.position.set(0.24 + sx - inspEnv * 0.12, -0.2 + sy + relDrop + eqDip + inspEnv * 0.06, -0.32 + recoil * 0.12); awpVm.rotation.set(recoil * 0.18 + (reloadTimer > 0 ? -0.3 : 0) + inspEnv * 0.14, 0.04 + inspSpin * 0.72, inspEnv * 0.35);
+      awpBolt.position.z = boltTimer > 0.25 && boltTimer < 0.65 ? 0.12 : -0.02;
+    } else if (activeSlot >= 5 && activeSlot < 8) {
+      viewmodels[activeSlot].position.set(0.24 + sx - inspEnv * 0.1, -0.22 + sy + eqDip + inspEnv * 0.08, -0.46);
+      viewmodels[activeSlot].rotation.set(inspEnv * 0.2, inspSpin * 0.9, 0);
+    }
     if (muzzleFlash.visible) { muzzleFlash.position.set(activeSlot === 4 ? 0.24 : 0.21, -0.15, activeSlot === 4 ? -1.52 : -1.24); muzzleFlash.rotation.z += dt * 36; }
   }
 
@@ -303,11 +307,16 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
   }
 
   return {
-    setEnabled: (v) => { enabled = Boolean(v); if (!enabled) { setScoped(false); firingHeld = false; } applyVis(); },
+    setEnabled: (v) => {
+      enabled = Boolean(v);
+      blocked = false; fireCd = 0; knifeAnim = 0; firingHeld = false; inspectTimer = 0;
+      if (!enabled) setScoped(false);
+      applyVis();
+    },
     setCombatBlocked: (v) => { blocked = Boolean(v); if (blocked) { setScoped(false); firingHeld = false; } },
-    isEnabled: () => enabled, setNetworkBridge: (n) => { net = n; },
-    syncInventory, resetLoadout, spawnTracer, selectSlot, startPrimary, triggerSecondary, update,
+    setNetworkBridge: (n) => { net = n; },
+    syncInventory, resetLoadout, spawnTracer, update,
     getOwnedSlots: () => Array.from(ownedSlots), getNades: () => ({ ...nades }),
-    getState: () => ({ activeSlot, scoped, reloading: reloadTimer > 0 }),
+    getState: () => ({ activeSlot, scoped, reloading: reloadTimer > 0, swinging: knifeAnim > 0 }),
   };
 }

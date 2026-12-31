@@ -2,9 +2,10 @@ import { HATS, SKINS, TEAM_SKINS, defaultSkinForTeam, pickLobbyEpithet } from '.
 import { serializeCsState } from './csMatch.js';
 import {
   FFA_COLORS,
+  MODES,
   TEAM_COLORS,
+  WEAPON_MODES,
   getMode,
-  getWeaponMode,
   resetPlayersForRound,
 } from './gameModes.js';
 
@@ -56,9 +57,9 @@ function makePlayer(socketId, name, room, team, isHost) {
     kills: 0, deaths: 0, streak: 0, headshots: 0, bestKillDist: 0, taunts: 0, captures: 0, javelinKills: 0,
     hat: 'none', skin: defaultSkinForTeam(mode.isTeam ? team : 'ffa'), epithet: pickLobbyEpithet(room.players.size),
     ping: 0,
-    x: 0, y: 0, z: 0, yaw: 0, pitch: -0.04, onGround: true,
+    x: 0, y: 0, z: 0, yaw: 0, pitch: -0.04,
     hp: 100, shield: 0, spawnProtectUntil: 0, alive: true,
-    weaponSlot: -1, ownedSlots: new Set(), swinging: false, parrying: false, bowCharge: 0,
+    weaponSlot: -1, ownedSlots: new Set(), swinging: false, parrying: false,
     parryUntil: 0, parryStartedAt: 0, parryCooldownUntil: 0, stunUntil: 0, respawnAt: 0,
     burnUntil: 0, burnNextTick: 0, javelinThrownUntil: 0, tauntUntil: 0, tauntCooldownUntil: 0,
     smokeCooldownUntil: 0, paviseCooldownUntil: 0,
@@ -66,10 +67,6 @@ function makePlayer(socketId, name, room, team, isHost) {
     csNades: { he: 0, flash: 0, smoke: 0 }, money: 800, helmet: false, _survivedPrev: false,
     lastAttackerId: null, lastAttackWeapon: null, lastAttackTime: 0,
   };
-}
-
-export function getRoom(code) {
-  return rooms.get(String(code || '').trim()) || null;
 }
 
 export function getRoomBySocket(socketId) {
@@ -161,14 +158,14 @@ export function updateSettings(room, socketId, patch) {
   if (!room || room.hostId !== socketId) return { ok: false, error: 'Sadece oda kurucusu değiştirebilir.' };
   if (room.status !== 'lobby') return { ok: false, error: 'Maç sırasında ayar değiştirilemez.' };
 
-  const modeChanged = patch?.mode && patch.mode !== room.settings.mode;
-  if (patch?.mode && getMode(patch.mode)) {
+  const modeChanged = patch?.mode && MODES[patch.mode] && patch.mode !== room.settings.mode;
+  if (patch?.mode && MODES[patch.mode]) {
     room.settings.mode = patch.mode;
   }
   if (typeof patch?.friendlyFire === 'boolean') {
     room.settings.friendlyFire = patch.friendlyFire;
   }
-  if (patch?.weaponMode && getWeaponMode(patch.weaponMode)) {
+  if (patch?.weaponMode && WEAPON_MODES[patch.weaponMode]) {
     room.settings.weaponMode = patch.weaponMode;
   }
   if (patch?.gameType === 'cs' || patch?.gameType === 'medieval') {
@@ -266,8 +263,8 @@ export function startMatch(room) {
     p.kills = 0; p.deaths = 0; p.streak = 0; p.headshots = 0; p.bestKillDist = 0;
     p.taunts = 0; p.captures = 0; p.javelinKills = 0;
   }
-  const { spawns, pickups, hearts, shield, cannons, logs, flags, weather, pavises, bridge, majorBat, cs } = resetPlayersForRound(room);
-  return { spawns, pickups, hearts, shield, cannons, logs, flags, weather, pavises, bridge, majorBat, cs: cs || null };
+  const { spawns, pickups, hearts, shield, flags, weather, pavises, bridge, majorBat, cs } = resetPlayersForRound(room);
+  return { spawns, pickups, hearts, shield, flags, weather, pavises, bridge, majorBat, cs: cs || null };
 }
 
 export function returnToLobby(room) {
@@ -286,6 +283,7 @@ export function returnToLobby(room) {
   room.pavises = [];
   room.bridge = null;
   room.majorBat = null;
+  room.explodedNades = new Set();
   room.cs = null;
   room.crownPlayerId = null;
   room.weather = 'day';
@@ -295,11 +293,18 @@ export function returnToLobby(room) {
     p.alive = true;
     p.hp = 100;
     p.shield = 0;
+    p.helmet = false;
+    p.money = 0;
+    p.csNades = { he: 0, flash: 0, smoke: 0 };
+    p._survivedPrev = false;
     p.spawnProtectUntil = 0;
     p.weaponSlot = -1;
     p.ownedSlots = new Set();
     p.stunUntil = 0;
     p.parryUntil = 0;
+    p.burnUntil = 0;
+    p.javelinThrownUntil = 0;
+    p.tauntUntil = 0;
     p.respawnAt = 0;
   }
 }
@@ -312,7 +317,6 @@ export function serializeRoom(room) {
     settings: { ...room.settings },
     scores: { ...room.scores },
     round: room.round,
-    roundPhase: room.roundPhase,
     players: Array.from(room.players.values()).map((p) => ({
       id: p.id, name: p.name, team: p.team, color: p.color,
       hat: p.hat || 'none', skin: p.skin || defaultSkinForTeam(p.team), epithet: p.epithet || 'Bela Siken',
@@ -321,46 +325,39 @@ export function serializeRoom(room) {
   };
 }
 
+const r3 = (v) => Math.round((v || 0) * 1000) / 1000;
+
 export function serializeSnapshot(room, now) {
+  const isCs = room.settings.gameType === 'cs';
   const players = [];
   for (const p of room.players.values()) {
-    players.push({
-      id: p.id,
-      name: p.name,
-      team: p.team,
-      color: p.color,
-      x: p.x, y: p.y, z: p.z,
-      yaw: p.yaw, pitch: p.pitch,
-      hp: p.hp,
-      shield: p.shield || 0,
-      helmet: Boolean(p.helmet),
-      money: p.money ?? 800,
-      csNades: p.csNades ? { ...p.csNades } : { he: 0, flash: 0, smoke: 0 },
+    const entry = {
+      id: p.id, name: p.name, team: p.team, color: p.color,
+      x: r3(p.x), y: r3(p.y), z: r3(p.z), yaw: r3(p.yaw),
+      hp: p.hp, shield: p.shield || 0,
       protected: now < (p.spawnProtectUntil || 0),
-      alive: p.alive,
-      weaponSlot: p.weaponSlot,
-      ownedSlots: Array.from(p.ownedSlots || []),
-      swinging: p.swinging,
-      parrying: p.parrying || now <= p.parryUntil,
-      stunned: now < p.stunUntil,
-      burning: now < (p.burnUntil || 0),
-      taunting: now < (p.tauntUntil || 0),
-      carryingFlag: room.flags ? (room.flags.blue.carrierId === p.id ? 'blue' : room.flags.red.carrierId === p.id ? 'red' : null) : null,
-      hat: p.hat || 'none', skin: p.skin || defaultSkinForTeam(p.team), hasCrown: room.crownPlayerId === p.id, streak: p.streak || 0,
-      kills: p.kills,
-      deaths: p.deaths,
-      ping: p.ping,
-    });
+      alive: p.alive, weaponSlot: p.weaponSlot, swinging: p.swinging,
+      hat: p.hat || 'none', skin: p.skin || defaultSkinForTeam(p.team),
+      kills: p.kills, deaths: p.deaths, ping: p.ping,
+    };
+    if (isCs) {
+      entry.helmet = Boolean(p.helmet);
+      entry.money = p.money ?? 800;
+    } else {
+      entry.parrying = p.parrying || now <= p.parryUntil;
+      entry.stunned = now < p.stunUntil;
+      entry.burning = now < (p.burnUntil || 0);
+      entry.taunting = now < (p.tauntUntil || 0);
+      entry.carryingFlag = room.flags ? (room.flags.blue.carrierId === p.id ? 'blue' : room.flags.red.carrierId === p.id ? 'red' : null) : null;
+      entry.hasCrown = room.crownPlayerId === p.id;
+    }
+    players.push(entry);
   }
   return {
-    t: now,
     mode: room.settings.mode,
     round: room.round,
-    roundPhase: room.roundPhase,
     scores: { ...room.scores },
-    weather: room.weather || 'day',
-    crownPlayerId: room.crownPlayerId || null,
-    cs: serializeCsState(room, now),
+    cs: isCs ? serializeCsState(room, now) : null,
     players,
   };
 }

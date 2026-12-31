@@ -72,12 +72,13 @@ export function buildCsViewmodels(vmRoot, baseMats) {
   // 0: Tactical Dagger / Knife
   const knifeVm = new THREE.Group(); vmRoot.add(knifeVm);
   part(knifeVm, cyl(0.02, 0.023, 0.145, 8), pm.leather, 0, -0.075, 0, 0.12);
-  for (let i = 0; i < 4; i++) part(knifeVm, cyl(0.0235, 0.0235, 0.01, 8), pm.dark, 0, -0.125 + i * 0.032, 0.008 - i * 0.004, 0.12);
+  const kRing = cyl(0.0235, 0.0235, 0.01, 8), kTooth = box(0.012, 0.016, 0.012);
+  for (let i = 0; i < 4; i++) part(knifeVm, kRing, pm.dark, 0, -0.125 + i * 0.032, 0.008 - i * 0.004, 0.12);
   part(knifeVm, cyl(0.024, 0.014, 0.032, 6), pm.gunmetal, 0, -0.16, 0.014, 0.12);
   part(knifeVm, box(0.095, 0.022, 0.032), pm.gunmetal, 0, 0, 0.004);
   part(knifeVm, extra.knife.blade, pm.steel, 0, 0.008, 0, -0.08, Math.PI * 0.5);
   part(knifeVm, extra.knife.edge, pm.edge, 0, 0.008, 0, -0.08, Math.PI * 0.5);
-  for (let i = 0; i < 3; i++) part(knifeVm, box(0.012, 0.016, 0.012), pm.dark, 0, 0.04 + i * 0.028, 0.022, -0.08);
+  for (let i = 0; i < 3; i++) part(knifeVm, kTooth, pm.dark, 0, 0.04 + i * 0.028, 0.022, -0.08);
   const knifeTrail = new THREE.Group(); knifeTrail.visible = false; vmRoot.add(knifeTrail);
   part(knifeTrail, extra.arc, baseMats.slashTrail || pm.edge, 0.02, -0.02, -0.45, Math.PI * 0.5, 0.12, -0.45);
 
@@ -87,10 +88,11 @@ export function buildCsViewmodels(vmRoot, baseMats) {
   part(pisSlide, box(0.052, 0.056, 0.34), pm.gunmetal, 0, 0.042, -0.14);
   part(pisSlide, box(0.044, 0.014, 0.335), pm.steel, 0, 0.071, -0.14);
   part(pisSlide, box(0.026, 0.022, 0.068), pm.dark, 0.018, 0.056, -0.11);
-  for (let i = 0; i < 4; i++) part(pisSlide, box(0.055, 0.036, 0.007), pm.dark, 0, 0.042, -0.02 - i * 0.016);
+  const pSerr = box(0.055, 0.036, 0.007), pRearS = box(0.01, 0.014, 0.012);
+  for (let i = 0; i < 4; i++) part(pisSlide, pSerr, pm.dark, 0, 0.042, -0.02 - i * 0.016);
   part(pisSlide, box(0.012, 0.014, 0.012), pm.sightGreen, 0, 0.084, -0.295);
-  part(pisSlide, box(0.01, 0.014, 0.012), pm.sightGreen, -0.014, 0.084, 0.012);
-  part(pisSlide, box(0.01, 0.014, 0.012), pm.sightGreen, 0.014, 0.084, 0.012);
+  part(pisSlide, pRearS, pm.sightGreen, -0.014, 0.084, 0.012);
+  part(pisSlide, pRearS, pm.sightGreen, 0.014, 0.084, 0.012);
   part(pisVm, cyl(0.011, 0.011, 0.05, 8), pm.dark, 0, 0.042, -0.32, Math.PI * 0.5);
   part(pisVm, box(0.046, 0.044, 0.29), pm.polymer, 0, -0.006, -0.105);
   part(pisVm, box(0.04, 0.014, 0.09), pm.dark, 0, -0.03, -0.2);
@@ -104,24 +106,22 @@ export function buildCsViewmodels(vmRoot, baseMats) {
   const smgVm = new THREE.Group(); vmRoot.add(smgVm);
   part(smgVm, box(0.076, 0.105, 0.48), pm.dark, 0, 0, -0.16);
   part(smgVm, box(0.05, 0.014, 0.42), pm.gunmetal, 0, 0.06, -0.15);
-  // Open reflex red-dot optic
+  const smgOptW = box(0.008, 0.044, 0.046), smgRib = box(0.048, 0.012, 0.064), smgWire = box(0.014, 0.018, 0.22);
   part(smgVm, box(0.048, 0.02, 0.07), pm.dark, 0, 0.075, -0.13);
-  part(smgVm, box(0.008, 0.044, 0.046), pm.dark, -0.022, 0.104, -0.13);
-  part(smgVm, box(0.008, 0.044, 0.046), pm.dark, 0.022, 0.104, -0.13);
+  part(smgVm, smgOptW, pm.dark, -0.022, 0.104, -0.13);
+  part(smgVm, smgOptW, pm.dark, 0.022, 0.104, -0.13);
   part(smgVm, box(0.046, 0.008, 0.046), pm.dark, 0, 0.124, -0.13);
   part(smgVm, box(0.038, 0.038, 0.005), pm.glass, 0, 0.102, -0.135);
   part(smgVm, box(0.006, 0.006, 0.006), pm.redDot, 0, 0.102, -0.13);
-  // Perforated barrel shroud & muzzle
   part(smgVm, cyl(0.028, 0.03, 0.19, 8), pm.gunmetal, 0, 0.01, -0.45, Math.PI * 0.5);
   part(smgVm, cyl(0.017, 0.018, 0.16, 8), pm.dark, 0, 0.01, -0.57, Math.PI * 0.5);
   part(smgVm, cyl(0.022, 0.022, 0.045, 8), pm.steel, 0, 0.01, -0.64, Math.PI * 0.5);
-  // Vertical foregrip, ribbed mag & collapsible stock
   part(smgVm, cyl(0.018, 0.02, 0.11, 7), pm.polymer, 0, -0.095, -0.34, 0.06);
   part(smgVm, box(0.044, 0.21, 0.06), pm.gunmetal, 0, -0.145, -0.22, 0.15);
-  for (let i = 0; i < 3; i++) part(smgVm, box(0.048, 0.012, 0.064), pm.dark, 0, -0.1 - i * 0.048, -0.215 - i * 0.007, 0.15);
+  for (let i = 0; i < 3; i++) part(smgVm, smgRib, pm.dark, 0, -0.1 - i * 0.048, -0.215 - i * 0.007, 0.15);
   part(smgVm, box(0.048, 0.14, 0.058), pm.leather, 0, -0.11, 0.02, -0.18);
-  part(smgVm, box(0.014, 0.018, 0.22), pm.gunmetal, -0.032, 0.01, 0.18);
-  part(smgVm, box(0.014, 0.018, 0.22), pm.gunmetal, 0.032, 0.01, 0.18);
+  part(smgVm, smgWire, pm.gunmetal, -0.032, 0.01, 0.18);
+  part(smgVm, smgWire, pm.gunmetal, 0.032, 0.01, 0.18);
   part(smgVm, box(0.072, 0.12, 0.022), pm.polymer, 0, -0.015, 0.29);
 
   // 3: AK-47 Rifle (wood stock/handguards, gas tube, front sight tower, rear leaf sight, banana mag)
@@ -162,12 +162,12 @@ export function buildCsViewmodels(vmRoot, baseMats) {
   part(awpVm, cyl(0.019, 0.024, 0.72, 8), pm.dark, 0, 0.026, -0.8, Math.PI * 0.5);
   part(awpVm, cyl(0.023, 0.023, 0.025, 8), pm.gunmetal, 0, 0.026, -0.56, Math.PI * 0.5);
   part(awpVm, box(0.056, 0.046, 0.105), pm.gunmetal, 0, 0.026, -1.18);
-  part(awpVm, cyl(0.011, 0.011, 0.26, 6), pm.dark, -0.048, -0.048, -0.6, Math.PI * 0.5, 0, -0.06);
-  part(awpVm, cyl(0.011, 0.011, 0.26, 6), pm.dark, 0.048, -0.048, -0.6, Math.PI * 0.5, 0, 0.06);
-  // Scope rail, twin rings, multi-stage optic & blue lens
+  const bipodG = cyl(0.011, 0.011, 0.26, 6), sRingG = box(0.054, 0.056, 0.026);
+  part(awpVm, bipodG, pm.dark, -0.048, -0.048, -0.6, Math.PI * 0.5, 0, -0.06);
+  part(awpVm, bipodG, pm.dark, 0.048, -0.048, -0.6, Math.PI * 0.5, 0, 0.06);
   part(awpVm, box(0.042, 0.018, 0.34), pm.dark, 0, 0.044, -0.17);
-  part(awpVm, box(0.054, 0.056, 0.026), pm.gunmetal, 0, 0.08, -0.24);
-  part(awpVm, box(0.054, 0.056, 0.026), pm.gunmetal, 0, 0.08, -0.1);
+  part(awpVm, sRingG, pm.gunmetal, 0, 0.08, -0.24);
+  part(awpVm, sRingG, pm.gunmetal, 0, 0.08, -0.1);
   part(awpVm, cyl(0.026, 0.026, 0.24, 10), pm.dark, 0, 0.105, -0.15, Math.PI * 0.5);
   part(awpVm, cyl(0.038, 0.028, 0.11, 10), pm.dark, 0, 0.105, -0.32, Math.PI * 0.5);
   part(awpVm, cyl(0.042, 0.042, 0.05, 10), pm.gunmetal, 0, 0.105, -0.39, Math.PI * 0.5);
@@ -178,16 +178,17 @@ export function buildCsViewmodels(vmRoot, baseMats) {
   part(awpBolt, box(0.068, 0.018, 0.018), pm.steel, 0.02, 0, 0);
   part(awpBolt, new THREE.SphereGeometry(0.018, 8, 6), pm.dark, 0.058, -0.01, 0);
 
-  // 5/6/7: Detailed Grenades (colored band, ridges, fuse collar, spoon lever, pull-pin ring)
+  // 5/6/7: Shared-geometry Grenades (colored band, ridges, fuse collar, spoon lever, pull-pin ring)
+  const nG = {
+    body: cyl(0.052, 0.05, 0.145, 10), band: cyl(0.056, 0.056, 0.032, 10), ridge: cyl(0.054, 0.054, 0.012, 10),
+    fuse: cyl(0.022, 0.028, 0.034, 8), spoon: box(0.02, 0.11, 0.014), pin: new THREE.TorusGeometry(0.018, 0.004, 6, 12),
+  };
   const mkNadeVm = (bm, bd) => {
     const g = new THREE.Group(); vmRoot.add(g);
-    part(g, cyl(0.052, 0.05, 0.145, 10), bm, 0, 0, 0);
-    part(g, cyl(0.056, 0.056, 0.032, 10), bd, 0, 0.01, 0);
-    part(g, cyl(0.054, 0.054, 0.012, 10), pm.dark, 0, -0.045, 0);
-    part(g, cyl(0.054, 0.054, 0.012, 10), pm.dark, 0, 0.05, 0);
-    part(g, cyl(0.022, 0.028, 0.034, 8), pm.gunmetal, 0, 0.088, 0);
-    part(g, box(0.02, 0.11, 0.014), pm.steel, 0.052, 0.035, 0, 0, 0, -0.14);
-    part(g, new THREE.TorusGeometry(0.018, 0.004, 6, 12), pm.brass, -0.028, 0.095, 0.018, 0, 0.4);
+    part(g, nG.body, bm, 0, 0, 0); part(g, nG.band, bd, 0, 0.01, 0);
+    part(g, nG.ridge, pm.dark, 0, -0.045, 0); part(g, nG.ridge, pm.dark, 0, 0.05, 0);
+    part(g, nG.fuse, pm.gunmetal, 0, 0.088, 0); part(g, nG.spoon, pm.steel, 0.052, 0.035, 0, 0, 0, -0.14);
+    part(g, nG.pin, pm.brass, -0.028, 0.095, 0.018, 0, 0.4);
     return g;
   };
   const viewmodels = [

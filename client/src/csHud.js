@@ -5,7 +5,9 @@ export function createCsHud() {
   const csScopeEl = $('cs-scope'), csFlashEl = $('cs-flash-overlay');
   const csGunEl = $('cs-gun-name'), csAmmoEl = $('cs-ammo-text'), csRelEl = $('cs-reload-hint');
   const csSlots = Array.from(document.querySelectorAll('#cs-weapon-bar .cs-slot'));
-  let flashFadeTimer = null;
+  const csSlotLabels = csSlots.map((el) => el.querySelector('span'));
+  const BASE_LABELS = ['Bıçak', 'Tabanca', 'SMG', 'Tüfek', 'AWP'];
+  let flashFadeTimer = null, lastSig = '';
 
   function reset() {
     csScopeEl?.classList.add('hidden');
@@ -36,18 +38,22 @@ export function createCsHud() {
 
   function update(st) {
     if (!st) return;
+    const he = st.nades?.he ?? 0, fl = st.nades?.flash ?? 0, sm = st.nades?.smoke ?? 0;
+    const ownMask = (st.owned || [0]).reduce((m, s) => m | (1 << s), 0);
+    const sig = `${st.activeSlot}|${st.name}|${st.mag}|${st.res}|${st.reloading ? 1 : 0}|${he}|${fl}|${sm}|${ownMask}`;
+    if (sig === lastSig) return;
+    lastSig = sig;
     if (csGunEl) csGunEl.textContent = st.name || '';
     if (csAmmoEl) csAmmoEl.textContent = st.res !== null ? `${st.mag} / ${st.res}` : `${st.mag}`;
     if (csRelEl) csRelEl.textContent = st.reloading ? 'DOLDURULUYOR...' : (st.res !== null && st.mag <= 0 ? '[R] DOLDUR' : '');
-    const owned = new Set(st.owned || [0]);
-    const lbls = ['Bıçak', 'Tabanca', 'SMG', 'Tüfek', 'AWP', `HE (${st.nades?.he ?? 0})`, `Flaş (${st.nades?.flash ?? 0})`, `Sis (${st.nades?.smoke ?? 0})`];
-    csSlots.forEach((el, i) => {
-      const sp = el.querySelector('span');
-      if (sp) sp.textContent = lbls[i];
+    for (let i = 0; i < csSlots.length; i++) {
+      const sp = csSlotLabels[i];
+      if (sp) sp.textContent = i < 5 ? BASE_LABELS[i] : i === 5 ? `HE (${he})` : i === 6 ? `Flaş (${fl})` : `Sis (${sm})`;
+      const el = csSlots[i];
       el.classList.toggle('active', i === st.activeSlot);
-      el.classList.toggle('unowned', !owned.has(i));
-      el.classList.toggle('empty', i >= 5 && (st.nades?.[['he', 'flash', 'smoke'][i - 5]] ?? 0) <= 0);
-    });
+      el.classList.toggle('unowned', (ownMask & (1 << i)) === 0);
+      el.classList.toggle('empty', (i === 5 && he <= 0) || (i === 6 && fl <= 0) || (i === 7 && sm <= 0));
+    }
   }
 
   return { reset, setScope, triggerFlash, update };

@@ -23,7 +23,6 @@ export const LOBBY_EPITHETS = [
 ];
 
 export const SMOKE_COOLDOWN_MS = 16000;
-export const SMOKE_DURATION_MS = 8000;
 export const PAVISE_COOLDOWN_MS = 14000;
 export const PAVISE_MAX_HP = 120;
 export const PAVISE_LIFETIME_MS = 5000;
@@ -69,7 +68,7 @@ export function initRoomTactics(room, now) {
 }
 
 export function handleSmokeThrow(room, player, payload, now, io) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   if (!player || !player.alive || now < player.stunUntil) return { ok: false };
   if (now < (player.smokeCooldownUntil || 0)) {
     return { ok: false, reason: 'cooldown', cooldownMs: player.smokeCooldownUntil - now };
@@ -89,7 +88,7 @@ export function handleSmokeThrow(room, player, payload, now, io) {
 }
 
 export function handlePavisePlace(room, player, payload, now, io) {
-  if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || room.roundPhase !== 'playing') return { ok: false };
   if (!player || !player.alive || now < player.stunUntil) return { ok: false };
   if (now < (player.paviseCooldownUntil || 0)) {
     return { ok: false, reason: 'cooldown', cooldownMs: player.paviseCooldownUntil - now };
@@ -128,8 +127,8 @@ export function stepRoomPavises(room, now, io) {
   if (removed) io.to(room.code).emit('combat:paviseSync', { pavises: room.pavises });
 }
 
-export function handlePaviseHit(room, attacker, payload, now, io) {
-  if (!room || room.status !== 'playing' || !Array.isArray(room.pavises)) return { ok: false };
+export function handlePaviseHit(room, _attacker, payload, _now, io) {
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || !Array.isArray(room.pavises)) return { ok: false };
   const idx = room.pavises.findIndex((p) => p.id === payload?.paviseId);
   if (idx === -1) return { ok: false, reason: 'not_found' };
   const pv = room.pavises[idx];
@@ -148,11 +147,13 @@ export function handlePaviseHit(room, attacker, payload, now, io) {
 export function stepRoomBridge(room, now, io) {
   if (!room || room.status !== 'playing' || room.roundPhase !== 'playing' || !Array.isArray(room.bridge)) return;
   let dirty = false;
-  const players = Array.from(room.players.values());
   for (let i = 0; i < room.bridge.length; i++) {
     const t = room.bridge[i];
     if (t.state === 'intact') {
-      const stepped = players.some((p) => p.alive && p.y >= -0.3 && p.y <= 0.45 && p.x >= t.minX - 0.35 && p.x <= t.maxX + 0.35 && p.z >= t.minZ - 0.35 && p.z <= t.maxZ + 0.35);
+      let stepped = false;
+      for (const p of room.players.values()) {
+        if (p.alive && p.y >= -0.3 && p.y <= 0.45 && p.x >= t.minX - 0.35 && p.x <= t.maxX + 0.35 && p.z >= t.minZ - 0.35 && p.z <= t.maxZ + 0.35) { stepped = true; break; }
+      }
       if (stepped) { t.state = 'shaking'; t.changeAt = now + BRIDGE_FALL_DELAY_MS; dirty = true; }
     } else if (t.state === 'shaking' && now >= t.changeAt) {
       t.state = 'fallen'; t.changeAt = now + BRIDGE_RESPAWN_MS; dirty = true;

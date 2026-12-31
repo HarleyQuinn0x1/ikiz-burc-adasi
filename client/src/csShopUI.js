@@ -56,11 +56,17 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
   let buyOpen = false, csModeActive = false, soloMode = false;
   let money = 800, helmet = false, canBuyNow = true, lastPhase = '';
   let csState = null, myTeam = 'blue', myId = null;
+  let shopBuilt = false, lastMoneyStr = '', lastHelmet = null, lastTopSig = '', lastSideSig = '', lastBuyHint = '';
+  const cardRefs = [];
 
   function renderMoney() {
-    if (moneyValEl) moneyValEl.textContent = fmtMoney(money);
-    if (buyMoneyEl) buyMoneyEl.textContent = fmtMoney(money);
-    helmetIconEl?.classList.toggle('hidden', !helmet);
+    const ms = fmtMoney(money);
+    if (ms !== lastMoneyStr) {
+      lastMoneyStr = ms;
+      if (moneyValEl) moneyValEl.textContent = ms;
+      if (buyMoneyEl) buyMoneyEl.textContent = ms;
+    }
+    if (helmet !== lastHelmet) { lastHelmet = helmet; helmetIconEl?.classList.toggle('hidden', !helmet); }
   }
 
   function isItemOwned(it) {
@@ -73,33 +79,46 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
     return owned.has(it.slot);
   }
 
-  function renderShop() {
-    if (!buyGridEl) return;
-    const locked = !canBuyNow;
-    if (buyHintEl) {
-      buyHintEl.textContent = locked ? 'Satın Alma Kapalı (Sadece Hazırlık / İlk 15sn Spawn)' : 'B veya ESC ile kapat';
-      buyHintEl.classList.toggle('locked', locked);
-    }
+  function buildShopCards() {
+    if (!buyGridEl || shopBuilt) return;
+    shopBuilt = true;
     buyGridEl.innerHTML = SHOP_SECTIONS.map((sec) => `
       <div class="cs-buy-sec">
         <div class="cs-buy-sec-title">${sec.title}</div>
         <div class="cs-buy-cards">
-          ${sec.items.map((it) => {
-            const owned = isItemOwned(it), afford = money >= it.price;
-            const dis = locked || owned || !afford;
-            const sub = owned ? 'MEVCUT' : fmtMoney(it.price);
-            return `<button type="button" class="cs-item ${owned ? 'owned' : ''} ${!afford && !owned ? 'poor' : ''}" data-item="${it.id}" ${dis ? 'disabled' : ''}>
-              <div class="cs-item-head"><span>${it.name}</span><strong class="${owned ? 'tag-own' : ''}">${sub}</strong></div>
+          ${sec.items.map((it) => `<button type="button" class="cs-item" data-item="${it.id}">
+              <div class="cs-item-head"><span>${it.name}</span><strong class="cs-item-price"></strong></div>
               <div class="cs-item-desc">${it.desc}</div>
               <div class="cs-stat-row"><small>GÜÇ</small><div class="cs-stat-bar"><i style="width:${it.dmg}%"></i></div></div>
               <div class="cs-stat-row"><small>HIZ</small><div class="cs-stat-bar spd"><i style="width:${it.spd}%"></i></div></div>
-            </button>`;
-          }).join('')}
+            </button>`).join('')}
         </div>
       </div>`).join('');
-    buyGridEl.querySelectorAll('.cs-item').forEach((btn) => {
-      btn.addEventListener('click', () => buyItem(btn.dataset.item));
+    const allItems = SHOP_SECTIONS.flatMap((s) => s.items);
+    buyGridEl.querySelectorAll('.cs-item').forEach((btn, i) => {
+      const it = allItems[i];
+      btn.addEventListener('click', () => buyItem(it.id));
+      cardRefs.push({ it, btn, priceEl: btn.querySelector('.cs-item-price'), sig: '' });
     });
+  }
+
+  function renderShop() {
+    if (!buyGridEl) return;
+    buildShopCards();
+    const locked = !canBuyNow;
+    const hint = locked ? 'Satın Alma Kapalı (Sadece Hazırlık / İlk 15sn Spawn)' : 'B veya ESC ile kapat';
+    if (buyHintEl && hint !== lastBuyHint) { lastBuyHint = hint; buyHintEl.textContent = hint; buyHintEl.classList.toggle('locked', locked); }
+    for (let i = 0; i < cardRefs.length; i++) {
+      const c = cardRefs[i], owned = isItemOwned(c.it), afford = money >= c.it.price, dis = locked || owned || !afford;
+      const sig = `${owned ? 1 : 0}|${afford ? 1 : 0}|${dis ? 1 : 0}`;
+      if (sig === c.sig) continue;
+      c.sig = sig;
+      c.btn.disabled = dis;
+      c.btn.classList.toggle('owned', owned);
+      c.btn.classList.toggle('poor', !afford && !owned);
+      c.priceEl.textContent = owned ? 'MEVCUT' : fmtMoney(c.it.price);
+      c.priceEl.classList.toggle('tag-own', owned);
+    }
   }
 
   async function buyItem(itemId) {
@@ -155,18 +174,24 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
 
   function updateSideSelectUI() {
     const active = csModeActive && csState?.phase === 'SIDE_SELECT' && ui.getActiveScreen() === 'playing';
-    sideEl?.classList.toggle('hidden', !active);
-    sideEl?.classList.toggle('active', active);
-    if (!active) return;
-    closeBuyMenu(false);
-    if (document.pointerLockElement) document.exitPointerLock?.();
+    if (!active) {
+      if (lastSideSig !== 'off') { lastSideSig = 'off'; sideEl?.classList.add('hidden'); sideEl?.classList.remove('active'); }
+      return;
+    }
     const isWinner = myTeam && csState.knifeWinnerTeam === myTeam;
+    const votes = Object.values(csState.sideVotes || {});
+    const vj = votes.filter((v) => v === 'jandarma').length, vk = votes.filter((v) => v === 'karaci').length;
+    const sec = Math.max(0, Math.ceil((csState.timeLeftMs || 0) / 1000));
+    const sig = `${isWinner ? 1 : 0}|${vj}|${vk}|${sec}`;
+    if (lastSideSig === sig) return;
+    const wasOff = lastSideSig === 'off' || !lastSideSig;
+    lastSideSig = sig;
+    if (wasOff) { sideEl?.classList.remove('hidden'); sideEl?.classList.add('active'); closeBuyMenu(false); if (document.pointerLockElement) document.exitPointerLock?.(); }
     if (btnJandarma) btnJandarma.disabled = !isWinner;
     if (btnKaraci) btnKaraci.disabled = !isWinner;
-    const votes = Object.values(csState.sideVotes || {});
-    if (votesJEl) votesJEl.textContent = `${votes.filter((v) => v === 'jandarma').length} oy`;
-    if (votesKEl) votesKEl.textContent = `${votes.filter((v) => v === 'karaci').length} oy`;
-    if (sideTimerEl) sideTimerEl.textContent = `${Math.max(0, Math.ceil((csState.timeLeftMs || 0) / 1000))}s`;
+    if (votesJEl) votesJEl.textContent = `${vj} oy`;
+    if (votesKEl) votesKEl.textContent = `${vk} oy`;
+    if (sideTimerEl) sideTimerEl.textContent = `${sec}s`;
     if (sideStatusEl) {
       sideStatusEl.textContent = isWinner
         ? 'BIÇAK TURUNU KAZANDINIZ! Başlangıç tarafını seçin:'
@@ -176,26 +201,33 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
 
   function updateTopHud(scores) {
     const show = csModeActive && !soloMode && Boolean(csState) && ui.getActiveScreen() === 'playing';
+    const showMoney = csModeActive && ui.getActiveScreen() === 'playing';
     topHudEl?.classList.toggle('hidden', !show);
-    moneyPillEl?.classList.toggle('hidden', !(csModeActive && ui.getActiveScreen() === 'playing'));
-    if (!show) return;
+    moneyPillEl?.classList.toggle('hidden', !showMoney);
+    if (!show) { lastTopSig = ''; return; }
+    const tm = csState.timeLeftMs > 0 ? fmtTime(csState.timeLeftMs) : '--:--';
+    const sig = `${scores?.blue ?? 0}|${scores?.red ?? 0}|${csState.phase}|${csState.round || 1}|${tm}`;
+    if (sig === lastTopSig) return;
+    lastTopSig = sig;
     if (topJEl) topJEl.textContent = String(scores?.blue ?? 0);
     if (topKEl) topKEl.textContent = String(scores?.red ?? 0);
     if (topRoundEl) topRoundEl.textContent = csState.phase === 'KNIFE_ROUND' ? 'BIÇAK' : `TUR ${csState.round || 1}/${csState.maxRounds || 12}`;
     if (topPhaseEl) topPhaseEl.textContent = PHASE_LABELS[csState.phase] || csState.phase;
-    if (topTimerEl) topTimerEl.textContent = csState.timeLeftMs > 0 ? fmtTime(csState.timeLeftMs) : '--:--';
+    if (topTimerEl) topTimerEl.textContent = tm;
   }
 
   function applyCsSnapshot({ cs, scores, me, selfId }) {
     if (!cs) { csState = null; canBuyNow = true; topHudEl?.classList.add('hidden'); sideEl?.classList.add('hidden'); moneyPillEl?.classList.toggle('hidden', !(csModeActive && soloMode && ui.getActiveScreen() === 'playing')); return; }
-    csState = cs; myId = selfId; if (me?.team) myTeam = me.team;
-    if (typeof me?.money === 'number') money = me.money;
-    helmet = Boolean(me?.helmet);
+    csState = cs; if (selfId) myId = selfId; if (me?.team) myTeam = me.team;
+    if (me) {
+      if (typeof me.money === 'number') money = me.money;
+      helmet = Boolean(me.helmet);
+      const inSpawn = myTeam === 'blue' ? player.state.position.z <= -13.5 : player.state.position.z >= 13.5;
+      canBuyNow = Boolean(me.alive) && (cs.phase === 'FREEZE_TIME' || (cs.phase === 'LIVE' && (cs.buyWindowLeftMs || 0) > 0 && inSpawn));
+    }
     const frozen = ['SIDE_SELECT', 'FREEZE_TIME', 'HALFTIME_SWAP'].includes(cs.phase);
     player.setFrozen?.(frozen);
     player.setMaxShield?.(100);
-    const inSpawn = myTeam === 'blue' ? player.state.position.z <= -13.5 : player.state.position.z >= 13.5;
-    canBuyNow = Boolean(me?.alive) && (cs.phase === 'FREEZE_TIME' || (cs.phase === 'LIVE' && (cs.buyWindowLeftMs || 0) > 0 && inSpawn));
     csWeapons.setCombatBlocked?.(frozen || buyOpen || cs.phase === 'SIDE_SELECT' || cs.phase === 'HALFTIME_SWAP');
     if (cs.phase !== lastPhase) {
       if (cs.phase === 'KNIFE_ROUND') ui.setRoundBanner?.('🔪 BIÇAK TURU — Kazanan tarafı seçer!', 2800);
@@ -209,15 +241,19 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
   }
 
   function enterSoloCs() {
-    csModeActive = true; soloMode = true; csState = null; money = 10000; helmet = false; canBuyNow = true; lastPhase = '';
-    player.setMaxShield?.(100); player.setFrozen?.(false);
+    csModeActive = true; soloMode = true; csState = null; money = 10000; helmet = false; canBuyNow = true; lastPhase = ''; lastTopSig = ''; lastSideSig = '';
+    player.setMaxShield?.(100); player.setFrozen?.(false); csWeapons.setCombatBlocked?.(false);
     renderMoney(); topHudEl?.classList.add('hidden'); sideEl?.classList.add('hidden');
     moneyPillEl?.classList.remove('hidden');
   }
 
   function setOnlineCsActive(on) {
-    csModeActive = Boolean(on); soloMode = false; lastPhase = '';
-    if (!on) { closeBuyMenu(false); csState = null; player.setFrozen?.(false); player.setMaxShield?.(50); topHudEl?.classList.add('hidden'); sideEl?.classList.add('hidden'); moneyPillEl?.classList.add('hidden'); }
+    csModeActive = Boolean(on); soloMode = false; lastPhase = ''; lastTopSig = ''; lastSideSig = '';
+    if (!on) {
+      closeBuyMenu(false); csState = null;
+      csWeapons.setCombatBlocked?.(false); player.setFrozen?.(false); player.setMaxShield?.(50);
+      topHudEl?.classList.add('hidden'); sideEl?.classList.add('hidden'); moneyPillEl?.classList.add('hidden');
+    }
   }
 
   function onRoundEnd(data) {
@@ -239,7 +275,7 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
   }
 
   return {
-    toggleBuyMenu, openBuyMenu, closeBuyMenu, isBuyOpen: () => buyOpen,
+    toggleBuyMenu, closeBuyMenu, isBuyOpen: () => buyOpen,
     enterSoloCs, setOnlineCsActive, applyCsSnapshot, onRoundEnd, onInvSync,
     onSideVotes: (d) => { if (csState && d?.sideVotes) { csState.sideVotes = d.sideVotes; if (d.cs) csState.timeLeftMs = d.cs.timeLeftMs; updateSideSelectUI(); } },
   };

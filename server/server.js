@@ -26,7 +26,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-31-v15';
+const MAP_VERSION = '2026-12-31-v16';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -80,7 +80,7 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       if (remaining) {
         broadcastRoom(remaining);
         if (remaining.status === 'playing') {
-          evaluateMatchProgress(remaining, Date.now(), io);
+          evaluateMatchProgress(remaining, Date.now(), io, serializeRoom);
         }
       }
       ack?.({ ok: true });
@@ -117,28 +117,24 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       ack?.(res);
     });
 
+    const broadcastMatchStart = (room) => {
+      const { spawns, pickups, hearts, shield, flags, weather, pavises, bridge, majorBat, cs } = startMatch(room);
+      broadcastRoom(room);
+      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, flags, weather, pavises, bridge, majorBat, cs });
+    };
+
     socket.on('room:startMatch', (ack) => {
       const room = getRoomBySocket(socket.id);
       const check = canStartMatch(room, socket.id);
-      if (!check.ok) {
-        ack?.(check);
-        return;
-      }
-      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat, cs } = startMatch(room);
-      broadcastRoom(room);
-      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat, cs });
+      if (!check.ok) { ack?.(check); return; }
+      broadcastMatchStart(room);
       ack?.({ ok: true });
     });
 
     socket.on('room:rematch', (ack) => {
       const room = getRoomBySocket(socket.id);
-      if (!room || room.hostId !== socket.id) {
-        ack?.({ ok: false, error: 'Sadece oda kurucusu yeniden başlatabilir.' });
-        return;
-      }
-      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat, cs } = startMatch(room);
-      broadcastRoom(room);
-      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat, cs });
+      if (!room || room.hostId !== socket.id) { ack?.({ ok: false, error: 'Sadece oda kurucusu yeniden başlatabilir.' }); return; }
+      broadcastMatchStart(room);
       ack?.({ ok: true });
     });
 
@@ -174,8 +170,6 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       }
       p.swinging = Boolean(state?.swinging);
       p.parrying = Boolean(state?.parrying);
-      p.bowCharge = Number(state?.bowCharge) || 0;
-      p.onGround = Boolean(state?.onGround);
       if (p.y < KILL_Y) {
         handlePitFall(room, p, Date.now(), io);
       }
@@ -323,7 +317,7 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       if (remaining) {
         broadcastRoom(remaining);
         if (remaining.status === 'playing') {
-          evaluateMatchProgress(remaining, Date.now(), io);
+          evaluateMatchProgress(remaining, Date.now(), io, serializeRoom);
         }
       }
     });
@@ -341,8 +335,8 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
         stepRoomBridge(room, now, io);
         stepRoomMajorBat(room, now, io);
         stepRoomWeather(room, now, io);
+        stepRoomFlags(room, now, io, endMatch);
       }
-      stepRoomFlags(room, now, io, endMatch);
       evaluateMatchProgress(room, now, io, serializeRoom);
       if (room.status === 'playing') {
         io.to(room.code).volatile.emit('game:snapshot', serializeSnapshot(room, now));

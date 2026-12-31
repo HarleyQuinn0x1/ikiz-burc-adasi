@@ -20,7 +20,7 @@ export function applyBurn(victim, attackerId, now) {
 
 export function stepRoomBurns(room, now, io, applyDamageFn) {
   if (!room || room.status !== 'playing' || room.roundPhase !== 'playing') return;
-  for (const p of Array.from(room.players.values())) {
+  for (const p of room.players.values()) {
     if (!p.alive || !(p.burnUntil > 0)) continue;
     if (now >= p.burnNextTick && p.burnNextTick <= p.burnUntil + 50) {
       p.burnNextTick += BURN_TICK_MS;
@@ -86,7 +86,7 @@ export function stepRoomFlags(room, now, io, endMatchFn) {
       else { flag.x = c.x; flag.y = c.y; flag.z = c.z; if (c.ownedSlots?.has(0)) c.weaponSlot = 0; }
     }
   }
-  for (const p of Array.from(room.players.values())) {
+  for (const p of room.players.values()) {
     if (!p.alive || (p.team !== 'blue' && p.team !== 'red')) continue;
     const enemyTeam = p.team === 'blue' ? 'red' : 'blue';
     const ownFlag = room.flags[p.team], enemyFlag = room.flags[enemyTeam];
@@ -121,14 +121,14 @@ export function stepRoomFlags(room, now, io, endMatchFn) {
 }
 
 export function handleJavelinPickup(room, player, payload, io) {
-  if (!room || !player || !player.alive) return { ok: false };
+  if (!room || room.settings.gameType === 'cs' || !player || !player.alive) return { ok: false };
   player.javelinThrownUntil = 0;
   io.to(room.code).emit('combat:javelinPicked', { playerId: player.id, javelinId: payload?.javelinId });
   return { ok: true };
 }
 
 export function handleTaunt(room, player, now, io) {
-  if (!room || room.status !== 'playing' || !player || !player.alive) return { ok: false };
+  if (!room || room.settings.gameType === 'cs' || room.status !== 'playing' || !player || !player.alive) return { ok: false };
   if (now < (player.tauntCooldownUntil || 0)) return { ok: false, reason: 'cooldown' };
   player.tauntCooldownUntil = now + TAUNT_COOLDOWN_MS;
   player.tauntUntil = now + 1200;
@@ -141,7 +141,7 @@ export function handleTaunt(room, player, now, io) {
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-export function buildKillMessage({ killerName, victimName, weapon, headshot, distance, fellInPit, deflected, bountyKill }) {
+export function buildKillMessage({ killerName, victimName, weapon, headshot, distance, fellInPit, deflected, bountyKill, awardMoney = false }) {
   if (!killerName) {
     return pick([
       `${victimName} götü kollayamadı, denize uçtu amk! 🌊`,
@@ -246,8 +246,11 @@ export function buildKillMessage({ killerName, victimName, weapon, headshot, dis
     ]);
   }
   if (weapon === 'knife') {
-    return pick([
+    return pick(awardMoney ? [
       `🔪 ${killerName}, ${victimName}'yi bıçakla doğrayıp +$1500 cebine koydu amk!`,
+      `🔪 ${killerName}, ${victimName}'nin götüne çakıyı takıp geçti!`,
+    ] : [
+      `🔪 ${killerName}, ${victimName}'yi bıçakla dilimledi amk!`,
       `🔪 ${killerName}, ${victimName}'nin götüne çakıyı takıp geçti!`,
     ]);
   }

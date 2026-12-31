@@ -73,23 +73,19 @@ export function serializeCsState(room, now) {
     : cs.phase === 'LIVE'
       ? Math.max(0, LIVE_BUY_WINDOW_MS - (now - (cs.liveStartedAt || now)))
       : 0;
-  return {
+  const out = {
     phase: cs.phase,
     round: cs.round,
     maxRounds: cs.maxRounds,
-    winTarget: cs.winTarget,
     timeLeftMs,
     buyWindowLeftMs,
     knifeWinnerTeam: cs.knifeWinnerTeam,
-    sideVotes: { ...cs.sideVotes },
-    lossStreak: { ...cs.lossStreak },
-    halfSwapped: cs.halfSwapped,
-    lastWinner: cs.lastWinner,
-    lastReason: cs.lastReason,
   };
+  if (cs.phase === 'SIDE_SELECT') out.sideVotes = { ...cs.sideVotes };
+  return out;
 }
 
-function placePlayersAtSpawns(room, now, resetAllInv, keepSurvivors) {
+function placePlayersAtSpawns(room, resetAllInv, keepSurvivors) {
   let blueIdx = 0, redIdx = 0;
   const spawns = {};
   const invMap = {};
@@ -128,6 +124,7 @@ export function initCsMatch(room, now) {
   room.scores = { blue: 0, red: 0 };
   room.round = 0;
   room.explodedNades = new Set();
+  room.flags = null;
   room.pickups = []; room.hearts = []; room.shield = null;
   room.cannons = []; room.logs = []; room.activeLogs = []; room.bridge = null; room.majorBat = null; room.pavises = [];
   room.cs = {
@@ -142,9 +139,9 @@ export function initCsMatch(room, now) {
     p.color = TEAM_COLORS[p.team] || TEAM_COLORS.blue;
     p.skin = teamSkin(p.team);
   }
-  const { spawns } = placePlayersAtSpawns(room, now, true, false);
+  const { spawns } = placePlayersAtSpawns(room, true, false);
   return {
-    spawns, pickups: [], hearts: [], shield: null, cannons: [], logs: [],
+    spawns, pickups: [], hearts: [], shield: null, cannons: [],
     flags: null, weather: 'day', pavises: [], bridge: null, majorBat: null,
     cs: serializeCsState(room, now),
   };
@@ -154,9 +151,8 @@ export function startCsRound(room, now, io, resetAllInv = false, serializeRoomFn
   room.explodedNades = new Set();
   room.cs.phase = 'FREEZE_TIME';
   room.cs.phaseEndsAt = now + FREEZE_MS;
-  room.cs.liveStartedAt = now;
   room.round = room.cs.round;
-  const { spawns, invMap } = placePlayersAtSpawns(room, now, resetAllInv, !resetAllInv);
+  const { spawns, invMap } = placePlayersAtSpawns(room, resetAllInv, !resetAllInv);
   if (serializeRoomFn) io.to(room.code).emit('room:state', serializeRoomFn(room));
   io.to(room.code).emit('cs:roundStart', {
     round: room.cs.round, spawns, invMap, scores: { ...room.scores }, cs: serializeCsState(room, now),
@@ -269,18 +265,24 @@ export function finishCsRound(room, winnerTeam, reason, now, io) {
 export function stepCsMatch(room, now, io, endMatchFn, serializeRoomFn = null) {
   if (!isCsCompetitive(room)) return;
   const cs = room.cs;
-  const players = Array.from(room.players.values());
-  const aliveBlue = players.filter((p) => p.team === 'blue' && p.alive).length;
-  const aliveRed = players.filter((p) => p.team === 'red' && p.alive).length;
-  const hasBlue = players.some((p) => p.team === 'blue');
-  const hasRed = players.some((p) => p.team === 'red');
 
-  if (cs.phase === 'KNIFE_ROUND') {
-    if ((hasBlue && aliveBlue === 0) || (hasRed && aliveRed === 0)) {
-      cs.knifeWinnerTeam = aliveBlue > 0 ? 'blue' : aliveRed > 0 ? 'red' : 'blue';
-      cs.phase = 'SIDE_SELECT'; cs.phaseEndsAt = now + SIDE_SELECT_MS; cs.sideVotes = {};
-      io.to(room.code).emit('cs:phase', { cs: serializeCsState(room, now), scores: { ...room.scores } });
+  if (cs.phase === 'KNIFE_ROUND' || cs.phase === 'LIVE') {
+    let aliveBlue = 0, aliveRed = 0, hasBlue = false, hasRed = false;
+    for (const p of room.players.values()) {
+      if (p.team === 'blue') { hasBlue = true; if (p.alive) aliveBlue += 1; }
+      else if (p.team === 'red') { hasRed = true; if (p.alive) aliveRed += 1; }
     }
+    if (!hasBlue && hasRed) { cs.phase = 'MATCH_END'; endMatchFn(room, 'red', io); return; }
+    if (!hasRed && hasBlue) { cs.phase = 'MATCH_END'; endMatchFn(room, 'blue', io); return; }
+    if (cs.phase === 'KNIFE_ROUND') {
+      if ((hasBlue && aliveBlue === 0) || (hasRed && aliveRed === 0)) {
+        cs.knifeWinnerTeam = aliveBlue > 0 ? 'blue' : aliveRed > 0 ? 'red' : 'blue';
+        cs.phase = 'SIDE_SELECT'; cs.phaseEndsAt = now + SIDE_SELECT_MS; cs.sideVotes = {};
+        io.to(room.code).emit('cs:phase', { cs: serializeCsState(room, now), scores: { ...room.scores } });
+      }
+    } else if (hasBlue && aliveBlue === 0) finishCsRound(room, 'red', 'elimination', now, io);
+    else if (hasRed && aliveRed === 0) finishCsRound(room, 'blue', 'elimination', now, io);
+    else if (now >= cs.phaseEndsAt) finishCsRound(room, 'blue', 'time', now, io);
   } else if (cs.phase === 'SIDE_SELECT') {
     if (now >= cs.phaseEndsAt) finalizeSideSelect(room, now, io, serializeRoomFn);
   } else if (cs.phase === 'FREEZE_TIME') {
@@ -288,10 +290,6 @@ export function stepCsMatch(room, now, io, endMatchFn, serializeRoomFn = null) {
       cs.phase = 'LIVE'; cs.liveStartedAt = now; cs.phaseEndsAt = now + LIVE_MS;
       io.to(room.code).emit('cs:phase', { cs: serializeCsState(room, now), scores: { ...room.scores } });
     }
-  } else if (cs.phase === 'LIVE') {
-    if (hasBlue && aliveBlue === 0) finishCsRound(room, 'red', 'elimination', now, io);
-    else if (hasRed && aliveRed === 0) finishCsRound(room, 'blue', 'elimination', now, io);
-    else if (now >= cs.phaseEndsAt) finishCsRound(room, 'blue', 'time', now, io);
   } else if (cs.phase === 'ROUND_END') {
     if (now < cs.phaseEndsAt) return;
     if (room.scores.blue >= WIN_TARGET) { cs.phase = 'MATCH_END'; endMatchFn(room, 'blue', io); }

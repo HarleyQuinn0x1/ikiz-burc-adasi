@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 
-export const LOG_COOLDOWN_SEC = 10.0;
+const LOG_COOLDOWN_SEC = 10.0;
 const LOG_DROP_SEC = 0.18;
 const LOG_SPEED = 11.5;
 const LOG_ROLL_DIST = 16.8;
 const LOG_RADIUS = 0.54;
 const LOG_DAMAGE = 35;
 
-export const LOG_SPOTS = [
+const LOG_SPOTS = [
   { id: 0, x: -13, startZ: -25.8, dirZ: 1, btnX: -10.65, btnY: 3.4, btnZ: -27.2 },
   { id: 1, x: 13, startZ: -25.8, dirZ: 1, btnX: 10.65, btnY: 3.4, btnZ: -27.2 },
   { id: 2, x: -13, startZ: 25.8, dirZ: -1, btnX: -10.65, btnY: 3.4, btnZ: 27.2 },
@@ -78,7 +78,7 @@ export function createLogs(scene, audio, spawnSparks) {
         const r = 0.62;
         sp.position.set(sx, Math.cos(row.ang) * r, Math.sin(row.ang) * r);
         sp.rotation.set(row.ang, Math.PI * 0.25, 0);
-        sp.castShadow = true;
+        sp.castShadow = false;
         root.add(sp);
       }
     }
@@ -289,5 +289,5 @@ export function createLogs(scene, audio, spawnSparks) {
     }
   }
 
-  return { group, stations, getNearbyButton, triggerLocal, spawnFromServer, resetAll, update };
+  return { setVisible: (v) => { group.visible = Boolean(v); }, getNearbyButton, triggerLocal, spawnFromServer, resetAll, update };
 }

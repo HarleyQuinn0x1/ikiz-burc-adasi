@@ -87,7 +87,8 @@ export function buildMedievalViewmodels(vmRoot, baseMats) {
   const swordVm = new THREE.Group(); vmRoot.add(swordVm);
   const saberPivot = new THREE.Group(); saberPivot.rotation.y = -Math.PI * 0.34; swordVm.add(saberPivot);
   part(saberPivot, sG.saberGrip, pm.leather, 0, -0.105, 0);
-  for (let i = 0; i < 4; i++) part(saberPivot, cyl(0.024, 0.024, 0.008, 8), pm.brass, 0, -0.165 + i * 0.04, 0);
+  const saberRingGeo = cyl(0.024, 0.024, 0.008, 8);
+  for (let i = 0; i < 4; i++) part(saberPivot, saberRingGeo, pm.brass, 0, -0.165 + i * 0.04, 0);
   part(saberPivot, sG.saberPommel, pm.brass, 0, -0.22, 0);
   part(saberPivot, sG.saberTassel, pm.feather, 0.02, -0.275, 0.01, 0, 0, 0.15);
   part(saberPivot, cyl(0.015, 0.015, 0.014, 6), pm.brass, 0.018, -0.245, 0.01);
@@ -106,8 +107,9 @@ export function buildMedievalViewmodels(vmRoot, baseMats) {
   const spearVm = new THREE.Group(); vmRoot.add(spearVm);
   part(spearVm, cyl(0.022, 0.025, 1.5, 8), pm.wood, 0, 0, -0.14, Math.PI * 0.5);
   part(spearVm, cyl(0.0265, 0.0265, 0.24, 8), pm.leather, 0, 0, 0.16, Math.PI * 0.5);
+  const spearRingGeo = cyl(0.0285, 0.0285, 0.028, 8);
   for (const rz of [-0.82, -0.66, -0.34, 0.02, 0.3]) {
-    part(spearVm, cyl(0.0285, 0.0285, 0.028, 8), pm.darkIron, 0, 0, rz, Math.PI * 0.5);
+    part(spearVm, spearRingGeo, pm.darkIron, 0, 0, rz, Math.PI * 0.5);
   }
   part(spearVm, cone(0.026, 0.09, 6), pm.darkIron, 0, 0, 0.64, Math.PI * 0.5);
   part(spearVm, cyl(0.033, 0.027, 0.11, 8), pm.darkIron, 0, 0, -0.89, Math.PI * 0.5);
@@ -117,25 +119,26 @@ export function buildMedievalViewmodels(vmRoot, baseMats) {
   part(spearVm, cone(0.026, 0.12, 6), pm.feather, 0, -0.095, -0.87, 0, 0, Math.PI);
   part(spearVm, box(0.014, 0.09, 0.014), pm.feather, 0.016, -0.09, -0.87, 0.15, 0, -0.18);
   const spearTrail = new THREE.Group(); spearTrail.visible = false; spearVm.add(spearTrail);
-  part(spearTrail, box(0.022, 0.022, 0.85), baseMats.spearTrail, 0.07, 0.035, -0.62);
-  part(spearTrail, box(0.022, 0.022, 0.85), baseMats.spearTrail, -0.07, -0.035, -0.58);
+  const spearTrailGeo = box(0.022, 0.022, 0.85);
+  part(spearTrail, spearTrailGeo, baseMats.spearTrail, 0.07, 0.035, -0.62);
+  part(spearTrail, spearTrailGeo, baseMats.spearTrail, -0.07, -0.035, -0.58);
 
   // 2: Recurve Bow (multi-segment curved limbs, leather grip, bone nock tips, dynamic string, 3-vane arrow)
   const bowVm = new THREE.Group(); vmRoot.add(bowVm);
   part(bowVm, box(0.044, 0.21, 0.056), pm.leather, 0, 0, 0);
-  part(bowVm, box(0.05, 0.022, 0.062), pm.brass, 0, 0.11, -0.004);
-  part(bowVm, box(0.05, 0.022, 0.062), pm.brass, 0, -0.11, -0.004);
+  const bowCollarGeo = box(0.05, 0.022, 0.062), bowLimb1 = box(0.036, 0.22, 0.044), bowLimb2 = box(0.032, 0.21, 0.038), bowLimb3 = box(0.028, 0.18, 0.03), bowTipG = box(0.024, 0.11, 0.024), bowNockG = cone(0.016, 0.045, 5), bowStrGeo = cyl(0.0045, 0.0045, 1.0, 5);
+  part(bowVm, bowCollarGeo, pm.brass, 0, 0.11, -0.004);
+  part(bowVm, bowCollarGeo, pm.brass, 0, -0.11, -0.004);
   part(bowVm, box(0.052, 0.014, 0.068), pm.brass, 0.028, 0.045, -0.012);
   for (const s of [-1, 1]) {
-    part(bowVm, box(0.036, 0.22, 0.044), pm.wood, 0, s * 0.21, 0.025, s * 0.22);
-    part(bowVm, box(0.032, 0.21, 0.038), pm.darkWood, 0, s * 0.39, 0.092, s * 0.48);
-    part(bowVm, box(0.028, 0.18, 0.03), pm.wood, 0, s * 0.525, 0.18, s * 0.62);
-    // Reflex recurve tip + bone/horn nock
-    part(bowVm, box(0.024, 0.11, 0.024), pm.bone, 0, s * 0.6, 0.205, -s * 0.35);
-    part(bowVm, cone(0.016, 0.045, 5), pm.bone, 0, s * 0.645, 0.185, s * 0.45);
+    part(bowVm, bowLimb1, pm.wood, 0, s * 0.21, 0.025, s * 0.22);
+    part(bowVm, bowLimb2, pm.darkWood, 0, s * 0.39, 0.092, s * 0.48);
+    part(bowVm, bowLimb3, pm.wood, 0, s * 0.525, 0.18, s * 0.62);
+    part(bowVm, bowTipG, pm.bone, 0, s * 0.6, 0.205, -s * 0.35);
+    part(bowVm, bowNockG, pm.bone, 0, s * 0.645, 0.185, s * 0.45);
   }
-  const bowStrTop = part(bowVm, cyl(0.0045, 0.0045, 1.0, 5), pm.string, 0, 0.32, 0.22);
-  const bowStrBot = part(bowVm, cyl(0.0045, 0.0045, 1.0, 5), pm.string, 0, -0.32, 0.22);
+  const bowStrTop = part(bowVm, bowStrGeo, pm.string, 0, 0.32, 0.22);
+  const bowStrBot = part(bowVm, bowStrGeo, pm.string, 0, -0.32, 0.22);
 
   const nockedArrow = new THREE.Group(); bowVm.add(nockedArrow);
   part(nockedArrow, cyl(0.009, 0.009, 0.72, 6), pm.wood, 0, 0, -0.08, Math.PI * 0.5);
@@ -143,9 +146,10 @@ export function buildMedievalViewmodels(vmRoot, baseMats) {
   part(nockedArrow, cone(0.024, 0.095, 4), pm.edge, 0, 0, -0.47, -Math.PI * 0.5, Math.PI * 0.25);
   part(nockedArrow, box(0.046, 0.006, 0.04), pm.steel, 0, 0, -0.43);
   part(nockedArrow, box(0.016, 0.016, 0.024), pm.bone, 0, 0, 0.285);
+  const vaneGeo = box(0.006, 0.036, 0.12);
   for (let i = 0; i < 3; i++) {
     const fg = new THREE.Group(); fg.rotation.z = (i * Math.PI * 2) / 3; fg.position.z = 0.22;
-    part(fg, box(0.006, 0.036, 0.12), pm.feather, 0, 0.02, 0);
+    part(fg, vaneGeo, pm.feather, 0, 0.02, 0);
     nockedArrow.add(fg);
   }
   const nockedFlame = part(nockedArrow, cone(0.055, 0.17, 6), pm.flame, 0, 0, -0.5, -Math.PI * 0.5);
@@ -162,20 +166,20 @@ export function buildMedievalViewmodels(vmRoot, baseMats) {
   part(xbowVm, box(0.022, 0.038, 0.012), pm.darkIron, 0, -0.078, 0.095, 0.28);
   // Top sight rail & peep/front sight
   part(xbowVm, box(0.046, 0.018, 0.48), pm.darkIron, 0, 0.026, -0.04);
-  part(xbowVm, box(0.01, 0.02, 0.48), pm.brass, 0.022, 0.028, -0.04);
-  part(xbowVm, box(0.01, 0.02, 0.48), pm.brass, -0.022, 0.028, -0.04);
+  const xbRailTrim = box(0.01, 0.02, 0.48), xbProd1 = box(0.18, 0.036, 0.048), xbProd2 = box(0.16, 0.028, 0.038), xbCap = box(0.024, 0.034, 0.034), xbStir = box(0.014, 0.014, 0.13), xbStr = cyl(0.0045, 0.0045, 0.36, 5);
+  part(xbowVm, xbRailTrim, pm.brass, 0.022, 0.028, -0.04);
+  part(xbowVm, xbRailTrim, pm.brass, -0.022, 0.028, -0.04);
   part(xbowVm, box(0.042, 0.036, 0.012), pm.brass, 0, 0.052, 0.14);
   part(xbowVm, box(0.01, 0.034, 0.012), pm.edge, 0, 0.052, -0.27);
-  // Curved metal prod limbs + foot stirrup (üzengi)
   for (const s of [-1, 1]) {
-    part(xbowVm, box(0.18, 0.036, 0.048), pm.darkIron, s * 0.12, 0.01, -0.26, 0, -s * 0.2);
-    part(xbowVm, box(0.16, 0.028, 0.038), pm.steel, s * 0.26, 0.01, -0.2, 0, -s * 0.44);
-    part(xbowVm, box(0.024, 0.034, 0.034), pm.brass, s * 0.33, 0.01, -0.16);
-    part(xbowVm, box(0.014, 0.014, 0.13), pm.darkIron, s * 0.055, -0.02, -0.34);
+    part(xbowVm, xbProd1, pm.darkIron, s * 0.12, 0.01, -0.26, 0, -s * 0.2);
+    part(xbowVm, xbProd2, pm.steel, s * 0.26, 0.01, -0.2, 0, -s * 0.44);
+    part(xbowVm, xbCap, pm.brass, s * 0.33, 0.01, -0.16);
+    part(xbowVm, xbStir, pm.darkIron, s * 0.055, -0.02, -0.34);
   }
   part(xbowVm, box(0.125, 0.016, 0.016), pm.darkIron, 0, -0.02, -0.4);
-  const xbowStrL = part(xbowVm, cyl(0.0045, 0.0045, 0.36, 5), pm.string, -0.16, 0.026, -0.1, 0, 0.35, Math.PI * 0.5);
-  const xbowStrR = part(xbowVm, cyl(0.0045, 0.0045, 0.36, 5), pm.string, 0.16, 0.026, -0.1, 0, -0.35, Math.PI * 0.5);
+  const xbowStrL = part(xbowVm, xbStr, pm.string, -0.16, 0.026, -0.1, 0, 0.35, Math.PI * 0.5);
+  const xbowStrR = part(xbowVm, xbStr, pm.string, 0.16, 0.026, -0.1, 0, -0.35, Math.PI * 0.5);
 
   const xbowBoltMesh = new THREE.Group(); xbowVm.add(xbowBoltMesh);
   part(xbowBoltMesh, cyl(0.01, 0.01, 0.44, 6), pm.darkIron, 0, 0.046, -0.14, Math.PI * 0.5);
@@ -190,7 +194,8 @@ export function buildMedievalViewmodels(vmRoot, baseMats) {
   // 4: Majör Sopası (gleaming tapered steel bat w/ ribbed leather grip & gold bands)
   const batVm = new THREE.Group(); vmRoot.add(batVm);
   part(batVm, cyl(0.024, 0.031, 0.29, 8), pm.leather, 0, -0.06, 0);
-  for (let i = 0; i < 4; i++) part(batVm, cyl(0.0285, 0.0285, 0.012, 8), pm.feather, 0, -0.14 + i * 0.055, 0);
+  const batRingGeo = cyl(0.0285, 0.0285, 0.012, 8);
+  for (let i = 0; i < 4; i++) part(batVm, batRingGeo, pm.feather, 0, -0.14 + i * 0.055, 0);
   part(batVm, cyl(0.04, 0.038, 0.04, 8), pm.brass, 0, -0.215, 0);
   part(batVm, cyl(0.042, 0.028, 0.26, 10), pm.steel, 0, 0.2, 0);
   part(batVm, cyl(0.062, 0.042, 0.44, 12), pm.edge, 0, 0.54, 0);
