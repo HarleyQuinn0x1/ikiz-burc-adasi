@@ -9,6 +9,7 @@ import { createCsAudio } from './csAudio.js';
 import { createWeapons } from './weapons.js';
 import { createCsWeapons } from './csWeapons.js';
 import { createCsGrenades } from './csGrenades.js';
+import { createCsShopUI } from './csShopUI.js';
 import { createNetwork } from './network.js';
 import { createLogs } from './logs.js';
 import { createCannons } from './cannons.js';
@@ -57,7 +58,7 @@ const isBotTest = new URLSearchParams(window.location.search).get('botTest') ===
 const audio = createAudio();
 const csAudio = createCsAudio();
 let activeGame = 'medieval';
-let player, weapons, csWeapons, csGrenades, network, ui, logs, cannons, props, showcase, maps, gadgets, settings;
+let player, weapons, csWeapons, csGrenades, csShopUI, network, ui, logs, cannons, props, showcase, maps, gadgets, settings;
 let pauseOpen = false;
 
 function switchGame(gameType) {
@@ -113,10 +114,10 @@ ui = createUI({
     player.setOnlineMode(false, null); player.setSpectator(false); player.setPlayable(true);
     if (isCs) {
       arena.setDummiesVisible(false); csArena.setDummiesVisible(true);
-      weapons.setCombatEnabled(false); csWeapons.resetLoadout('ALL'); csWeapons.setEnabled(true);
+      weapons.setCombatEnabled(false); csWeapons.syncInventory({ ownedSlots: [0], csNades: { he: 0, flash: 0, smoke: 0 }, weaponSlot: 0, refillAmmo: true }); csWeapons.setEnabled(true); csShopUI?.enterSoloCs?.();
     } else {
       csArena.setDummiesVisible(false); arena.setDummiesVisible(true);
-      csWeapons.setEnabled(false);
+      csWeapons.setEnabled(false); csShopUI?.setOnlineCsActive?.(false);
       maps?.setCrumblingBridge?.(Boolean(crumblingBridge)); maps?.spawnSoloMajorBat?.(); maps?.setWeather?.('day');
       weapons.setWeaponMode('ALL'); weapons.setCombatEnabled(true); weapons.resetInventory?.(true);
       arena.spawnSoloPickups?.(); arena.spawnSoloHearts?.(); arena.spawnSoloShield?.();
@@ -134,7 +135,7 @@ ui = createUI({
     pauseOpen = false;
     if (network.isInMatch()) await network.leaveRoom();
     if (document.pointerLockElement) document.exitPointerLock?.();
-    weapons.setCombatEnabled(false); csWeapons.setEnabled(false); csGrenades.resetAll();
+    weapons.setCombatEnabled(false); csWeapons.setEnabled(false); csGrenades.resetAll(); csShopUI?.setOnlineCsActive?.(false);
     player.setPlayable(false); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.();
     maps?.setCrumblingBridge?.(false); maps?.setWeather?.('day');
     ui.showEntry();
@@ -153,13 +154,14 @@ showcase = createShowcase(scene, camera, audio, ui, player);
 weapons = createWeapons(scene, camera, arena, player, ui, audio, gadgets, showcase);
 csGrenades = createCsGrenades(scene, csAudio, ui, player);
 csWeapons = createCsWeapons(scene, camera, csArena, player, ui, audio, csAudio, csGrenades, showcase);
+csShopUI = createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork: () => network, isBotTest });
 maps.setSpawnSparks?.(weapons.spawnSparks);
 gadgets.setSpawnSparks?.(weapons.spawnSparks);
 weapons.setCombatEnabled(false); weapons.resetInventory?.(false);
 settings = createSettings(player, audio, ui, (hat, skin) => { network?.setCosmetics?.(hat, skin); showcase?.updateLobbyCosmetics?.(hat, skin); });
 
 player.setLocalDeathHandler?.((cause) => {
-  if (activeGame === 'cs') { csWeapons.resetLoadout('ALL'); csGrenades.resetAll(); return false; }
+  if (activeGame === 'cs') { csWeapons.syncInventory({ ownedSlots: [0], csNades: { he: 0, flash: 0, smoke: 0 }, weaponSlot: 0, refillAmmo: true }); csGrenades.resetAll(); csShopUI?.enterSoloCs?.(); return false; }
   const finish = () => {
     weapons.resetInventory?.(true); arena.spawnSoloPickups?.(); arena.spawnSoloShield?.(); maps?.spawnSoloMajorBat?.();
     player.setShield?.(0); player.setSpawnProtect?.(3.0); player.respawn(false);
@@ -178,7 +180,7 @@ player.setCannonLandHandler?.(() => { audio.playCannonLand?.(); weapons.spawnSpa
 
 network = createNetwork(scene, camera, arena, player, weapons, ui, audio, props, showcase, maps, gadgets);
 network.setSettingsRef?.(settings);
-network.setCsModules?.({ csArena, csWeapons, csGrenades, csAudio, onSwitchGame: switchGame });
+network.setCsModules?.({ csArena, csWeapons, csGrenades, csAudio, csShopUI, onSwitchGame: switchGame });
 weapons.setNetworkBridge(network);
 csWeapons.setNetworkBridge(network);
 logs = createLogs(scene, audio, weapons.spawnSparks);
@@ -192,6 +194,10 @@ window.addEventListener('mousedown', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab' && network.isInMatch()) { e.preventDefault(); ui.setScoreboardVisible(true); return; }
+  if (activeGame === 'cs' && ui.getActiveScreen() === 'playing') {
+    if ((e.code === 'KeyB' || e.key?.toLowerCase() === 'b') && !e.repeat) { e.preventDefault(); csShopUI?.toggleBuyMenu?.(); return; }
+    if (e.code === 'Escape' && csShopUI?.isBuyOpen?.()) { e.preventDefault(); csShopUI.closeBuyMenu(true); return; }
+  }
   if (isBotTest && e.code === 'Escape' && ui.getActiveScreen() === 'playing') { pauseOpen = !pauseOpen; ui.setPauseVisible(pauseOpen); return; }
   if (activeGame === 'cs') return;
   if (player.isMountedCannon() && ui.getActiveScreen() === 'playing') {

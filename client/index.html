@@ -95,18 +95,33 @@
         <div class="weapon-slot unowned"><kbd>4</kbd><span>Arbalet</span></div>
         <div class="weapon-slot bat-slot unowned"><kbd>5</kbd><span>Majör Sopası</span></div>
       </div>
+      <div id="cs-top-hud" class="hidden">
+        <div class="cs-th-team cs-th-j"><span>JANDARMA</span><strong id="cs-top-j">0</strong></div>
+        <div class="cs-th-mid">
+          <div id="cs-top-round">BIÇAK</div>
+          <div id="cs-top-timer">--:--</div>
+          <div id="cs-top-phase">BIÇAK TURU</div>
+        </div>
+        <div class="cs-th-team cs-th-k"><strong id="cs-top-k">0</strong><span>KARACI</span></div>
+      </div>
+      <div id="cs-money-pill" class="hidden">
+        <span id="cs-money-val">$800</span>
+        <span id="cs-helmet-tag" class="hidden" title="Ağır Kalkan & Miğfer">MİĞFER</span>
+      </div>
       <div id="cs-ammo-card">
-        <span id="cs-gun-name">AWP</span>
-        <strong id="cs-ammo-text">5 / 20</strong>
+        <span id="cs-gun-name">Bıçak</span>
+        <strong id="cs-ammo-text">∞</strong>
         <small id="cs-reload-hint"></small>
       </div>
       <div id="cs-weapon-bar">
-        <div class="weapon-slot cs-slot active"><kbd>1</kbd><span>AWP</span></div>
-        <div class="weapon-slot cs-slot"><kbd>2</kbd><span>SMG</span></div>
-        <div class="weapon-slot cs-slot"><kbd>3</kbd><span>Tabanca</span></div>
-        <div class="weapon-slot cs-slot"><kbd>4</kbd><span>HE (1)</span></div>
-        <div class="weapon-slot cs-slot"><kbd>5</kbd><span>Flaş (2)</span></div>
-        <div class="weapon-slot cs-slot"><kbd>6</kbd><span>Sis (1)</span></div>
+        <div class="weapon-slot cs-slot active"><kbd>1</kbd><span>Bıçak</span></div>
+        <div class="weapon-slot cs-slot unowned"><kbd>2</kbd><span>Tabanca</span></div>
+        <div class="weapon-slot cs-slot unowned"><kbd>3</kbd><span>SMG</span></div>
+        <div class="weapon-slot cs-slot unowned"><kbd>4</kbd><span>Tüfek</span></div>
+        <div class="weapon-slot cs-slot unowned"><kbd>5</kbd><span>AWP</span></div>
+        <div class="weapon-slot cs-slot unowned"><kbd>6</kbd><span>HE (0)</span></div>
+        <div class="weapon-slot cs-slot unowned"><kbd>7</kbd><span>Flaş (0)</span></div>
+        <div class="weapon-slot cs-slot unowned"><kbd>8</kbd><span>Sis (0)</span></div>
       </div>
 
       <div id="scoreboard" class="hidden">
@@ -295,6 +310,46 @@
           <button id="btn-rematch" class="btn-gold" type="button">Tekrar Oyna</button>
           <button id="btn-return-lobby" class="btn-slate" type="button">Lobiye Dön</button>
         </div>
+      </div>
+    </div>
+
+    <!-- CS SIDE SELECT OVERLAY (15s after Knife Round) -->
+    <div id="cs-side-select" class="modal-backdrop hidden">
+      <div class="overlay-panel cs-ss-panel">
+        <div class="cs-ss-head">
+          <h2>TARAF SEÇİMİ</h2>
+          <span id="cs-ss-timer">15s</span>
+        </div>
+        <p id="cs-ss-status" class="subtitle">Başlangıç tarafını seçin</p>
+        <div class="cs-ss-btns">
+          <button id="btn-pick-jandarma" class="cs-ss-btn cs-ss-j" type="button">
+            <strong>🛡️ JANDARMA</strong>
+            <small>Savunma • CT Spawn • Lacivert</small>
+            <span id="ss-votes-j" class="cs-ss-votes">0 oy</span>
+          </button>
+          <button id="btn-pick-karaci" class="cs-ss-btn cs-ss-k" type="button">
+            <strong>⚔️ KARACI</strong>
+            <small>Saldırı • T Spawn • Haki Yeşil</small>
+            <span id="ss-votes-k" class="cs-ss-votes">0 oy</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CS BUY MENU (`B` Key) -->
+    <div id="cs-buy-menu" class="modal-backdrop hidden">
+      <div class="overlay-panel cs-buy-panel">
+        <div class="cs-buy-top">
+          <div>
+            <h2>SATIN ALMA MENÜSÜ</h2>
+            <span id="cs-buy-hint" class="cs-buy-hint">B veya ESC ile kapat</span>
+          </div>
+          <div class="cs-buy-right">
+            <strong id="cs-buy-money">$800</strong>
+            <button id="btn-cs-buy-close" class="btn-slate btn-sm" type="button">Kapat (B)</button>
+          </div>
+        </div>
+        <div id="cs-buy-grid" class="cs-buy-grid"></div>
       </div>
     </div>
 

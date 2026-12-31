@@ -79,5 +79,21 @@ export function createCsAudio() {
       noise('bandpass', 1600, 420, 0.9, 1.1, 0.36, 0.04);
     },
     playDryClick: () => tone('square', 900, 420, 0.025, 0.1),
+    playRifleShot: () => {
+      tone('sawtooth', 165, 42, 0.14, 0.44);
+      noise('bandpass', 1800, 320, 1.3, 0.15, 0.46);
+    },
+    playKnifeSlash: (heavy = false) => {
+      noise('bandpass', heavy ? 900 : 1400, heavy ? 260 : 380, 2.0, heavy ? 0.18 : 0.12, heavy ? 0.4 : 0.3);
+      tone('sine', heavy ? 520 : 880, 240, 0.09, 0.12);
+    },
+    playBuySound: () => {
+      tone('triangle', 680, 920, 0.06, 0.22, 0.0);
+      tone('sine', 1240, 1320, 0.09, 0.18, 0.05);
+    },
+    playRoundFanfare: (won = true) => {
+      if (won) { tone('triangle', 523, 523, 0.16, 0.22, 0); tone('triangle', 659, 659, 0.16, 0.22, 0.12); tone('triangle', 784, 790, 0.32, 0.25, 0.24); }
+      else { tone('sawtooth', 240, 200, 0.22, 0.18, 0); tone('sawtooth', 190, 140, 0.35, 0.2, 0.18); }
+    },
   };
 }

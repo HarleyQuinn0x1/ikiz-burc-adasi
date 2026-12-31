@@ -375,6 +375,70 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 #cs-flash-overlay { position: fixed; inset: 0; background: #ffffff; opacity: 0; pointer-events: none; z-index: 42; transition: opacity 0.06s linear; }
 .settings-grid { grid-template-columns: repeat(5, 1fr); }
 
+/* CS Competitive Top HUD, Money Pill, Buy Menu (`B`) & Side Select */
+#hud.cs-mode #match-hud { display: none !important; }
+#cs-top-hud {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 6px 16px; border-radius: 9px;
+  background: rgba(12, 16, 24, 0.88); border: 1px solid var(--border-gold);
+}
+.cs-th-team { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 900; letter-spacing: 0.06em; }
+.cs-th-team strong { font-family: ui-monospace, Consolas, monospace; font-size: 22px; }
+.cs-th-j { color: #7cc0ff; } .cs-th-k { color: #a7d96c; }
+.cs-th-mid { text-align: center; min-width: 96px; padding: 0 8px; border-left: 1px solid rgba(255,255,255,0.14); border-right: 1px solid rgba(255,255,255,0.14); }
+#cs-top-round { font-size: 10px; font-weight: 800; color: #ffe380; letter-spacing: 0.08em; }
+#cs-top-timer { font-family: ui-monospace, Consolas, monospace; font-size: 18px; font-weight: 900; color: #fff; line-height: 1.05; }
+#cs-top-phase { font-size: 9px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.08em; }
+#cs-money-pill {
+  position: absolute; left: 18px; bottom: 162px; display: flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border-radius: 7px; background: rgba(10, 22, 14, 0.9);
+  border: 1px solid rgba(74, 222, 128, 0.65); box-shadow: 0 0 14px rgba(34, 197, 94, 0.25);
+}
+#cs-money-val { font-family: ui-monospace, Consolas, monospace; font-size: 21px; font-weight: 900; color: #4ade80; }
+#cs-helmet-tag { font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 4px; background: rgba(96, 165, 250, 0.22); border: 1px solid rgba(96, 165, 250, 0.65); color: #bfdbfe; letter-spacing: 0.06em; }
+#hud.in-menu #cs-top-hud, #hud.in-menu #cs-money-pill, #hud.in-showcase #cs-top-hud, #hud.in-showcase #cs-money-pill { display: none !important; }
+#cs-buy-menu, #cs-side-select { z-index: 40; }
+.cs-buy-panel { width: min(860px, 95vw); text-align: left; background: rgba(12, 16, 24, 0.94); }
+.cs-buy-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px; margin-bottom: 12px; }
+.cs-buy-top h2 { margin: 0; font-size: 18px; letter-spacing: 0.08em; color: #ffe380; }
+.cs-buy-hint { font-size: 11px; color: #8fe89e; font-weight: 700; }
+.cs-buy-hint.locked { color: #ff8e80; }
+.cs-buy-right { display: flex; align-items: center; gap: 12px; }
+#cs-buy-money { font-family: ui-monospace, Consolas, monospace; font-size: 26px; font-weight: 900; color: #4ade80; }
+.cs-buy-grid { display: grid; grid-template-columns: 1.55fr 0.85fr 1fr; gap: 12px; }
+.cs-buy-sec-title { font-size: 11px; font-weight: 900; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 6px; }
+.cs-buy-cards { display: flex; flex-direction: column; gap: 7px; }
+.cs-item {
+  width: 100%; text-align: left; padding: 8px 10px; border-radius: 7px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #f6efe2;
+}
+.cs-item:hover:not(:disabled) { border-color: var(--border-gold); background: rgba(255, 210, 80, 0.14); }
+.cs-item.poor, .cs-item:disabled { opacity: 0.42; }
+.cs-item.owned { opacity: 0.72; border-color: rgba(74, 222, 128, 0.55); }
+.cs-item-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; }
+.cs-item-head strong { font-family: ui-monospace, Consolas, monospace; color: #4ade80; }
+.cs-item-head strong.tag-own { color: #9de2ff; font-size: 11px; }
+.cs-item-desc { font-size: 10px; color: var(--text-muted); margin: 2px 0 4px; }
+.cs-stat-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.cs-stat-row small { font-size: 9px; width: 24px; color: var(--text-muted); font-weight: 700; }
+.cs-stat-bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.cs-stat-bar i { display: block; height: 100%; background: #ff7b54; }
+.cs-stat-bar.spd i { background: #38bdf8; }
+.cs-ss-panel { width: min(560px, 92vw); }
+.cs-ss-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.cs-ss-head h2 { margin: 0; font-size: 24px; color: #ffe380; letter-spacing: 0.08em; }
+#cs-ss-timer { font-family: ui-monospace, Consolas, monospace; font-size: 22px; font-weight: 900; color: #ff8e80; }
+.cs-ss-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.cs-ss-btn { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 18px 14px; border-radius: 9px; border: 2px solid transparent; }
+.cs-ss-btn strong { font-size: 18px; }
+.cs-ss-btn small { font-size: 11px; opacity: 0.85; }
+.cs-ss-j { background: linear-gradient(180deg, #1d4e89, #132c52); border-color: #60a5fa; }
+.cs-ss-k { background: linear-gradient(180deg, #536b31, #2e3d1a); border-color: #a3e635; }
+.cs-ss-votes { margin-top: 4px; padding: 2px 10px; border-radius: 99px; background: rgba(0,0,0,0.35); font-size: 11px; font-weight: 800; }
+.weapon-slot.cs-slot { padding: 6px 8px; font-size: 11px; }
+.weapon-slot.cs-slot.unowned { opacity: 0.28; }
+@media (max-width: 780px) { .cs-buy-grid { grid-template-columns: 1fr; } }
+
 /* Live 3D Lobby Character Preview beside left-aligned Lobby panel */
 #lobby-preview-badge {
   display: none; position: fixed; right: clamp(18px, 5vw, 68px); bottom: 26px; pointer-events: none;

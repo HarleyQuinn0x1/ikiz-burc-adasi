@@ -1,4 +1,5 @@
 import { HATS, SKINS, TEAM_SKINS, defaultSkinForTeam, pickLobbyEpithet } from './tactics.js';
+import { serializeCsState } from './csMatch.js';
 import {
   FFA_COLORS,
   TEAM_COLORS,
@@ -62,7 +63,7 @@ function makePlayer(socketId, name, room, team, isHost) {
     burnUntil: 0, burnNextTick: 0, javelinThrownUntil: 0, tauntUntil: 0, tauntCooldownUntil: 0,
     smokeCooldownUntil: 0, paviseCooldownUntil: 0,
     lastAttackAt: 0, lastBowAt: 0, lastCrossbowAt: 0, lastCsShotAt: 0,
-    csNades: { he: 1, flash: 2, smoke: 1 },
+    csNades: { he: 0, flash: 0, smoke: 0 }, money: 800, helmet: false, _survivedPrev: false,
     lastAttackerId: null, lastAttackWeapon: null, lastAttackTime: 0,
   };
 }
@@ -109,6 +110,7 @@ export function createRoom(socketId, nickname, requestedCode, requestedGameType 
     bridge: null,
     majorBat: null,
     explodedNades: new Set(),
+    cs: null,
     crownPlayerId: null,
     weather: 'day',
     nextWeatherAt: 0,
@@ -264,8 +266,8 @@ export function startMatch(room) {
     p.kills = 0; p.deaths = 0; p.streak = 0; p.headshots = 0; p.bestKillDist = 0;
     p.taunts = 0; p.captures = 0; p.javelinKills = 0;
   }
-  const { spawns, pickups, hearts, shield, cannons, logs, flags, weather, pavises, bridge, majorBat } = resetPlayersForRound(room);
-  return { spawns, pickups, hearts, shield, cannons, logs, flags, weather, pavises, bridge, majorBat };
+  const { spawns, pickups, hearts, shield, cannons, logs, flags, weather, pavises, bridge, majorBat, cs } = resetPlayersForRound(room);
+  return { spawns, pickups, hearts, shield, cannons, logs, flags, weather, pavises, bridge, majorBat, cs: cs || null };
 }
 
 export function returnToLobby(room) {
@@ -284,6 +286,7 @@ export function returnToLobby(room) {
   room.pavises = [];
   room.bridge = null;
   room.majorBat = null;
+  room.cs = null;
   room.crownPlayerId = null;
   room.weather = 'day';
   room.nextWeatherAt = 0;
@@ -330,6 +333,9 @@ export function serializeSnapshot(room, now) {
       yaw: p.yaw, pitch: p.pitch,
       hp: p.hp,
       shield: p.shield || 0,
+      helmet: Boolean(p.helmet),
+      money: p.money ?? 800,
+      csNades: p.csNades ? { ...p.csNades } : { he: 0, flash: 0, smoke: 0 },
       protected: now < (p.spawnProtectUntil || 0),
       alive: p.alive,
       weaponSlot: p.weaponSlot,
@@ -354,6 +360,7 @@ export function serializeSnapshot(room, now) {
     scores: { ...room.scores },
     weather: room.weather || 'day',
     crownPlayerId: room.crownPlayerId || null,
+    cs: serializeCsState(room, now),
     players,
   };
 }

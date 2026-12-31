@@ -245,6 +245,18 @@ export function buildKillMessage({ killerName, victimName, weapon, headshot, dis
       `${killerName}, ${victimName}'nin kıçına ok sapladı amına koyayım! 🏹`,
     ]);
   }
+  if (weapon === 'knife') {
+    return pick([
+      `🔪 ${killerName}, ${victimName}'yi bıçakla doğrayıp +$1500 cebine koydu amk!`,
+      `🔪 ${killerName}, ${victimName}'nin götüne çakıyı takıp geçti!`,
+    ]);
+  }
+  if (weapon === 'rifle') {
+    return pick([
+      `🔫 ${killerName}, ${victimName}'yi AK-47 ile tarayıp delik deşik etti amk!`,
+      `🔫 ${killerName}, ${victimName}'ye keleşle yargı dağıttı!`,
+    ]);
+  }
   if (weapon === 'awp' && headshot) {
     return pick([
       `🎯 ${killerName}, ${victimName}'nin kafasını ${distance}m'den AWP ile uçurdu amk!`,

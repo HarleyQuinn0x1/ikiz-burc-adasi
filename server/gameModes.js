@@ -1,6 +1,7 @@
 import { buildTop4Showcase, initRoomFlags } from './features.js';
 import { initRoomTactics } from './tactics.js';
 import { getCsSpawnPoint, resetCsPlayerLoadout } from './csMode.js';
+import { initCsMatch, isCsCompetitive, stepCsMatch } from './csMatch.js';
 
 export const TEAM_COLORS = { blue: '#2b6cb0', red: '#d93838' };
 export const FFA_COLORS = ['#ff7b1c', '#1cc978', '#a34dff', '#ffd026', '#14c8e8', '#ff3d9a', '#8be024', '#ff5252'];
@@ -177,6 +178,7 @@ export function resetPlayersForRound(room) {
   const now = Date.now();
   const isTeam = getMode(room.settings.mode).isTeam;
   const isCs = room.settings.gameType === 'cs';
+  if (isCs && isTeam) return initCsMatch(room, now);
   if (isCs) room.explodedNades = new Set();
 
   for (const p of room.players.values()) {
@@ -237,8 +239,9 @@ export function endMatch(room, winner, io) {
   });
 }
 
-export function evaluateMatchProgress(room, now, io) {
+export function evaluateMatchProgress(room, now, io, serializeRoomFn = null) {
   if (room.status !== 'playing') return;
+  if (isCsCompetitive(room)) { stepCsMatch(room, now, io, endMatch, serializeRoomFn); return; }
   const mode = getMode(room.settings.mode);
   const players = Array.from(room.players.values());
 

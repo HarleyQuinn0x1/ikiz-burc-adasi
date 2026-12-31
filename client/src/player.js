@@ -11,7 +11,8 @@ export function createPlayer(camera, domElement, arena, ui) {
   let world = arena;
   const state = { position: { x: world.spawnPoint.x, y: world.spawnPoint.y, z: world.spawnPoint.z }, velocity: { x: 0, y: 0, z: 0 }, onGround: false };
   let yaw = world.spawnPoint.yaw, pitch = DEFAULT_PITCH, mouseSensitivity = MOUSE_SENSITIVITY, scopeSensMul = 1.0, baseFov = BASE_FOV;
-  const maxHealth = 100, maxShield = 50, maxStamina = 100;
+  const maxHealth = 100, maxStamina = 100;
+  let maxShield = 50, frozen = false;
   let health = maxHealth, shield = 0, spawnProtectTimer = 0, stamina = maxStamina, exhausted = false, staminaRegenTimer = 0;
   let speedMultiplier = 1.0, flagCarryMul = 1.0, fovOffset = 0, stunTimer = 0;
   let shakeIntensity = 0, shakeTime = 0, shakeDuration = 0, shakeSeed = 0;
@@ -246,8 +247,8 @@ export function createPlayer(camera, domElement, arena, ui) {
       }
     }
     const inputLen = Math.hypot(moveForward, moveRight);
-    const isMoving = inputLen > 0;
-    if (isMoving) { moveForward /= inputLen; moveRight /= inputLen; }
+    const isMoving = !frozen && inputLen > 0;
+    if (isMoving) { moveForward /= inputLen; moveRight /= inputLen; } else { moveForward = 0; moveRight = 0; }
 
     // Free-fly Spectator camera in Duel modes after death
     if (spectator) {
@@ -293,10 +294,10 @@ export function createPlayer(camera, domElement, arena, ui) {
     }
 
     const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
-    const wishX = -sinY * moveForward + cosY * moveRight;
-    const wishZ = -cosY * moveForward - sinY * moveRight;
+    const wishX = frozen ? 0 : (-sinY * moveForward + cosY * moveRight), wishZ = frozen ? 0 : (-cosY * moveForward - sinY * moveRight);
     let isSprinting = false;
-    if (cannonFlight) {
+    if (frozen) { state.velocity.x = 0; state.velocity.z = 0; jumpBufferTimer = 0; }
+    else if (cannonFlight) {
       cannonFlightTimer = Math.max(0, cannonFlightTimer - dt);
       const steer = 7.0 * dt;
       state.velocity.x += wishX * steer; state.velocity.z += wishZ * steer;
@@ -376,7 +377,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     launchPad: (vx, vy, vz) => { cannonFlight = true; cannonFlightTimer = 4.2; state.velocity.x = vx; state.velocity.y = vy; state.velocity.z = vz; state.onGround = false; jumpBufferTimer = 0; addShake(0.22, 0.14); },
     setSensitivity: (m) => { mouseSensitivity = MOUSE_SENSITIVITY * Math.max(0.2, Math.min(3.0, Number(m) || 1.0)); },
     setScopeSensMul: (m) => { scopeSensMul = Math.max(0.15, Math.min(1.0, Number(m) || 1.0)); },
-    setArena: (a) => { if (a) world = a; },
+    setArena: (a) => { if (a) world = a; }, setFrozen: (v) => { frozen = Boolean(v); if (frozen) { state.velocity.x = 0; state.velocity.z = 0; jumpBufferTimer = 0; } }, isFrozen: () => frozen, setMaxShield: (v) => { maxShield = v >= 100 ? 100 : 50; },
     setBaseFov: (deg) => { baseFov = Math.max(65, Math.min(100, Number(deg) || BASE_FOV)); camera.fov = baseFov; camera.updateProjectionMatrix(); },
     getBaseFov: () => baseFov,
     isMountedCannon: () => Boolean(mountedCannon), getMountedCannon: () => mountedCannon,

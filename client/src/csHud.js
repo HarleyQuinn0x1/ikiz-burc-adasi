@@ -1,4 +1,4 @@
-/** Dedicated 101 CS HUD overlay controller (Redmatch 2 AWP scope, Flashbang whiteout, Ammo & Grenade bar). */
+/** Dedicated 101 CS HUD overlay controller (Redmatch 2 AWP scope, Flashbang whiteout, 8-slot bar). */
 export function createCsHud() {
   const $ = (id) => document.getElementById(id);
   const hudEl = $('hud');
@@ -39,12 +39,14 @@ export function createCsHud() {
     if (csGunEl) csGunEl.textContent = st.name || '';
     if (csAmmoEl) csAmmoEl.textContent = st.res !== null ? `${st.mag} / ${st.res}` : `${st.mag}`;
     if (csRelEl) csRelEl.textContent = st.reloading ? 'DOLDURULUYOR...' : (st.res !== null && st.mag <= 0 ? '[R] DOLDUR' : '');
-    const lbls = ['AWP', 'SMG', 'Tabanca', `HE (${st.nades?.he ?? 0})`, `Flaş (${st.nades?.flash ?? 0})`, `Sis (${st.nades?.smoke ?? 0})`];
+    const owned = new Set(st.owned || [0]);
+    const lbls = ['Bıçak', 'Tabanca', 'SMG', 'Tüfek', 'AWP', `HE (${st.nades?.he ?? 0})`, `Flaş (${st.nades?.flash ?? 0})`, `Sis (${st.nades?.smoke ?? 0})`];
     csSlots.forEach((el, i) => {
       const sp = el.querySelector('span');
       if (sp) sp.textContent = lbls[i];
       el.classList.toggle('active', i === st.activeSlot);
-      el.classList.toggle('empty', i >= 3 && (st.nades?.[['he', 'flash', 'smoke'][i - 3]] ?? 0) <= 0);
+      el.classList.toggle('unowned', !owned.has(i));
+      el.classList.toggle('empty', i >= 5 && (st.nades?.[['he', 'flash', 'smoke'][i - 5]] ?? 0) <= 0);
     });
   }
 
