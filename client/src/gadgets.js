@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { raycastSegmentWorld } from './physics.js';
 
 const SMOKE_COOLDOWN = 16.0, SMOKE_DURATION = 8.0, SMOKE_RADIUS = 4.8;
-const PAVISE_COOLDOWN = 14.0, PAVISE_MAX_HP = 120;
+const PAVISE_COOLDOWN = 14.0, PAVISE_MAX_HP = 120, PAVISE_LIFETIME = 5.0;
 
 /** Pooled tactical gadgets: Smoke Pots (Q) & deployable Wooden Pavise Shields (C). */
 export function createGadgets(scene, audio, spawnSparksCb) {
@@ -58,7 +58,7 @@ export function createGadgets(scene, audio, spawnSparksCb) {
     for (const sx of [-1.31, 1.31]) { const s = new THREE.Mesh(pvSideGeo, mats.iron); s.position.set(sx, 0.96, 0); g.add(s); }
     for (const sx of [-0.68, 0.68]) { const p = new THREE.Mesh(pvPropGeo, mats.woodDark); p.position.set(sx, 0.66, 0.45); p.rotation.x = -0.58; g.add(p); }
     const band = new THREE.Mesh(pvCrossGeo, mats.iron); band.position.set(0, 0.98, -0.02); g.add(band);
-    return { group: g, board, active: false, id: '', ownerId: null, x: 0, y: 0, z: 0, yaw: 0, hp: PAVISE_MAX_HP, flash: 0 };
+    return { group: g, board, active: false, id: '', ownerId: null, x: 0, y: 0, z: 0, yaw: 0, hp: PAVISE_MAX_HP, flash: 0, life: 0 };
   });
 
   // Pooled wood splinters when a Pavise breaks
@@ -133,7 +133,7 @@ export function createGadgets(scene, audio, spawnSparksCb) {
     } else {
       const slot = pavises.find((x) => x.ownerId === 'solo') || pavises.find((x) => !x.active) || pavises[0];
       slot.active = true; slot.id = `pv_solo_${++localPvSeq}`; slot.ownerId = 'solo';
-      slot.x = px; slot.y = py; slot.z = pz; slot.yaw = tr.yaw; slot.hp = PAVISE_MAX_HP; slot.flash = 0;
+      slot.x = px; slot.y = py; slot.z = pz; slot.yaw = tr.yaw; slot.hp = PAVISE_MAX_HP; slot.flash = 0; slot.life = PAVISE_LIFETIME;
       slot.board.material = mats.wood;
       slot.group.position.set(px, py, pz); slot.group.rotation.y = tr.yaw; slot.group.visible = true;
     }
@@ -249,6 +249,11 @@ export function createGadgets(scene, audio, spawnSparksCb) {
     for (const pv of pavises) {
       if (!pv.active) continue;
       if (pv.flash > 0) { pv.flash = Math.max(0, pv.flash - dt); pv.board.material = pv.flash > 0 ? mats.crack : mats.wood; }
+      if (pv.ownerId === 'solo' && pv.life > 0 && (pv.life -= dt) <= 0) {
+        pv.active = false; pv.group.visible = false;
+        spawnSplinters({ x: pv.x, y: pv.y + 0.9, z: pv.z });
+        audio?.playPaviseBreak?.();
+      }
     }
     for (const b of splinters) {
       if (!b.active) continue;

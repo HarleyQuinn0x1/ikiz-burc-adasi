@@ -139,28 +139,128 @@ export function handleTaunt(room, player, now, io) {
   return { ok: true };
 }
 
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
 export function buildKillMessage({ killerName, victimName, weapon, headshot, distance, fellInPit, deflected, bountyKill }) {
-  if (!killerName) return `${victimName} götü kollayamadı, denize uçtu! 🌊`;
-  if (bountyKill) return `👑 ${killerName}, kral ${victimName}'yi tahttan siktir etti! (+2 PUAN)`;
-  if (fellInPit) {
-    return weapon === 'spear'
-      ? `${killerName}, ${victimName}'yi mızrakla götten dürtüp denize yolladı! 🔱🌊`
-      : `${killerName}, ${victimName}'yi suya siktir etti! 🌊`;
+  if (!killerName) {
+    return pick([
+      `${victimName} götü kollayamadı, denize uçtu amk! 🌊`,
+      `${victimName} ayağını sikti, sulara gömüldü! 🌊`,
+      `${victimName} mal gibi boşluğa atladı amına koyayım! 🌊`,
+      `${victimName} bok gibi oynadı, kendini boğdu! 🌊`,
+    ]);
   }
-  if (deflected) return `${killerName}, ${victimName}'nin okunu götüne geri soktu! ⚡`;
-  if (weapon === 'burn') return `${killerName}, ${victimName}'nin götünü tutuşturdu! 🔥`;
-  if (weapon === 'log') return `${killerName}, ${victimName}'yi tomrukla anasını sikti! 🪵`;
-  if (weapon === 'cannon') return `${killerName}, ${victimName}'yi topla ebesinin amına yolladı! 💣`;
-  if (weapon === 'javelin' && headshot) return `${killerName}, ${victimName}'yi ${distance}m'den alnının ortasından mızrakla sikti! 🔱🎯`;
-  if (weapon === 'javelin') return `${killerName}, ${victimName}'ye ${distance}m'den mızrağı götten soktu! 🔱`;
-  if (headshot && distance >= 12) return `${killerName}, ${victimName}'yi ${distance}m'den kafasından sikti attı! 🎯`;
-  if (headshot) return `${killerName}, ${victimName}'nin kafasını götten patlattı! 🔔`;
-  const lines = [
+  if (bountyKill) {
+    return pick([
+      `👑 ${killerName}, kral ${victimName}'yi tahttan siktir etti amk! (+2 PUAN)`,
+      `👑 ${killerName}, götü kalkan ${victimName}'nin tacını sikti aldı! (+2 PUAN)`,
+    ]);
+  }
+  if (weapon === 'major_bat' && fellInPit) {
+    return pick([
+      `⚾ ${killerName}, ${victimName}'yi MAJÖR SOPASIYLA ebesinin amına uçurdu! 🌊`,
+      `⚾ CLANG! ${killerName}, ${victimName}'ye beyzbol topu gibi geçirip denize sikti!`,
+    ]);
+  }
+  if (weapon === 'major_bat') {
+    return pick([
+      `⚾ CLANG! ${killerName}, ${victimName}'nin götünü MAJÖR SOPASIYLA patlattı!`,
+      `⚾ ${killerName}, ${victimName}'ye home-run çekti amına koyayım!`,
+    ]);
+  }
+  if (fellInPit) {
+    return pick(weapon === 'spear'
+      ? [
+          `${killerName}, ${victimName}'yi mızrakla götten dürtüp denize yolladı! 🔱🌊`,
+          `${killerName}, ${victimName}'yi siktir çekip sulara gömdü! 🔱🌊`,
+        ]
+      : [
+          `${killerName}, ${victimName}'yi suya siktir etti amk! 🌊`,
+          `${killerName}, ${victimName}'nin anasını sikip denize fırlattı! 🌊`,
+          `${killerName}, ${victimName}'yi bok çukuru gibi okyanusa yolladı! 🌊`,
+        ]);
+  }
+  if (deflected) {
+    return pick([
+      `${killerName}, ${victimName}'nin okunu götüne geri soktu! ⚡`,
+      `${killerName}, ${victimName}'ye kendi okunu yedirdi amına koyayım! ⚡`,
+    ]);
+  }
+  if (weapon === 'burn') {
+    return pick([
+      `${killerName}, ${victimName}'nin götünü tutuşturdu amk! 🔥`,
+      `${killerName}, ${victimName}'yi kızgın şişe geçirip kebap etti! 🔥`,
+      `${killerName}, ${victimName}'nin daşşaklarını mangal yaptı! 🔥`,
+    ]);
+  }
+  if (weapon === 'log') {
+    return pick([
+      `${killerName}, ${victimName}'yi tomrukla anasını sikti! 🪵`,
+      `${killerName}, ${victimName}'nin üstünden odun gibi geçti amına koyayım! 🪵`,
+      `${killerName}, ${victimName}'yi tomrukla ezip bok gibi yaydı! 🪵`,
+    ]);
+  }
+  if (weapon === 'cannon') {
+    return pick([
+      `${killerName}, ${victimName}'yi topla ebesinin amına yolladı! 💣`,
+      `${killerName}, ${victimName}'yi gülleyle paramparça sikti! 💣`,
+      `${killerName}, ${victimName}'nin götüne top mermisi soktu! 💣`,
+    ]);
+  }
+  if (weapon === 'javelin' && headshot) {
+    return pick([
+      `${killerName}, ${victimName}'yi ${distance}m'den alnının ortasından mızrakla sikti! 🔱🎯`,
+      `${killerName}, ${victimName}'nin kafasına ${distance}m'den kazığı soktu amk! 🔱🎯`,
+    ]);
+  }
+  if (weapon === 'javelin') {
+    return pick([
+      `${killerName}, ${victimName}'ye ${distance}m'den mızrağı götten soktu! 🔱`,
+      `${killerName}, ${victimName}'yi ${distance}m'den kazığa oturttu amına koyayım! 🔱`,
+      `${killerName}, ${victimName}'ye tek mızrakla ecdadını sikti! 🔱`,
+    ]);
+  }
+  if (headshot && distance >= 12) {
+    return pick([
+      `${killerName}, ${victimName}'yi ${distance}m'den kafasından sikti attı! 🎯`,
+      `${killerName}, ${victimName}'nin beynini ${distance}m'den dağıttı amk! 🎯`,
+    ]);
+  }
+  if (headshot) {
+    return pick([
+      `${killerName}, ${victimName}'nin kafasını götten patlattı! 🔔`,
+      `${killerName}, ${victimName}'nin miğferini sikti deldi! 🔔`,
+      `${killerName}, ${victimName}'ye beyin kanaması geçirtti orospu çocuğu gibi! 🔔`,
+    ]);
+  }
+  if (weapon === 'crossbow') {
+    return pick([
+      `${killerName}, ${victimName}'yi arbaletle sikti geçirdi! 🎯`,
+      `${killerName}, ${victimName}'nin götünü cıvatayla deldi amk! 🎯`,
+    ]);
+  }
+  if (weapon === 'bow') {
+    return pick([
+      `${killerName}, ${victimName}'yi oklayarak anasını belledi! 🏹`,
+      `${killerName}, ${victimName}'nin kıçına ok sapladı amına koyayım! 🏹`,
+    ]);
+  }
+  if (weapon === 'spear') {
+    return pick([
+      `${killerName}, ${victimName}'yi mızrakla şiş kebap sikti! 🔱`,
+      `${killerName}, ${victimName}'nin götünü dürttü geçti amk! 🔱`,
+    ]);
+  }
+  return pick([
     `${killerName}, ${victimName}'yi götten yedi! 🍑`,
     `${killerName}, ${victimName}'nin amına koydu! 💀`,
     `${killerName}, ${victimName}'yi sikti attı! ⚔️`,
-  ];
-  return lines[Math.floor(Math.random() * lines.length)];
+    `${killerName}, ${victimName}'nin sülalesini sikti! ⚔️`,
+    `${killerName}, ${victimName}'ye bokunu yedirdi amk! 💀`,
+    `${killerName}, ${victimName}'yi götüne tekmeyi basıp sikti! 🍑`,
+    `${killerName}, ${victimName}'yi ağlata ağlata sikti! ⚔️`,
+    `${killerName}, ${victimName}'nin anasını avradını dümdüz etti! 💀`,
+  ]);
 }
 
 export function buildTop4Showcase(room) {
@@ -179,7 +279,7 @@ export function buildTop4Showcase(room) {
     p.epithet = title;
     return {
       id: p.id, name: p.name, team: p.team, color: p.color,
-      hat: p.hat || 'none', cape: p.cape || 'none',
+      hat: p.hat || 'none', skin: p.skin || (p.team === 'red' ? 'k_kamuflaj' : 'j_asayis'),
       kills, deaths, kd, hsPct, bestDist: p.bestKillDist || 0,
       captures: p.captures || 0, taunts: p.taunts || 0, title,
     };

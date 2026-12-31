@@ -293,6 +293,14 @@ export function createAudio() {
   function playPaviseBreak() { playTone('triangle', 180, 52, 0.22, 0.46); playNoiseSweep('bandpass', 1100, 240, 1.8, 0.28, 0.48); }
   function playShutterClick() { playNoiseSweep('highpass', 2400, 900, 2.2, 0.05, 0.42); playTone('sine', 1650, 620, 0.08, 0.28, 0.02); }
   function playWeatherShift() { playNoiseSweep('lowpass', 480, 160, 1.0, 1.4, 0.26); playTone('sine', 130, 98, 1.2, 0.14); }
+  function playMajorBatClang() {
+    playTone('triangle', 960, 920, 0.55, 0.45, 0.0);
+    playTone('sine', 1940, 1890, 0.48, 0.36, 0.01);
+    playTone('sine', 3180, 3050, 0.32, 0.26, 0.015);
+    playNoiseSweep('highpass', 2600, 900, 1.8, 0.09, 0.44, 0.0);
+    playNoiseSweep('bandpass', 700, 180, 1.6, 0.32, 0.38, 0.03);
+  }
+  function playBridgeCrumble() { playTone('triangle', 120, 42, 0.32, 0.44); playNoiseSweep('lowpass', 580, 130, 1.2, 0.35, 0.38); }
 
   function playFlagEvent(captured = false) {
     if (captured) {
@@ -372,5 +380,7 @@ export function createAudio() {
     playPaviseBreak,
     playShutterClick,
     playWeatherShift,
+    playMajorBatClang,
+    playBridgeCrumble,
   };
 }

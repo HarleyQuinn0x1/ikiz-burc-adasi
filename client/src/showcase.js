@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { buildKnightMesh } from './knightMesh.js';
+import { raycastSegmentWorld } from './physics.js';
 
 const RAGDOLL_POOL = 6;
 const SHOWCASE_XS = [-2.25, -0.75, 0.75, 2.25];
 
-/** Manages pooled kill ragdolls, TF2-style 2s Freeze-Cam & CS2-style live 3D Top-4 K/D showcase. */
+/** Manages pooled kill ragdolls, TF2-style 2s Freeze-Cam, live Lobby 3D preview & CS2 Top-4 showcase. */
 export function createShowcase(scene, camera, audio, ui, player) {
   const ragdollPool = Array.from({ length: RAGDOLL_POOL }, () => ({
     active: false, mesh: null, t: 0, dur: 3.4,
@@ -17,8 +18,9 @@ export function createShowcase(scene, camera, audio, ui, player) {
   scene.add(podiumGroup);
   let active = false, showcaseTime = 0, actors = [];
 
-  // TF2-style Freeze-Cam state
+  // TF2-style Freeze-Cam state (live killer tracking + wall raycast clamp)
   let freezeActive = false, freezeTime = 0, freezeDur = 2.0, freezeOnDone = null;
+  let freezeGetKiller = null, freezeArena = null;
   const freezeStartPos = new THREE.Vector3(), freezeGoalPos = new THREE.Vector3(), freezeTargetPos = new THREE.Vector3();
 
   // Live 3D Lobby Character Preview
@@ -31,7 +33,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
   plinth.position.set(0, 0.08, 7.6); plinth.receiveShadow = true; previewGroup.add(plinth);
   const plinthRing = new THREE.Mesh(new THREE.CylinderGeometry(0.99, 0.99, 0.05, 8), plinthTrimMat);
   plinthRing.position.set(0, 0.14, 7.6); previewGroup.add(plinthRing);
-  let previewActive = false, previewActor = null, previewTeam = '', previewColor = '';
+  let previewActive = false, previewActor = null, previewTeam = '', previewColor = '', previewSkin = '';
   let previewYaw = Math.PI + 0.25, previewTargetYaw = null, previewSpinPause = 0, previewPop = 0, previewTime = 0;
   let dragging = false, lastDragX = 0;
 
@@ -49,52 +51,50 @@ export function createShowcase(scene, camera, audio, ui, player) {
     window.addEventListener('pointercancel', () => { dragging = false; });
   }
 
-  function showLobbyPreview({ team = 'blue', color = '#2b6cb0', hat = 'none', cape = 'none' } = {}) {
-    previewActive = true; previewGroup.visible = true;
-    if (!previewActor || previewTeam !== team || previewColor !== color) {
-      if (previewActor) { previewGroup.remove(previewActor.root); previewActor.teamMat.dispose(); previewActor.hitBoxMat.dispose(); }
-      previewActor = buildKnightMesh(previewGroup, color, team, { hat, cape });
-      previewTeam = team; previewColor = color;
-      previewActor.root.position.set(0, 0.16, 7.6);
-      previewActor.root.rotation.y = previewYaw;
-      previewActor._hat = hat; previewActor._cape = cape;
-      for (let i = 0; i < 4; i++) previewActor.heldWeapons[i].visible = i === 0;
-      previewActor.hitBox.visible = false;
-    } else {
-      previewActor.applyCosmetics?.(hat, cape);
-      previewActor._hat = hat; previewActor._cape = cape;
-    }
+  function disposePreviewActor() {
+    if (!previewActor) return;
+    previewGroup.remove(previewActor.root);
+    previewActor.teamMat.dispose(); previewActor.hitBoxMat.dispose();
+    previewActor = null; previewTeam = ''; previewColor = ''; previewSkin = '';
   }
 
-  function updateLobbyCosmetics(hat = 'none', cape = 'none') {
+  function showLobbyPreview({ team = 'blue', color = '#2b6cb0', hat = 'none', skin = '' } = {}) {
+    const resolvedSkin = skin || (team === 'red' ? 'k_kamuflaj' : 'j_asayis');
+    previewActive = true; previewGroup.visible = true;
+    if (!previewActor || previewTeam !== team || previewColor !== color || previewSkin !== resolvedSkin) {
+      disposePreviewActor();
+      previewActor = buildKnightMesh(previewGroup, color, team, { hat, skin: resolvedSkin });
+      previewTeam = team; previewColor = color; previewSkin = resolvedSkin;
+      previewActor.root.position.set(0, 0.16, 7.6);
+      previewActor.root.rotation.y = previewYaw;
+      for (let i = 0; i < previewActor.heldWeapons.length; i++) previewActor.heldWeapons[i].visible = i === 0;
+      previewActor.hitBox.visible = false;
+    } else previewActor.applyCosmetics?.(hat);
+  }
+
+  function updateLobbyCosmetics(hat = 'none', skin = '') {
     if (!previewActor) return;
-    const prevHat = previewActor._hat || 'none', prevCape = previewActor._cape || 'none';
-    previewActor.applyCosmetics?.(hat, cape);
-    previewActor._hat = hat; previewActor._cape = cape;
-    previewPop = 0.28; previewSpinPause = 2.0;
-    if (cape !== prevCape && cape !== 'none') previewTargetYaw = 0.45;
-    else if (hat !== prevHat) previewTargetYaw = Math.PI + 0.28;
+    const nextSkin = skin || previewSkin;
+    if (nextSkin !== previewSkin) {
+      showLobbyPreview({ team: previewTeam, color: previewColor, hat, skin: nextSkin });
+    } else previewActor.applyCosmetics?.(hat);
+    previewPop = 0.28; previewSpinPause = 2.0; previewTargetYaw = Math.PI + 0.25;
   }
 
   function hideLobbyPreview() {
     previewActive = false; previewGroup.visible = false; dragging = false; previewTargetYaw = null;
-    if (previewActor) {
-      previewGroup.remove(previewActor.root);
-      previewActor.teamMat.dispose(); previewActor.hitBoxMat.dispose();
-      previewActor = null; previewTeam = ''; previewColor = '';
-    }
+    disposePreviewActor();
   }
 
-  function spawnRagdoll({ x = 0, y = 0, z = 0, yaw = 0, color = '#d93838', team = 'ffa', hat = 'none', cape = 'none', knockback = null, headshot = false }) {
+  function spawnRagdoll({ x = 0, y = 0, z = 0, yaw = 0, color = '#d93838', team = 'ffa', hat = 'none', skin = '', knockback = null, headshot = false }) {
     const slot = ragdollPool.find((r) => !r.active) || ragdollPool[0];
     if (slot.mesh) { scene.remove(slot.mesh.root); slot.mesh.teamMat.dispose(); slot.mesh.hitBoxMat.dispose(); slot.mesh = null; }
-    slot.mesh = buildKnightMesh(scene, color, team, { hat, cape });
+    slot.mesh = buildKnightMesh(scene, color, team, { hat, skin: skin || (team === 'red' ? 'k_kamuflaj' : 'j_asayis') });
     slot.mesh.root.position.set(x, y + 0.3, z);
     slot.mesh.root.rotation.set(0, yaw, 0);
     slot.active = true; slot.t = 0; slot.dur = 3.2;
     slot.pos.x = x; slot.pos.y = y + 0.3; slot.pos.z = z;
-    const kx = knockback?.x || (Math.random() - 0.5) * 8;
-    const kz = knockback?.z || (Math.random() - 0.5) * 8;
+    const kx = knockback?.x || (Math.random() - 0.5) * 8, kz = knockback?.z || (Math.random() - 0.5) * 8;
     const boost = headshot ? 1.55 : 1.15;
     slot.vel.x = kx * boost; slot.vel.y = Math.max(7.2, (knockback?.y || 3.5) * 1.6 + (headshot ? 3.5 : 1.2)); slot.vel.z = kz * boost;
     slot.rot.x = 0; slot.rot.y = yaw; slot.rot.z = 0;
@@ -103,25 +103,35 @@ export function createShowcase(scene, camera, audio, ui, player) {
     slot.spin.z = (headshot ? 9 : 6) * (Math.random() < 0.5 ? 1 : -1);
   }
 
-  function startFreezeCam({ killerPos, killerName, funnyText, onDone }) {
-    if (!killerPos) { onDone?.(); return; }
-    freezeActive = true; freezeTime = 0; freezeOnDone = onDone || null;
-    freezeStartPos.copy(camera.position);
-    freezeTargetPos.set(killerPos.x, killerPos.y + 1.25, killerPos.z);
-    const dx = camera.position.x - killerPos.x, dz = camera.position.z - killerPos.z;
+  function computeFreezeGoal(kp, refPos) {
+    const tx = kp.x, ty = kp.y + 1.35, tz = kp.z;
+    freezeTargetPos.set(tx, ty, tz);
+    const dx = refPos.x - tx, dz = refPos.z - tz;
     const dl = Math.hypot(dx, dz) || 1;
-    freezeGoalPos.set(
-      killerPos.x + (dx / dl) * 4.2,
-      Math.max(1.25, killerPos.y + 1.6),
-      killerPos.z + (dz / dl) * 4.2
-    );
+    const desired = { x: tx + (dx / dl) * 3.8, y: Math.max(1.25, kp.y + 1.8), z: tz + (dz / dl) * 3.8 };
+    const hit = freezeArena ? raycastSegmentWorld({ x: tx, y: ty, z: tz }, desired, freezeArena, []) : null;
+    if (hit) {
+      const safeT = Math.max(0.28, hit.t - 0.14);
+      freezeGoalPos.set(tx + (desired.x - tx) * safeT, ty + (desired.y - ty) * safeT, tz + (desired.z - tz) * safeT);
+    } else freezeGoalPos.set(desired.x, desired.y, desired.z);
+  }
+
+  function startFreezeCam({ startPos, getKillerPos, killerPos, killerName, funnyText, arena, onDone }) {
+    const kp = getKillerPos?.() || killerPos;
+    if (!kp) { onDone?.(); return; }
+    freezeActive = true; freezeTime = 0; freezeDur = 2.0; freezeOnDone = onDone || null;
+    freezeGetKiller = getKillerPos || (() => killerPos); freezeArena = arena || null;
+    if (startPos) freezeStartPos.set(startPos.x, startPos.y, startPos.z);
+    else freezeStartPos.copy(camera.position);
+    computeFreezeGoal(kp, freezeStartPos);
+    camera.rotation.order = 'YXZ';
     audio?.playShutterClick?.();
     ui?.showFreezeCam?.(killerName, funnyText);
   }
 
   function stopFreezeCam(runCallback = true) {
     if (!freezeActive) return;
-    freezeActive = false; freezeTime = 0;
+    freezeActive = false; freezeTime = 0; freezeGetKiller = null; freezeArena = null;
     camera.fov = player?.getBaseFov?.() || 75;
     camera.updateProjectionMatrix();
     ui?.hideFreezeCam?.();
@@ -139,35 +149,25 @@ export function createShowcase(scene, camera, audio, ui, player) {
   }
 
   function showTop4(list = []) {
-    hideLobbyPreview();
-    stopFreezeCam(false);
-    clearShowcaseActors();
+    hideLobbyPreview(); stopFreezeCam(false); clearShowcaseActors();
     const items = Array.isArray(list) ? list.slice(0, 4) : [];
     if (!items.length) return;
-    active = true; showcaseTime = 0;
-    podiumGroup.visible = true;
+    active = true; showcaseTime = 0; podiumGroup.visible = true;
     const count = items.length;
     const offsets = count === 1 ? [0] : count === 2 ? [-1.05, 1.05] : count === 3 ? [-1.6, 0, 1.6] : SHOWCASE_XS;
     items.forEach((p, idx) => {
-      const mesh = buildKnightMesh(podiumGroup, p.color || '#2b6cb0', p.team || 'ffa', { hat: p.hat || 'none', cape: p.cape || 'none' });
-      const x = offsets[idx] ?? 0;
-      const baseZ = idx === 0 ? 7.9 : 7.3;
-      mesh.root.position.set(x, 0.02, baseZ);
-      mesh.root.rotation.y = Math.PI;
+      const mesh = buildKnightMesh(podiumGroup, p.color || '#2b6cb0', p.team || 'ffa', { hat: p.hat || 'none', skin: p.skin || (p.team === 'red' ? 'k_kamuflaj' : 'j_asayis') });
+      const x = offsets[idx] ?? 0, baseZ = idx === 0 ? 7.9 : 7.3;
+      mesh.root.position.set(x, 0.02, baseZ); mesh.root.rotation.y = Math.PI;
       const wSlot = idx % 4;
-      for (let i = 0; i < 4; i++) mesh.heldWeapons[i].visible = i === wSlot;
-      mesh.hitBox.visible = false;
-      mesh.stunRing.visible = idx === 3;
+      for (let i = 0; i < mesh.heldWeapons.length; i++) mesh.heldWeapons[i].visible = i === wSlot;
+      mesh.hitBox.visible = false; mesh.stunRing.visible = idx === 3;
       actors.push({ mesh, x, baseZ, pose: idx });
     });
   }
 
   function hideTop4() {
-    hideLobbyPreview();
-    stopFreezeCam(false);
-    active = false;
-    podiumGroup.visible = false;
-    clearShowcaseActors();
+    hideLobbyPreview(); stopFreezeCam(false); active = false; podiumGroup.visible = false; clearShowcaseActors();
   }
 
   function update(dt) {
@@ -195,11 +195,13 @@ export function createShowcase(scene, camera, audio, ui, player) {
 
     if (freezeActive) {
       freezeTime += dt;
-      const k = Math.min(1, freezeTime / 0.35);
+      const kp = freezeGetKiller?.();
+      if (kp) computeFreezeGoal(kp, freezeStartPos);
+      const k = Math.min(1, freezeTime / 0.38);
       const ease = 1 - Math.pow(1 - k, 3);
       camera.position.lerpVectors(freezeStartPos, freezeGoalPos, ease);
       const baseFov = player?.getBaseFov?.() || 75;
-      camera.fov = baseFov + (46 - baseFov) * ease;
+      camera.fov = baseFov + (50 - baseFov) * ease;
       camera.updateProjectionMatrix();
       camera.lookAt(freezeTargetPos);
       if (freezeTime >= freezeDur) stopFreezeCam(true);
@@ -227,42 +229,34 @@ export function createShowcase(scene, camera, audio, ui, player) {
       previewActor.root.rotation.y = previewYaw;
       previewActor.armPivot.rotation.set(0.14 + Math.sin(previewTime * 2.1) * 0.06, 0, 0.08);
       previewActor.leftArmPivot.rotation.set(Math.sin(previewTime * 1.8) * 0.05, 0, -0.06);
-      if (previewActor.cape) previewActor.cape.rotation.x = 0.14 + Math.sin(previewTime * 2.8) * 0.05;
       return;
     }
 
     if (!active) return;
     showcaseTime += dt;
-    const swayX = Math.sin(showcaseTime * 0.45) * 0.45;
-    camera.position.set(swayX, 1.9, 13.0);
-    camera.rotation.order = 'YXZ';
-    camera.lookAt(0, 1.05, 7.2);
-
+    camera.position.set(Math.sin(showcaseTime * 0.45) * 0.45, 1.9, 13.0);
+    camera.rotation.order = 'YXZ'; camera.lookAt(0, 1.05, 7.2);
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i], m = a.mesh, t = showcaseTime;
       if (a.pose === 0) {
         m.root.position.set(a.x, 0.02 + Math.abs(Math.sin(t * 5.2)) * 0.45, a.baseZ);
         m.root.rotation.y = Math.PI + Math.sin(t * 2.1) * 0.25;
-        m.armPivot.rotation.set(-2.35 + Math.sin(t * 9.5) * 0.45, 0.2, 0.25);
-        m.leftArmPivot.rotation.set(-2.25 + Math.cos(t * 9.5) * 0.45, -0.2, -0.25);
+        m.armPivot.rotation.set(-2.35 + Math.sin(t * 9.5) * 0.45, 0.2, 0.25); m.leftArmPivot.rotation.set(-2.25 + Math.cos(t * 9.5) * 0.45, -0.2, -0.25);
         m.leftLeg.rotation.x = Math.sin(t * 10.4) * 0.45; m.rightLeg.rotation.x = -Math.sin(t * 10.4) * 0.45;
       } else if (a.pose === 1) {
         m.root.position.set(a.x, 0.02 + Math.abs(Math.sin(t * 3.2)) * 0.12, a.baseZ);
         m.root.rotation.y = Math.PI + Math.sin(t * 1.8) * 0.35;
-        m.armPivot.rotation.set(-1.35 + Math.sin(t * 3.6) * 0.25, 0.35, -0.2);
-        m.leftArmPivot.rotation.set(0.15, 0, -0.35 + Math.sin(t * 3.6) * 0.18);
+        m.armPivot.rotation.set(-1.35 + Math.sin(t * 3.6) * 0.25, 0.35, -0.2); m.leftArmPivot.rotation.set(0.15, 0, -0.35 + Math.sin(t * 3.6) * 0.18);
         m.leftLeg.rotation.x = Math.sin(t * 3.6) * 0.22; m.rightLeg.rotation.x = -Math.sin(t * 3.6) * 0.22;
       } else if (a.pose === 2) {
         m.root.position.set(a.x + Math.sin(t * 2.8) * 0.24, 0.02 + Math.abs(Math.sin(t * 7.2)) * 0.22, a.baseZ);
         m.root.rotation.y = Math.PI + Math.sin(t * 2.8) * 0.4;
-        m.armPivot.rotation.set(-2.6, 0, 0.55 + Math.sin(t * 11.5) * 0.55);
-        m.leftArmPivot.rotation.set(-0.5, 0, -0.7 + Math.sin(t * 7.2) * 0.3);
+        m.armPivot.rotation.set(-2.6, 0, 0.55 + Math.sin(t * 11.5) * 0.55); m.leftArmPivot.rotation.set(-0.5, 0, -0.7 + Math.sin(t * 7.2) * 0.3);
         m.leftLeg.rotation.z = 0.22; m.rightLeg.rotation.z = -0.22;
       } else {
         m.root.position.set(a.x, 0.02 + Math.abs(Math.sin(t * 4.5)) * 0.16, a.baseZ);
         m.root.rotation.y = Math.PI + t * 2.8;
-        m.armPivot.rotation.set(-1.7 + Math.sin(t * 10) * 0.65, 0, 0.85);
-        m.leftArmPivot.rotation.set(-1.7 + Math.cos(t * 10) * 0.65, 0, -0.85);
+        m.armPivot.rotation.set(-1.7 + Math.sin(t * 10) * 0.65, 0, 0.85); m.leftArmPivot.rotation.set(-1.7 + Math.cos(t * 10) * 0.65, 0, -0.85);
         m.leftLeg.rotation.x = Math.sin(t * 8.5) * 0.5; m.rightLeg.rotation.x = -Math.sin(t * 8.5) * 0.5;
       }
     }

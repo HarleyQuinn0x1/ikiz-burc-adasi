@@ -201,8 +201,8 @@ export function createBallistics(scene, camera, arena, player, gadgets, showcase
             net.sendProjectileHit(wHit.dummy.id, p.kind, p.charge, wHit.point, dir, p.flaming, p.deflected, p.javelinId);
             spawnSparks(wHit.point, p.flaming ? 14 : 8, false);
           } else {
-            const headshot = wHit.point.y >= wHit.dummy.position.y + 1.38;
-            const dmg = headshot ? (p.kind === 'crossbow' ? 74 : Math.round(p.damage * 1.6)) : p.damage;
+            const headshot = p.kind !== 'javelin' && wHit.point.y >= wHit.dummy.position.y + 1.38;
+            const dmg = p.kind === 'javelin' ? 90 : headshot ? (p.kind === 'crossbow' ? 74 : Math.round(p.damage * 1.6)) : p.damage;
             p.stuckDummy = wHit.dummy; p.localOffset.x = sx - wHit.dummy.position.x; p.localOffset.y = sy - wHit.dummy.position.y; p.localOffset.z = sz - wHit.dummy.position.z;
             const kbM = (p.kind === 'javelin' ? 11.5 : p.kind === 'crossbow' ? 6.5 : 3.2) * (headshot ? 1.4 : 1);
             const kb = { x: dir.x * kbM, y: p.kind === 'javelin' ? 2.2 : headshot ? 1.8 : 0.4, z: dir.z * kbM };

@@ -6,98 +6,147 @@ const WEATHER_PRESETS = {
   fog: { bg: 0x9bb0c4, fog: 0x9bb0c4, near: 14, far: 54, hemi: 0.9, sun: 1.15, sunColor: 0xd8e4f0 },
 };
 
-const JUMP_PADS = [
-  { x: -5.5, y: 0, z: -12.5 },
-  { x: 5.5, y: 0, z: -12.5 },
-  { x: -5.5, y: 0, z: 12.5 },
-  { x: 5.5, y: 0, z: 12.5 },
-  { x: -18.5, y: 0, z: 6.5 },
-  { x: 18.5, y: 0, z: 6.5 },
-  { x: -28.5, y: 5.7, z: 0 },
-  { x: 28.5, y: 5.7, z: 0 },
-  { x: -17.5, y: 0, z: -24.0 },
-  { x: 17.5, y: 0, z: -24.0 },
-  { x: -17.5, y: 0, z: 24.0 },
-  { x: 17.5, y: 0, z: 24.0 },
-];
+const BRIDGE_FALL_DELAY = 1.5;
+const BRIDGE_RESPAWN_TIME = 10.0;
+const MAJOR_BAT_SPOT = { x: 0, y: 0, z: 2.6 };
+const MAJOR_BAT_RESPAWN_TIME = 45.0;
 
-/** Manages selectable maps (Classic vs Sky Trickshot w/ Mancınık jump pads) & dynamic Night/Fog weather. */
+/** Manages dynamic weather (Day/Night/Fog), optional Crumbling Bridge tiles & Majör Sopası center pickup. */
 export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparksCb) {
   let spawnSparks = spawnSparksCb || null;
-  const baseColliderCount = arena.colliders.length;
-  const skyGroup = new THREE.Group();
-  skyGroup.visible = false;
-  scene.add(skyGroup);
-  const skyColliders = [];
-
-  const M = (c, r = 0.85, m = 0.1, ex = {}) =>
+  const M = (c, r = 0.8, m = 0.1, ex = {}) =>
     new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, flatShading: true, ...ex });
   const mats = {
-    stone: M(0xd8ceb8, 0.82), trim: M(0xfff3d6, 0.78), cliff: M(0x8e7c66, 0.92),
-    wood: M(0xa9632c, 0.88), woodDark: M(0x6e3a16, 0.9),
-    padDisc: M(0x38bdf8, 0.2, 0.2, { emissive: 0x0ea5e9, emissiveIntensity: 1.55 }),
-    padRing: M(0xffc940, 0.25, 0.75, { emissive: 0xd98a00, emissiveIntensity: 0.9 }),
+    tileOk: M(0xd6cbb6, 0.84, 0.04),
+    tileTrim: M(0x9b8f7a, 0.86, 0.06),
+    tileShake: M(0xffb703, 0.5, 0.1, { emissive: 0xfb8500, emissiveIntensity: 0.55 }),
+    tileCrit: M(0xe63946, 0.45, 0.12, { emissive: 0xb91c1c, emissiveIntensity: 0.72 }),
+    gold: M(0xffc940, 0.22, 0.88, { emissive: 0xd97706, emissiveIntensity: 0.45 }),
+    batSteel: M(0xf8fafc, 0.18, 0.92, { emissive: 0x64748b, emissiveIntensity: 0.3 }),
+    gripRed: M(0xd93838, 0.68, 0.08),
+    beacon: M(0xffd43b, 0.2, 0, { emissive: 0xffa000, emissiveIntensity: 1.25, transparent: true, opacity: 0.32, depthWrite: false }),
   };
 
-  const addPlat = (x1, x2, y1, y2, z1, z2, mat = mats.stone, col = true) => {
-    const minX = Math.min(x1, x2), maxX = Math.max(x1, x2), minY = Math.min(y1, y2), maxY = Math.max(y1, y2), minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(maxX - minX, maxY - minY, maxZ - minZ), mat);
-    m.position.set((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
-    m.castShadow = true; m.receiveShadow = true; skyGroup.add(m);
-    if (col) skyColliders.push({ minX, maxX, minY, maxY, minZ, maxZ, material: 'stone' });
-    return m;
-  };
-
-  // Center Sky Sniper Platform (Y = 9.2)
-  addPlat(-5.5, 5.5, 8.6, 9.2, -3.5, 3.5, mats.stone);
-  addPlat(-5.7, 5.7, 9.02, 9.22, -3.7, 3.7, mats.trim, false);
-  for (const [px, pz] of [[-4.8, -2.8], [4.8, -2.8], [-4.8, 2.8], [4.8, 2.8]]) {
-    addPlat(px - 0.35, px + 0.35, -5.0, 8.6, pz - 0.35, pz + 0.35, mats.cliff, false);
-    addPlat(px - 0.22, px + 0.22, 9.2, 10.2, pz - 0.22, pz + 0.22, mats.wood, false);
-  }
-  // West & East Floating Sniper Platforms (Y = 5.7)
-  for (const xs of [-1, 1]) {
-    addPlat(25.5 * xs, 32.5 * xs, 5.1, 5.7, -6.0, 6.0, mats.stone);
-    addPlat(25.3 * xs, 32.7 * xs, 5.52, 5.72, -6.2, 6.2, mats.trim, false);
-    addPlat(28.0 * xs, 30.0 * xs, -5.2, 5.1, -1.2, 1.2, mats.cliff, false);
-    addPlat(25.5 * xs, 26.0 * xs, 5.7, 6.55, -5.8, -2.2, mats.trim);
-    addPlat(25.5 * xs, 26.0 * xs, 5.7, 6.55, 2.2, 5.8, mats.trim);
-  }
-  // North & South Upper Trickshot Balconies (Y = 6.2)
-  for (const s of [-1, 1]) for (const xs of [-1, 1]) {
-    addPlat(16.5 * xs, 22.5 * xs, 5.6, 6.2, 16.0 * s, 22.0 * s, mats.stone);
-    addPlat(16.3 * xs, 22.7 * xs, 6.02, 6.22, 15.8 * s, 22.2 * s, mats.trim, false);
-    addPlat(19.0 * xs, 20.0 * xs, 0, 5.6, 18.5 * s, 19.5 * s, mats.cliff, false);
+  // Optional 12 Crumbling Central Bridge tiles (2 cols × 6 rows, Fall Guys style)
+  const bridgeGroup = new THREE.Group();
+  bridgeGroup.visible = false;
+  scene.add(bridgeGroup);
+  const tileGeo = new THREE.BoxGeometry(2.5, 0.78, 2.9);
+  const trimGeo = new THREE.BoxGeometry(2.56, 0.12, 2.96);
+  const tiles = [];
+  let tid = 0;
+  for (let row = 0; row < 6; row++) {
+    const minZ = -9 + row * 3, maxZ = minZ + 3, cz = (minZ + maxZ) * 0.5;
+    for (let col = 0; col < 2; col++) {
+      const minX = -2.6 + col * 2.6, maxX = minX + 2.6, cx = (minX + maxX) * 0.5;
+      const root = new THREE.Group(); root.position.set(cx, -0.39, cz); bridgeGroup.add(root);
+      const slab = new THREE.Mesh(tileGeo, mats.tileOk); slab.receiveShadow = true; slab.castShadow = true; root.add(slab);
+      const trim = new THREE.Mesh(trimGeo, mats.tileTrim); trim.position.y = 0.34; trim.receiveShadow = true; root.add(trim);
+      const collider = { minX, maxX, minY: -999, maxY: -998, minZ, maxZ, material: 'stone' };
+      tiles.push({ id: tid++, minX, maxX, minZ, maxZ, cx, cz, root, slab, trim, collider, state: 'intact', timer: 0, dropY: 0, rotX: 0, rotZ: 0 });
+    }
   }
 
-  // Mancınık Jump Pads (glowing catapult discs)
-  const padBaseGeo = new THREE.BoxGeometry(2.3, 0.26, 2.3);
-  const padRingGeo = new THREE.CylinderGeometry(1.0, 1.12, 0.14, 8);
-  const padDiscGeo = new THREE.CylinderGeometry(0.76, 0.76, 0.18, 8);
-  const chevronGeo = new THREE.ConeGeometry(0.45, 0.55, 4);
-  const padMeshes = JUMP_PADS.map((p) => {
-    const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); skyGroup.add(g);
-    const b = new THREE.Mesh(padBaseGeo, mats.woodDark); b.position.y = 0.13; b.castShadow = true; b.receiveShadow = true; g.add(b);
-    const r = new THREE.Mesh(padRingGeo, mats.padRing); r.position.y = 0.28; g.add(r);
-    const d = new THREE.Mesh(padDiscGeo, mats.padDisc); d.position.y = 0.34; g.add(d);
-    const chev = new THREE.Mesh(chevronGeo, mats.padDisc); chev.position.y = 0.95; chev.rotation.y = Math.PI * 0.25; g.add(chev);
-    return { ...p, chev };
-  });
+  let crumblingEnabled = false;
+  let bridgeCollidersAttached = false;
 
-  let currentMap = 'classic', currentWeather = 'day', targetWeather = 'day';
-  let padDebounce = 0, animT = 0, soloWeatherTimer = 50;
+  function applyTileCollider(t) {
+    if (crumblingEnabled && t.state !== 'fallen') { t.collider.minY = -0.8; t.collider.maxY = 0; }
+    else { t.collider.minY = -999; t.collider.maxY = -998; }
+  }
+
+  function resetTiles() {
+    for (let i = 0; i < tiles.length; i++) {
+      const t = tiles[i];
+      t.state = 'intact'; t.timer = 0; t.dropY = 0; t.rotX = 0; t.rotZ = 0;
+      t.root.visible = true; t.root.position.set(t.cx, -0.39, t.cz); t.root.rotation.set(0, 0, 0);
+      t.slab.material = mats.tileOk;
+      applyTileCollider(t);
+    }
+  }
+
+  function setCrumblingBridge(enabled) {
+    crumblingEnabled = Boolean(enabled);
+    bridgeGroup.visible = crumblingEnabled;
+    arena.setSolidBridgeEnabled?.(!crumblingEnabled);
+    if (crumblingEnabled && !bridgeCollidersAttached) {
+      for (const t of tiles) arena.colliders.push(t.collider);
+      bridgeCollidersAttached = true;
+    } else if (!crumblingEnabled && bridgeCollidersAttached) {
+      for (const t of tiles) {
+        const idx = arena.colliders.indexOf(t.collider);
+        if (idx !== -1) arena.colliders.splice(idx, 1);
+      }
+      bridgeCollidersAttached = false;
+    }
+    resetTiles();
+  }
+
+  function syncBridgeTiles(list = []) {
+    if (!crumblingEnabled || !Array.isArray(list)) return;
+    for (let i = 0; i < list.length; i++) {
+      const src = list[i], t = tiles[src.id];
+      if (!t || t.state === src.state) continue;
+      const prev = t.state;
+      t.state = src.state;
+      if (t.state === 'shaking') { t.timer = BRIDGE_FALL_DELAY; }
+      else if (t.state === 'fallen') {
+        t.timer = BRIDGE_RESPAWN_TIME;
+        if (prev !== 'fallen') audio?.playBridgeCrumble?.();
+      } else if (t.state === 'intact') {
+        t.timer = 0; t.dropY = 0; t.rotX = 0; t.rotZ = 0;
+        t.root.visible = true; t.root.position.set(t.cx, -0.39, t.cz); t.root.rotation.set(0, 0, 0);
+        t.slab.material = mats.tileOk;
+      }
+      applyTileCollider(t);
+    }
+  }
+
+  // Center-field Majör Sopası pickup (single-use melee home-run bat)
+  const batRoot = new THREE.Group();
+  batRoot.position.set(MAJOR_BAT_SPOT.x, MAJOR_BAT_SPOT.y, MAJOR_BAT_SPOT.z);
+  batRoot.visible = false;
+  scene.add(batRoot);
+  const batDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.64, 0.1, 8), mats.gold);
+  batDisc.position.y = 0.05; batRoot.add(batDisc);
+  const batBeam = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.2, 0.16), mats.beacon);
+  batBeam.position.y = 1.6; batRoot.add(batBeam);
+  const batSpin = new THREE.Group(); batSpin.position.y = 1.0; batRoot.add(batSpin);
+  const bTilt = new THREE.Group(); bTilt.rotation.z = -0.55; batSpin.add(bTilt);
+  const bGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.34, 7), mats.gripRed);
+  bGrip.position.y = -0.36; bTilt.add(bGrip);
+  const bBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.055, 0.72, 9), mats.batSteel);
+  bBarrel.position.y = 0.16; bTilt.add(bBarrel);
+  const bCap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.095, 0.08, 9), mats.gold);
+  bCap.position.y = 0.54; bTilt.add(bCap);
+  const majorBat = { active: false, respawnTimer: 0, x: MAJOR_BAT_SPOT.x, y: MAJOR_BAT_SPOT.y, z: MAJOR_BAT_SPOT.z };
+
+  function setMajorBat(state) {
+    if (!state || !state.active) { majorBat.active = false; batRoot.visible = false; return; }
+    majorBat.active = true; majorBat.respawnTimer = 0;
+    majorBat.x = state.x ?? MAJOR_BAT_SPOT.x; majorBat.y = state.y ?? MAJOR_BAT_SPOT.y; majorBat.z = state.z ?? MAJOR_BAT_SPOT.z;
+    batRoot.position.set(majorBat.x, majorBat.y, majorBat.z);
+    batRoot.visible = true;
+  }
+
+  function spawnSoloMajorBat() { setMajorBat({ active: true, ...MAJOR_BAT_SPOT }); }
+
+  function collectNearbyMajorBat(pos, ownedSlots) {
+    if (!majorBat.active || !pos) return false;
+    const has = ownedSlots instanceof Set ? ownedSlots.has(4) : Array.isArray(ownedSlots) && ownedSlots.includes(4);
+    if (has) return false;
+    if (Math.hypot(pos.x - majorBat.x, pos.z - majorBat.z) <= 1.85 && Math.abs(pos.y - majorBat.y) <= 1.6) {
+      majorBat.active = false; majorBat.respawnTimer = MAJOR_BAT_RESPAWN_TIME; batRoot.visible = false;
+      return true;
+    }
+    return false;
+  }
+
+  // Dynamic Weather state
+  let currentWeather = 'day', targetWeather = 'day', animT = 0, soloWeatherTimer = 50;
   const bgTarget = new THREE.Color(WEATHER_PRESETS.day.bg);
   const fogTarget = new THREE.Color(WEATHER_PRESETS.day.fog);
   const sunTarget = new THREE.Color(WEATHER_PRESETS.day.sunColor);
-
-  function setMap(key) {
-    currentMap = key === 'sky' ? 'sky' : 'classic';
-    skyGroup.visible = currentMap === 'sky';
-    arena.colliders.length = baseColliderCount;
-    if (currentMap === 'sky') {
-      for (let i = 0; i < skyColliders.length; i++) arena.colliders.push(skyColliders[i]);
-    }
-  }
 
   function setWeather(w) {
     targetWeather = WEATHER_PRESETS[w] ? w : 'day';
@@ -108,9 +157,6 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
 
   function update(dt, player, isSolo, ui) {
     animT += dt;
-    if (padDebounce > 0) padDebounce = Math.max(0, padDebounce - dt);
-
-    // Smooth atmospheric weather transitions
     const pr = WEATHER_PRESETS[targetWeather];
     const alpha = Math.min(1, dt * 1.4);
     scene.background?.lerp?.(bgTarget, alpha);
@@ -120,12 +166,8 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
       scene.fog.far += (pr.far - scene.fog.far) * alpha;
     }
     if (hemiLight) hemiLight.intensity += (pr.hemi - hemiLight.intensity) * alpha;
-    if (sunLight) {
-      sunLight.intensity += (pr.sun - sunLight.intensity) * alpha;
-      sunLight.color.lerp(sunTarget, alpha);
-    }
+    if (sunLight) { sunLight.intensity += (pr.sun - sunLight.intensity) * alpha; sunLight.color.lerp(sunTarget, alpha); }
 
-    // Solo dynamic weather cycle every 50s
     if (isSolo && ui?.getActiveScreen?.() === 'playing') {
       if ((soloWeatherTimer -= dt) <= 0) {
         soloWeatherTimer = 50;
@@ -133,38 +175,48 @@ export function createMaps(scene, arena, hemiLight, sunLight, audio, spawnSparks
         setWeather(next); audio?.playWeatherShift?.();
         ui?.showCombatBanner?.(next === 'night' ? '🌙 GECE ÇÖKTÜ!' : next === 'fog' ? '🌫️ YOĞUN SİS İNDİ!' : '☀️ GÜN DOĞDU!', true);
       }
+      if (!majorBat.active && majorBat.respawnTimer > 0 && (majorBat.respawnTimer -= dt) <= 0) spawnSoloMajorBat();
     }
 
-    if (currentMap !== 'sky') return;
-    for (let i = 0; i < padMeshes.length; i++) {
-      const p = padMeshes[i];
-      p.chev.position.y = 0.85 + Math.sin(animT * 4.5 + i * 0.6) * 0.25;
-      p.chev.rotation.y += dt * 1.8;
+    if (majorBat.active) {
+      batSpin.rotation.y = animT * 2.1;
+      batSpin.position.y = 1.0 + Math.sin(animT * 3.1) * 0.14;
     }
-    if (padDebounce <= 0 && player && !player.isSpectator?.() && !player.isMountedCannon?.() && player.getHealth?.() > 0) {
-      const pp = player.state.position;
-      for (let i = 0; i < JUMP_PADS.length; i++) {
-        const pad = JUMP_PADS[i];
-        if (Math.hypot(pp.x - pad.x, pp.z - pad.z) <= 1.75 && Math.abs(pp.y - pad.y) <= 1.35) {
-          padDebounce = 0.65;
-          const vel = player.state.velocity, hSpd = Math.hypot(vel.x, vel.z);
-          let dirX, dirZ;
-          if (hSpd > 0.6) { dirX = vel.x / hSpd; dirZ = vel.z / hSpd; }
-          else { const tr = player.getTransform(); dirX = -Math.sin(tr.yaw); dirZ = -Math.cos(tr.yaw); }
-          const launchH = hSpd > 0.6 ? Math.max(8.8, Math.min(15.6, hSpd * 1.38)) : 10.6;
-          const launchY = pad.y > 4 ? 19.5 : 23.8;
-          player.launchPad?.(dirX * launchH, launchY, dirZ * launchH);
-          audio?.playJumpPad?.();
-          spawnSparks?.({ x: pad.x, y: pad.y + 0.5, z: pad.z }, 16, false);
-          ui?.showCombatBanner?.('🚀 MANCINIK!', false);
-          break;
+
+    if (!crumblingEnabled) return;
+    const pp = player?.state?.position;
+    for (let i = 0; i < tiles.length; i++) {
+      const t = tiles[i];
+      if (isSolo && pp && !player.isSpectator?.() && player.getHealth?.() > 0) {
+        if (t.state === 'intact' && pp.y >= -0.3 && pp.y <= 0.45 && pp.x >= t.minX - 0.35 && pp.x <= t.maxX + 0.35 && pp.z >= t.minZ - 0.35 && pp.z <= t.maxZ + 0.35) {
+          t.state = 'shaking'; t.timer = BRIDGE_FALL_DELAY;
+        } else if (t.state === 'shaking' && (t.timer -= dt) <= 0) {
+          t.state = 'fallen'; t.timer = BRIDGE_RESPAWN_TIME; applyTileCollider(t);
+          audio?.playBridgeCrumble?.(); spawnSparks?.({ x: t.cx, y: 0, z: t.cz }, 8, true);
+        } else if (t.state === 'fallen' && (t.timer -= dt) <= 0) {
+          t.state = 'intact'; t.timer = 0; t.dropY = 0; t.rotX = 0; t.rotZ = 0;
+          t.root.visible = true; t.root.position.set(t.cx, -0.39, t.cz); t.root.rotation.set(0, 0, 0);
+          t.slab.material = mats.tileOk; applyTileCollider(t);
         }
+      }
+      if (t.state === 'shaking') {
+        if (!isSolo) t.timer = Math.max(0, t.timer - dt);
+        t.slab.material = t.timer < 0.55 ? mats.tileCrit : mats.tileShake;
+        const j = 0.08 + (1 - Math.min(1, t.timer / BRIDGE_FALL_DELAY)) * 0.08;
+        t.root.position.set(t.cx + Math.sin(animT * 52 + i) * j, -0.39 + Math.cos(animT * 60 + i) * j * 0.5, t.cz);
+      } else if (t.state === 'fallen') {
+        t.dropY += 16 * dt; t.rotX += dt * 2.8; t.rotZ += dt * 1.9;
+        t.root.position.set(t.cx, -0.39 - t.dropY, t.cz);
+        t.root.rotation.set(t.rotX, 0, t.rotZ);
+        if (t.dropY > 10) t.root.visible = false;
       }
     }
   }
 
   return {
-    setMap, getMap: () => currentMap, setWeather, getWeather: () => currentWeather,
+    setWeather, getWeather: () => currentWeather,
+    setCrumblingBridge, syncBridgeTiles, isCrumblingBridge: () => crumblingEnabled,
+    setMajorBat, spawnSoloMajorBat, collectNearbyMajorBat,
     setSpawnSparks: (fn) => { spawnSparks = fn || null; }, update,
   };
 }

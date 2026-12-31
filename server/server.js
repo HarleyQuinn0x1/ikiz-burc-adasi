@@ -14,7 +14,7 @@ import {
   handleJavelinPickup, handleTaunt, stepRoomBurns, stepRoomFlags,
 } from './features.js';
 import {
-  handlePaviseHit, handlePavisePlace, handleSmokeThrow, stepRoomWeather,
+  handlePaviseHit, handlePavisePlace, handleSmokeThrow, stepRoomBridge, stepRoomMajorBat, stepRoomPavises, stepRoomWeather,
 } from './tactics.js';
 import { endMatch, evaluateMatchProgress } from './gameModes.js';
 import {
@@ -24,7 +24,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-31-v10';
+const MAP_VERSION = '2026-12-31-v11';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -122,9 +122,9 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
         ack?.(check);
         return;
       }
-      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises } = startMatch(room);
+      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat } = startMatch(room);
       broadcastRoom(room);
-      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, flags, weather, pavises });
+      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat });
       ack?.({ ok: true });
     });
 
@@ -134,9 +134,9 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
         ack?.({ ok: false, error: 'Sadece oda kurucusu yeniden başlatabilir.' });
         return;
       }
-      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises } = startMatch(room);
+      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat } = startMatch(room);
       broadcastRoom(room);
-      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, flags, weather, pavises });
+      io.to(room.code).emit('match:start', { room: serializeRoom(room), spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat });
       ack?.({ ok: true });
     });
 
@@ -295,6 +295,9 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       if (room.status !== 'playing') continue;
       stepRoomLogs(room, now, io);
       stepRoomBurns(room, now, io, applyDamageAndKill);
+      stepRoomPavises(room, now, io);
+      stepRoomBridge(room, now, io);
+      stepRoomMajorBat(room, now, io);
       stepRoomWeather(room, now, io);
       stepRoomFlags(room, now, io, endMatch);
       evaluateMatchProgress(room, now, io);

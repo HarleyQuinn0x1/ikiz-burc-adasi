@@ -3,7 +3,7 @@ import { checkMeleeHit } from './physics.js';
 import { createBallistics } from './ballistics.js';
 import { isNearTorch } from './props.js';
 
-const WEAPON_NAMES = ['Kılıç', 'Mızrak', 'Yay', 'Arbalet'];
+const WEAPON_NAMES = ['Kılıç', 'Mızrak', 'Yay', 'Arbalet', 'Majör Sopası'];
 const MODE_SLOTS = { ALL: [0, 1, 2, 3], MELEE_ONLY: [0, 1], RANGED_ONLY: [2, 3] };
 const BOW_MAX_DRAW = 0.95, BOW_MIN_CHARGE = 0.4;
 const CROSSBOW_RELOAD_TIME = 2.5;
@@ -32,10 +32,14 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s), cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
 
+  // Turkish Officer Saber (Türk Subay Kılıcı)
   const swordVm = new THREE.Group(); vmRoot.add(swordVm);
-  part(swordVm, cyl(0.024, 0.028, 0.22, 6), mats.leather, 0, -0.11, 0); part(swordVm, box(0.065, 0.05, 0.065), mats.gold, 0, -0.23, 0);
-  part(swordVm, box(0.24, 0.036, 0.05), mats.gold, 0, 0.01, 0); part(swordVm, box(0.068, 0.68, 0.022), mats.steel, 0, 0.36, 0);
-  part(swordVm, cone(0.038, 0.16, 4), mats.steel, 0, 0.78, 0, 0, Math.PI * 0.25, 0);
+  part(swordVm, cyl(0.024, 0.026, 0.21, 6), mats.leather, 0, -0.11, 0); part(swordVm, box(0.068, 0.055, 0.068), mats.gold, 0, -0.225, 0);
+  part(swordVm, box(0.032, 0.14, 0.032), mats.feather, -0.02, -0.31, 0.02, 0.15, 0, 0.12); part(swordVm, box(0.022, 0.04, 0.022), mats.gold, -0.015, -0.25, 0.01);
+  part(swordVm, box(0.24, 0.032, 0.055), mats.gold, 0, 0.01, 0); part(swordVm, box(0.022, 0.22, 0.03), mats.gold, 0.095, -0.09, 0.02, 0, 0, -0.12);
+  part(swordVm, box(0.095, 0.024, 0.03), mats.gold, 0.05, -0.2, 0.01);
+  part(swordVm, box(0.056, 0.25, 0.018), mats.steel, 0.0, 0.14, 0, 0, 0, -0.04); part(swordVm, box(0.052, 0.28, 0.016), mats.steel, 0.028, 0.39, 0, 0, 0, -0.15);
+  part(swordVm, box(0.044, 0.24, 0.014), mats.steel, 0.088, 0.62, 0, 0, 0, -0.28); part(swordVm, cone(0.028, 0.17, 4), mats.steel, 0.15, 0.79, 0, 0, Math.PI * 0.25, -0.38);
   const swordTrail = new THREE.Group(); swordTrail.visible = false; vmRoot.add(swordTrail);
   part(swordTrail, box(0.64, 0.036, 0.014), mats.slashTrail, 0, 0.02, -0.68, 0, 0.12, 0.14);
   part(swordTrail, box(0.5, 0.024, 0.012), mats.slashTrail, -0.05, 0.08, -0.71, 0, 0.1, 0.1);
@@ -71,7 +75,12 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   part(xbowBoltMesh, cone(0.026, 0.09, 4), mats.steel, 0, 0.04, -0.4, -Math.PI * 0.5, 0, 0);
   const xbowCrank = new THREE.Group(); xbowCrank.position.set(0.07, -0.01, 0.14); xbowVm.add(xbowCrank);
   part(xbowCrank, box(0.03, 0.03, 0.08), mats.steel, 0.015, 0, 0); part(xbowCrank, box(0.02, 0.11, 0.022), mats.gold, 0.035, 0.045, 0.03);
-  const viewmodels = [swordVm, spearVm, bowVm, xbowVm];
+  // 5th weapon: Majör Sopası (single-use gleaming chrome baseball bat)
+  const batVm = new THREE.Group(); vmRoot.add(batVm);
+  part(batVm, cyl(0.025, 0.032, 0.28, 7), mats.feather, 0, -0.06, 0); part(batVm, cyl(0.038, 0.038, 0.04, 7), mats.gold, 0, -0.21, 0);
+  part(batVm, cyl(0.042, 0.028, 0.26, 8), mats.steel, 0, 0.2, 0); part(batVm, cyl(0.062, 0.042, 0.44, 9), mats.steel, 0, 0.54, 0);
+  part(batVm, cyl(0.064, 0.062, 0.045, 9), mats.gold, 0, 0.42, 0); part(batVm, cyl(0.064, 0.062, 0.06, 9), mats.gold, 0, 0.78, 0);
+  const viewmodels = [swordVm, spearVm, bowVm, xbowVm, batVm];
 
   let net = null, allowedSlots = MODE_SLOTS.ALL, combatEnabled = true, flagLocked = false;
   const baseOwnedSlots = new Set(), projVec = new THREE.Vector3();
@@ -99,8 +108,8 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   };
   const ballistics = createBallistics(scene, camera, arena, player, gadgets, showcase, ui, audio, mats, getTargets, () => net, popDmg, getParryState, recoverJavelin);
 
-  const isSlotOwned = (idx) => allowedSlots.includes(idx) && baseOwnedSlots.has(idx) && !(idx === 1 && javelinCooldown > 0);
-  const getOwnedSlots = () => [0, 1, 2, 3].filter(isSlotOwned);
+  const isSlotOwned = (idx) => idx === 4 ? baseOwnedSlots.has(4) : (allowedSlots.includes(idx) && baseOwnedSlots.has(idx) && !(idx === 1 && javelinCooldown > 0));
+  const getOwnedSlots = () => [0, 1, 2, 3, 4].filter(isSlotOwned);
   const cancelActions = () => {
     bowDrawing = false; bowCharge = 0; bowFlaming = false; nockedFlame.visible = false;
     javelinCharging = false; javelinCharge = 0; pendingMelee = null; parryTimer = 0; parryElapsed = 0; swingAnimTimer = 0;
@@ -109,7 +118,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   const applyVis = () => {
     const show = combatEnabled && activeSlot >= 0;
     vmRoot.visible = show;
-    for (let i = 0; i < 4; i++) viewmodels[i].visible = show && i === activeSlot;
+    for (let i = 0; i < 5; i++) viewmodels[i].visible = show && i === activeSlot;
     swordTrail.visible = false; spearTrail.visible = false;
     ui?.setActiveWeapon?.(activeSlot);
   };
@@ -120,9 +129,14 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   }
   const cycleWeapon = (dir) => { const owned = getOwnedSlots(); if (!owned.length) return; selectWeapon(owned[(owned.indexOf(activeSlot) + dir + owned.length) % owned.length]); };
   function grantWeapon(slot, autoEquip = true) {
-    if (slot < 0 || slot > 3) return;
+    if (slot < 0 || slot > 4) return;
     baseOwnedSlots.add(slot);
-    if (autoEquip && !flagLocked && activeSlot === -1 && allowedSlots.includes(slot)) { activeSlot = slot; equipAnim = 0.22; audio?.playWeaponEquip?.(slot); }
+    if (autoEquip && !flagLocked && (slot === 4 || (activeSlot === -1 && allowedSlots.includes(slot)))) { activeSlot = slot; equipAnim = 0.22; audio?.playWeaponEquip?.(slot); }
+    ui?.setOwnedWeapons?.(getOwnedSlots()); applyVis();
+  }
+  function consumeMajorBat() {
+    baseOwnedSlots.delete(4);
+    if (activeSlot === 4) { activeSlot = getOwnedSlots()[0] ?? -1; equipAnim = 0.16; }
     ui?.setOwnedWeapons?.(getOwnedSlots()); applyVis();
   }
   function resetInventory(grantSword = false) {
@@ -170,6 +184,11 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
     } else if (activeSlot === 2) {
       if (attackCooldown > 0 || bowDrawing) return;
       bowDrawing = true; bowCharge = 0; bowFlaming = false; nockedFlame.visible = false; audio?.playBowDraw();
+    } else if (activeSlot === 4) {
+      if (attackCooldown > 0) return;
+      attackCooldown = 0.55; swingAnimDuration = 0.42; swingAnimTimer = 0.42;
+      pendingMelee = { timer: 0.1, range: 3.4, halfAngle: 0.72, damage: 15, kbH: 38.0, kbY: 17.5, isBat: true };
+      audio?.playSwordWhoosh(true);
     } else if (activeSlot === 3) {
       if (!crossbowLoaded || attackCooldown > 0) return;
       crossbowLoaded = false; crossbowReloadTimer = CROSSBOW_RELOAD_TIME; reloadTickStage = 0;
@@ -205,7 +224,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
     javelinCharging = false; javelinCharge = 0; player.setFovOffset?.(0);
     if (c < 0.2) return;
     const jid = `jv_${Date.now()}_${++javelinSeq}`;
-    launchProj('javelin', 28 + 18 * c, 75, c, false, jid);
+    launchProj('javelin', 28 + 18 * c, 90, c, false, jid);
     javelinCooldown = JAVELIN_COOLDOWN; ui?.setSpearCooldown?.(javelinCooldown);
     audio?.playJavelinThrow?.(); player.addShake?.(0.22, 0.14);
     if (baseOwnedSlots.has(0)) { activeSlot = 0; equipAnim = 0.18; } else activeSlot = -1;
@@ -236,17 +255,26 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
     if (!hit) return;
     if (hit.type === 'dummy') {
       if (hit.dummy.isRemote) {
-        net.sendMelee(hit.dummy.id, m.isSpear ? 'spear' : 'sword', hit.point, ray.forward);
-        ballistics.spawnSparks(hit.point, 7, false); m.isSpear ? audio?.playSpearHit?.() : audio?.playMetalClang(0.8);
+        if (m.isBat) {
+          net.sendMelee(hit.dummy.id, 'major_bat', hit.point, ray.forward); audio?.playMajorBatClang?.(); ballistics.spawnSparks(hit.point, 20, false);
+          player.addShake?.(0.36, 0.22); ui?.flashHitmarker?.(true); ui?.showCombatBanner?.('⚾ CLANG! HOME RUN!', true); consumeMajorBat();
+        } else {
+          net.sendMelee(hit.dummy.id, m.isSpear ? 'spear' : 'sword', hit.point, ray.forward);
+          ballistics.spawnSparks(hit.point, 7, false); m.isSpear ? audio?.playSpearHit?.() : audio?.playMetalClang(0.8);
+        }
       } else {
-        const hs = hit.point.y >= hit.dummy.position.y + 1.38, dmg = hs ? Math.round(m.damage * 1.45) : m.damage;
-        const fLen = Math.hypot(ray.forward.x, ray.forward.z) || 1;
-        const kb = { x: (ray.forward.x / fLen) * m.kbH, y: m.kbY, z: (ray.forward.z / fLen) * m.kbH };
+        const hs = !m.isBat && hit.point.y >= hit.dummy.position.y + 1.38, dmg = m.isBat ? 15 : hs ? Math.round(m.damage * 1.45) : m.damage;
+        const fLen = Math.hypot(ray.forward.x, ray.forward.z) || 1, kb = { x: (ray.forward.x / fLen) * m.kbH, y: m.kbY, z: (ray.forward.z / fLen) * m.kbH };
         const killed = arena.damageDummy(hit.dummy, dmg, kb);
-        if (hs) audio?.playHeadshotDing?.(); else m.isSpear ? audio?.playSpearHit?.() : audio?.playWoodHit(1.0);
-        audio?.playHitMarker(); ballistics.spawnSparks(hit.point, hs ? 12 : 7, !hs);
-        player.addShake?.(m.isSpear ? 0.22 : 0.14, 0.12); ui?.flashHitmarker?.(hs); popDmg(hit.point, dmg, hs);
-        if (killed) { showcase?.spawnRagdoll?.({ x: hit.dummy.position.x, y: hit.dummy.position.y, z: hit.dummy.position.z, yaw: 0, color: '#d99652', team: 'ffa', knockback: kb, headshot: hs }); ui?.showCombatBanner?.(hs ? '🔔 MİĞFERİ DELDİN!' : 'Kukla Devrildi!', hs); }
+        if (m.isBat) {
+          audio?.playMajorBatClang?.(); ballistics.spawnSparks(hit.point, 22, false); player.addShake?.(0.38, 0.24);
+          ui?.flashHitmarker?.(true); popDmg(hit.point, dmg, true); ui?.showCombatBanner?.('⚾ CLANG! HOME RUN!', true); consumeMajorBat();
+        } else {
+          if (hs) audio?.playHeadshotDing?.(); else m.isSpear ? audio?.playSpearHit?.() : audio?.playWoodHit(1.0);
+          audio?.playHitMarker(); ballistics.spawnSparks(hit.point, hs ? 12 : 7, !hs); player.addShake?.(m.isSpear ? 0.22 : 0.14, 0.12);
+          ui?.flashHitmarker?.(hs); popDmg(hit.point, dmg, hs);
+          if (killed) { showcase?.spawnRagdoll?.({ x: hit.dummy.position.x, y: hit.dummy.position.y, z: hit.dummy.position.z, yaw: 0, color: '#d99652', team: 'ffa', knockback: kb, headshot: hs }); ui?.showCombatBanner?.(hs ? '🔔 MİĞFERİ DELDİN!' : 'Kukla Devrildi!', hs); }
+        }
       }
     } else if (hit.type === 'wood') { audio?.playWoodHit(0.8); ballistics.spawnSparks(hit.point, 5, true); }
     else { audio?.playMetalClang(0.6); ballistics.spawnSparks(hit.point, 7, false); }
@@ -302,6 +330,13 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
       bowVm.position.set(0.28 - bowCharge * 0.12 + sx + tremor, -0.18 + sy + dip + tremor + lift, -0.58);
       bowVm.rotation.set(lift * 0.6, 0.14 - bowCharge * 0.08, 0.12);
       nockedArrow.position.z = bowCharge * 0.26; bowStrTop.rotation.x = 0.25 + bowCharge * 0.5; bowStrBot.rotation.x = -0.25 - bowCharge * 0.5;
+    } else if (activeSlot === 4) {
+      if (swingAnimTimer > 0) {
+        const at = sw > 0.12 && sw < 0.72; swordTrail.visible = at; if (at) mats.slashTrail.opacity = Math.sin(((sw - 0.12) / 0.6) * Math.PI) * 0.85;
+        batVm.position.set(0.42 - arc * 0.78, -0.22 + arc * 0.14 + dip, -0.52 - arc * 0.14);
+        batVm.rotation.set(-0.3 - arc * 0.35, 0.35 + arc * 1.4, -0.25 + arc * 1.45);
+        swordTrail.position.set(0.05 - (sw - 0.4) * 0.4, -0.02, -0.04); swordTrail.rotation.set(0, 0, -0.1 + (sw - 0.4) * 0.6);
+      } else { batVm.position.set(0.38 + sx, -0.28 + sy + dip + lift, -0.5); batVm.rotation.set(-0.18 + lift * 0.8, 0.15, -0.35 + lift * 0.3); }
     } else if (activeSlot === 3) {
       const rel = !crossbowLoaded, rec = swingAnimTimer > 0 ? arc * 0.095 : 0;
       xbowVm.position.set(0.26 + sx, -0.24 - (rel ? 0.06 : 0) + sy + dip + lift, -0.54 + rec);
@@ -322,7 +357,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   const inputOk = () => (player.isActiveInput ? player.isActiveInput() : player.isLocked()) && combatEnabled;
   const onKeyDown = (e) => {
     if (!inputOk()) return;
-    if (e.code === 'Digit1') selectWeapon(0); else if (e.code === 'Digit2') selectWeapon(1); else if (e.code === 'Digit3') selectWeapon(2); else if (e.code === 'Digit4') selectWeapon(3);
+    if (e.code === 'Digit1') selectWeapon(0); else if (e.code === 'Digit2') selectWeapon(1); else if (e.code === 'Digit3') selectWeapon(2); else if (e.code === 'Digit4') selectWeapon(3); else if (e.code === 'Digit5') selectWeapon(4);
     else if (player.isBotTestMode?.() && !e.repeat) { if (e.code === 'KeyF') startPrimary(); else if (e.code === 'KeyG') triggerSecondary(); }
   };
   const onKeyUp = (e) => { if (player.isBotTestMode?.()) { if (e.code === 'KeyF') releasePrimary(); else if (e.code === 'KeyG') releaseSecondary(); } };
@@ -338,8 +373,8 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   return {
     names: WEAPON_NAMES, update, selectWeapon, setWeaponMode, setCombatEnabled, setFlagLocked,
     spawnVisualProjectile: (origin, vel, isBolt, kindOverride, flaming = false) => ballistics.spawnProjectile({ kind: kindOverride || (isBolt ? 'crossbow' : 'bow'), origin, vel, flaming, visualOnly: true }),
-    spawnReflectedProjectile: (origin, vel, weapon, flaming = false) => ballistics.spawnProjectile({ kind: weapon || 'bow', origin, vel, damage: weapon === 'crossbow' || weapon === 'javelin' ? 75 : 48, charge: 1, flaming, deflected: true, visualOnly: false }),
-    spawnSparks: ballistics.spawnSparks, grantWeapon, resetInventory, getOwnedSlots, onParrySuccess, triggerTaunt,
+    spawnReflectedProjectile: (origin, vel, weapon, flaming = false) => ballistics.spawnProjectile({ kind: weapon || 'bow', origin, vel, damage: weapon === 'javelin' ? 90 : weapon === 'crossbow' ? 75 : 48, charge: 1, flaming, deflected: true, visualOnly: false }),
+    spawnSparks: ballistics.spawnSparks, grantWeapon, consumeMajorBat, resetInventory, getOwnedSlots, onParrySuccess, triggerTaunt,
     onRemoteJavelinPicked: (d) => { if (d?.playerId === net?.getSelfId?.()) recoverJavelin(); },
     setNetworkBridge: (n) => { net = n; }, startPrimary, releasePrimary, triggerSecondary, releaseSecondary,
     isParrying: () => combatEnabled && activeSlot === 0 && isSlotOwned(0) && parryTimer > 0, getParryState,

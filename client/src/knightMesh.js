@@ -10,54 +10,69 @@ export function getKnightAssets() {
   const shared = {
     armor: mkMat(0xb4c2d1, 0.3, 0.76), darkSteel: mkMat(0x4c5868, 0.38, 0.78),
     visor: mkMat(0x14161a, 0.9, 0.1), steel: mkMat(0xe6f0fa, 0.2, 0.88),
-    wood: mkMat(0xb86d32, 0.86, 0.05), gold: mkMat(0xffc940, 0.26, 0.85),
+    batChrome: mkMat(0xf1f5f9, 0.16, 0.92, { emissive: 0x334155, emissiveIntensity: 0.25 }),
+    wood: mkMat(0xb86d32, 0.86, 0.05), gold: mkMat(0xffc940, 0.24, 0.86),
     string: mkMat(0xfff6e5, 0.82, 0.0), crimson: mkMat(0xd93838, 0.58, 0.1),
+    // Jandarma Asayiş
     jNavy: mkMat(0x1b3358, 0.72, 0.08), jVest: mkMat(0x1d242f, 0.82, 0.12), jBlue: mkMat(0x2b6cb0, 0.58, 0.12),
+    // Jandarma Çöl Kamuflajı
+    dBase: mkMat(0xc8ad7f, 0.88, 0.03), dLight: mkMat(0xe0cfa5, 0.88, 0.02), dBrown: mkMat(0x8d6e4c, 0.9, 0.02),
+    dCoyote: mkMat(0x70583c, 0.88, 0.05),
+    // TSK Kara Kuvvetleri Yeşil Kamuflaj
     tOlive: mkMat(0x4b5e36, 0.86, 0.04), tDark: mkMat(0x2d3f22, 0.9, 0.02), tTan: mkMat(0x8e8058, 0.88, 0.02),
     tBrown: mkMat(0x5c432c, 0.9, 0.02), tVest: mkMat(0x70654a, 0.86, 0.06), tBand: mkMat(0x9c9268, 0.85, 0.04),
+    // TSK Kara Kuvvetleri Harici Kıyafet
+    hJacket: mkMat(0x6d7448, 0.74, 0.06), hPants: mkMat(0x3f462a, 0.78, 0.05), hShirt: mkMat(0xf0ead6, 0.76, 0.02),
+    hTie: mkMat(0x2b331d, 0.78, 0.04), hRibbonR: mkMat(0xc92a2a, 0.6, 0.1), hRibbonB: mkMat(0x1d4ed8, 0.6, 0.1),
+    // Headgear mats
+    capBlack: mkMat(0x16191f, 0.35, 0.3), bereSiyah: mkMat(0x1c1e24, 0.82, 0.06),
+    bereBordo: mkMat(0x7f1d2d, 0.78, 0.06), bereMavi: mkMat(0x1e5cb3, 0.72, 0.08),
     stunGold: mkMat(0xffe047, 0.25, 0.1, { emissive: 0xf5a600, emissiveIntensity: 0.9 }),
     crownGold: mkMat(0xffd43b, 0.18, 0.88, { emissive: 0xffaa00, emissiveIntensity: 0.85 }),
     protectMat: mkMat(0x5ee7ff, 0.2, 0, { emissive: 0x22d3ee, emissiveIntensity: 0.7, transparent: true, opacity: 0.24, depthWrite: false }),
     flameMat: mkMat(0xff7b1c, 0.25, 0, { emissive: 0xff4800, emissiveIntensity: 1.5, transparent: true, opacity: 0.86, depthWrite: false }),
     flagBlue: mkMat(0x2b6cb0, 0.6, 0.08, { emissive: 0x1e4d8c, emissiveIntensity: 0.35 }),
     flagRed: mkMat(0xd93838, 0.6, 0.08, { emissive: 0x8f1a1a, emissiveIntensity: 0.35 }),
-    wizPurple: mkMat(0x5b21b6, 0.72, 0.08), potMetal: mkMat(0x6b7280, 0.34, 0.82),
-    hornIvory: mkMat(0xf5efe0, 0.75, 0.05), capeRoyal: mkMat(0x991b1b, 0.68, 0.1),
-    capeShadow: mkMat(0x111827, 0.82, 0.15, { emissive: 0x064e3b, emissiveIntensity: 0.25 }),
-    capeNeon: mkMat(0xfacc15, 0.25, 0.3, { emissive: 0xeab308, emissiveIntensity: 0.6 }),
   };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const cyl = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s);
   const cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
   const G = {
-    leg: box(0.2, 0.68, 0.22), torso: box(0.62, 0.68, 0.36), tabard: box(0.42, 0.62, 0.39), cape: box(0.58, 0.94, 0.05),
-    capeTrim: box(0.62, 0.12, 0.07),
-    head: cyl(0.22, 0.24, 0.38, 7), visor: box(0.32, 0.08, 0.12), plume: cone(0.12, 0.26, 5), armL: box(0.18, 0.56, 0.18),
-    shield: box(0.08, 0.56, 0.44), armR: box(0.18, 0.54, 0.18), hilt: cyl(0.025, 0.025, 0.22, 5), guard: box(0.22, 0.04, 0.05),
-    blade: box(0.06, 0.03, 0.78), sTip: cone(0.04, 0.16, 4), shaft: cyl(0.022, 0.024, 1.9, 5), pTip: cone(0.05, 0.28, 4),
+    leg: box(0.2, 0.68, 0.22), torso: box(0.62, 0.68, 0.36), tabard: box(0.42, 0.62, 0.39),
+    head: cyl(0.22, 0.24, 0.38, 7), visor: box(0.32, 0.08, 0.12), armL: box(0.18, 0.56, 0.18),
+    shield: box(0.08, 0.56, 0.44), armR: box(0.18, 0.54, 0.18),
+    // Turkish Officer Saber 3rd-person
+    hilt: cyl(0.025, 0.025, 0.22, 5), guard: box(0.2, 0.04, 0.05), bowGuard: box(0.03, 0.12, 0.18),
+    saberSeg1: box(0.052, 0.024, 0.34), saberSeg2: box(0.048, 0.022, 0.34), saberTip: cone(0.034, 0.22, 4), tassel: box(0.04, 0.14, 0.04),
+    // Spear, Bow, Crossbow, Bat
+    shaft: cyl(0.022, 0.024, 1.9, 5), pTip: cone(0.05, 0.28, 4),
     bow: box(0.05, 0.85, 0.06), bStr: box(0.012, 0.82, 0.012), xbStock: box(0.08, 0.09, 0.62), xbProd: box(0.56, 0.04, 0.06),
-    vest: box(0.66, 0.48, 0.41), pad: box(0.24, 0.14, 0.24), band: box(0.21, 0.1, 0.21), beret: cyl(0.26, 0.23, 0.11, 7),
-    collar: box(0.46, 0.08, 0.34), badge: box(0.11, 0.11, 0.04), stripe: box(0.08, 0.2, 0.18), helmBand: cyl(0.238, 0.242, 0.07, 7),
+    batGrip: cyl(0.026, 0.032, 0.34, 7), batBarrel: cyl(0.058, 0.034, 0.72, 8), batCap: cyl(0.06, 0.058, 0.06, 8),
+    // Uniform overlays
+    vest: box(0.66, 0.48, 0.41), pad: box(0.24, 0.14, 0.24), band: box(0.21, 0.1, 0.21), beret: cyl(0.27, 0.23, 0.12, 8),
+    collar: box(0.46, 0.08, 0.34), badge: box(0.11, 0.11, 0.04), stripe: box(0.07, 0.18, 0.16),
     camoA: box(0.22, 0.18, 0.38), camoB: box(0.18, 0.22, 0.24), camoC: box(0.2, 0.15, 0.2),
+    shirtV: box(0.22, 0.3, 0.05), tie: box(0.07, 0.28, 0.06), belt: box(0.64, 0.08, 0.39), buckle: box(0.11, 0.1, 0.05),
+    ribbon: box(0.16, 0.07, 0.04), lapel: box(0.09, 0.34, 0.05),
+    // Military Headgear
+    kepCrown: cyl(0.28, 0.24, 0.16, 8), kepBand: cyl(0.248, 0.25, 0.07, 8), kepVisor: box(0.32, 0.04, 0.2), kepBadge: box(0.08, 0.09, 0.04),
+    fieldCap: box(0.44, 0.14, 0.44), fieldVisor: box(0.3, 0.035, 0.2), fieldPatch: box(0.18, 0.09, 0.18),
+    bereTop: cyl(0.29, 0.23, 0.12, 8), bereRim: cyl(0.235, 0.24, 0.055, 8), bereBadge: box(0.065, 0.075, 0.04),
+    berePatch: box(0.14, 0.07, 0.14),
+    // Status & FX
     stun: box(0.7, 0.07, 0.07), hitBox: box(0.92, 1.9, 0.92),
     burnCone: cone(0.36, 0.95, 6), flagPole: cyl(0.03, 0.035, 1.95, 5), flagCloth: box(0.06, 0.56, 0.82),
-    horn: cone(0.11, 0.42, 6),
-    // Hats & Crown geometries
-    vikRim: cyl(0.25, 0.26, 0.16, 7), vikHorn: cone(0.065, 0.28, 5),
-    wizBrim: cyl(0.38, 0.4, 0.05, 8), wizCone: cone(0.22, 0.56, 7), wizBand: cyl(0.21, 0.23, 0.07, 7),
-    potBody: cyl(0.26, 0.28, 0.28, 8), potHandle: box(0.09, 0.05, 0.1), potKnob: box(0.08, 0.08, 0.08),
-    mohawkSpike: cone(0.065, 0.26, 4),
-    bucketBox: box(0.46, 0.44, 0.46), bucketCrossV: box(0.06, 0.3, 0.04), bucketCrossH: box(0.24, 0.06, 0.04),
-    crownBand: cyl(0.24, 0.22, 0.14, 8), crownSpike: cone(0.06, 0.18, 4),
+    horn: cone(0.11, 0.42, 6), crownBand: cyl(0.24, 0.22, 0.14, 8), crownSpike: cone(0.06, 0.18, 4),
   };
   cache = { shared, G };
   return cache;
 }
 
-/** Builds a shared low-poly flat-shaded knight mesh with optional hats, capes & FFA bounty crown. */
+/** Builds a low-poly flat-shaded soldier mesh with team-specific military uniforms, 6 military hats, saber & Majör Sopası. */
 export function buildKnightMesh(parentScene, hexColor, team, cosmetics = {}) {
   const { shared, G } = getKnightAssets();
-  const teamMat = mkMat(hexColor || '#2b6cb0', 0.56, 0.12, { emissive: hexColor || '#2b6cb0', emissiveIntensity: 0.18 });
+  const skin = cosmetics.skin || (team === 'red' ? 'k_kamuflaj' : 'j_asayis');
+  const teamMat = mkMat(hexColor || '#2b6cb0', 0.56, 0.12, { emissive: hexColor || '#2b6cb0', emissiveIntensity: 0.16 });
   const hitBoxMat = mkMat(0xff3b3b, 0.2, 0, { emissive: 0xff2200, emissiveIntensity: 1.4, transparent: true, opacity: 0.44, depthWrite: false });
   const part = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
@@ -66,9 +81,10 @@ export function buildKnightMesh(parentScene, hexColor, team, cosmetics = {}) {
   const root = new THREE.Group();
   if (parentScene) parentScene.add(root);
 
-  const isJ = team === 'blue', isT = team === 'red';
-  const bodyMat = isJ ? shared.jNavy : isT ? shared.tOlive : shared.armor;
-  const legMat = isJ ? shared.jNavy : isT ? shared.tOlive : shared.darkSteel;
+  const isJAsayis = skin === 'j_asayis', isJCol = skin === 'j_col', isKHarici = skin === 'k_harici';
+  const isKKamuflaj = !isJAsayis && !isJCol && !isKHarici;
+  const bodyMat = isJAsayis ? shared.jNavy : isJCol ? shared.dBase : isKHarici ? shared.hJacket : shared.tOlive;
+  const legMat = isJAsayis ? shared.jNavy : isJCol ? shared.dBase : isKHarici ? shared.hPants : shared.tOlive;
 
   const leftLeg = new THREE.Group(); leftLeg.position.set(-0.16, 0.72, 0); root.add(leftLeg); part(leftLeg, G.leg, legMat, 0, -0.36, 0);
   const rightLeg = new THREE.Group(); rightLeg.position.set(0.16, 0.72, 0); root.add(rightLeg); part(rightLeg, G.leg, legMat, 0, -0.36, 0);
@@ -78,57 +94,80 @@ export function buildKnightMesh(parentScene, hexColor, team, cosmetics = {}) {
   part(leftArmPivot, G.armL, bodyMat, 0, -0.2, -0.02);
   const armPivot = new THREE.Group(); armPivot.position.set(0.42, 1.28, 0); root.add(armPivot);
   part(armPivot, G.armR, bodyMat, 0, -0.22, -0.08, 0.45, 0, 0);
-  let cape = null;
 
-  if (isJ) {
+  // Head
+  part(root, G.head, bodyMat, 0, 1.62, 0);
+  part(root, G.visor, shared.visor, 0, 1.63, -0.19);
+  let defaultTopper = null;
+
+  if (isJAsayis) {
     part(root, G.vest, shared.jVest, 0, 1.08, 0); part(root, G.collar, shared.crimson, 0, 1.38, 0);
     part(root, G.badge, shared.steel, -0.16, 1.18, -0.22);
     part(leftArmPivot, G.pad, shared.jBlue, 0, 0.07, -0.02); part(armPivot, G.pad, shared.jBlue, 0, 0.07, -0.02);
     part(leftArmPivot, G.band, shared.crimson, 0, -0.16, -0.02); part(armPivot, G.band, shared.crimson, 0, -0.12, -0.04, 0.45, 0, 0);
-    part(root, G.head, shared.jNavy, 0, 1.62, 0); part(root, G.visor, shared.visor, 0, 1.63, -0.19);
-    part(root, G.beret, shared.jBlue, 0.03, 1.84, 0, 0, 0, -0.14); part(root, G.stripe, shared.crimson, 0, 1.92, 0.02, 0.18, 0, 0);
     part(leftArmPivot, G.shield, shared.jBlue, -0.1, -0.26, -0.12);
-  } else if (isT) {
+    defaultTopper = part(root, G.beret, shared.jBlue, 0.03, 1.84, 0, 0, 0, -0.14);
+  } else if (isJCol) {
+    part(root, G.vest, shared.dCoyote, 0, 1.08, 0); part(root, G.collar, shared.crimson, 0, 1.38, 0);
+    part(root, G.camoA, shared.dLight, -0.15, 1.18, -0.02); part(root, G.camoA, shared.dBrown, 0.16, 0.92, 0.02);
+    part(leftLeg, G.camoB, shared.dLight, -0.02, -0.22, 0); part(leftLeg, G.camoC, shared.dBrown, 0.02, -0.5, 0);
+    part(rightLeg, G.camoB, shared.dBrown, 0.02, -0.26, 0); part(rightLeg, G.camoC, shared.dLight, -0.02, -0.52, 0);
+    part(leftArmPivot, G.camoC, shared.dBrown, 0, -0.32, -0.02); part(armPivot, G.camoC, shared.dLight, 0, -0.34, -0.12, 0.45, 0, 0);
+    part(leftArmPivot, G.band, shared.jBlue, 0, -0.06, -0.02);
+    part(leftArmPivot, G.shield, shared.dCoyote, -0.1, -0.26, -0.12);
+  } else if (isKHarici) {
+    part(root, G.shirtV, shared.hShirt, 0, 1.24, -0.17);
+    part(root, G.tie, shared.hTie, 0, 1.22, -0.195);
+    part(root, G.lapel, shared.hJacket, -0.14, 1.22, -0.18, 0, 0, -0.2);
+    part(root, G.lapel, shared.hJacket, 0.14, 1.22, -0.18, 0, 0, 0.2);
+    part(root, G.belt, shared.hTie, 0, 0.88, 0); part(root, G.buckle, shared.gold, 0, 0.88, -0.2);
+    part(root, G.ribbon, shared.hRibbonR, -0.16, 1.2, -0.19); part(root, G.ribbon, shared.hRibbonB, -0.16, 1.13, -0.19);
+    part(leftArmPivot, G.pad, shared.gold, 0, 0.06, -0.02); part(armPivot, G.pad, shared.gold, 0, 0.06, -0.02);
+    part(leftArmPivot, G.shield, shared.hPants, -0.1, -0.26, -0.12);
+  } else if (isKKamuflaj) {
     part(root, G.vest, shared.tVest, 0, 1.08, 0);
     part(root, G.camoA, shared.tDark, -0.14, 1.16, -0.02); part(root, G.camoA, shared.tTan, 0.16, 0.92, 0.02); part(root, G.camoA, shared.tBrown, 0.12, 1.24, 0.01);
     part(leftLeg, G.camoB, shared.tDark, -0.02, -0.24, 0); part(leftLeg, G.camoC, shared.tTan, 0.02, -0.52, 0);
     part(rightLeg, G.camoB, shared.tBrown, 0.02, -0.28, 0); part(rightLeg, G.camoC, shared.tDark, -0.02, -0.54, 0);
     part(leftArmPivot, G.camoC, shared.tBrown, 0, -0.32, -0.02); part(armPivot, G.camoC, shared.tDark, 0, -0.34, -0.12, 0.45, 0, 0);
     part(leftArmPivot, G.band, shared.crimson, 0, -0.06, -0.02);
-    part(root, G.head, shared.tOlive, 0, 1.62, 0); part(root, G.helmBand, shared.tBand, 0, 1.72, 0);
-    part(root, G.visor, shared.visor, 0, 1.63, -0.19); part(leftArmPivot, G.shield, shared.tDark, -0.1, -0.26, -0.12);
-  } else {
-    part(root, G.tabard, teamMat, 0, 1.04, 0); cape = part(root, G.cape, teamMat, 0, 0.92, 0.22, 0.14, 0, 0);
-    part(root, G.head, shared.armor, 0, 1.62, 0); part(root, G.visor, shared.visor, 0, 1.63, -0.19);
-    part(root, G.plume, teamMat, 0, 1.9, 0.04, 0.25, 0, 0); part(leftArmPivot, G.shield, teamMat, -0.1, -0.26, -0.12);
+    part(leftArmPivot, G.shield, shared.tDark, -0.1, -0.26, -0.12);
   }
 
-  // Cosmetic Hats (5 geometric accessories)
-  const hatRoot = new THREE.Group(); hatRoot.position.set(0, 1.82, 0); root.add(hatRoot);
-  const hViking = new THREE.Group(); hatRoot.add(hViking);
-  part(hViking, G.vikRim, shared.darkSteel, 0, 0.04, 0);
-  part(hViking, G.vikHorn, shared.hornIvory, -0.26, 0.14, 0, 0, 0, 1.15);
-  part(hViking, G.vikHorn, shared.hornIvory, 0.26, 0.14, 0, 0, 0, -1.15);
-  const hWizard = new THREE.Group(); hatRoot.add(hWizard);
-  part(hWizard, G.wizBrim, shared.wizPurple, 0, 0.02, 0);
-  part(hWizard, G.wizBand, shared.gold, 0, 0.08, 0);
-  part(hWizard, G.wizCone, shared.wizPurple, 0, 0.32, 0, -0.12, 0, 0);
-  const hPot = new THREE.Group(); hatRoot.add(hPot);
-  part(hPot, G.potBody, shared.potMetal, 0, 0.06, 0);
-  part(hPot, G.potHandle, shared.darkSteel, -0.3, 0.06, 0); part(hPot, G.potHandle, shared.darkSteel, 0.3, 0.06, 0);
-  part(hPot, G.potKnob, shared.gold, 0, 0.24, 0);
-  const hMohawk = new THREE.Group(); hatRoot.add(hMohawk);
-  for (const mz of [-0.14, -0.05, 0.04, 0.13]) part(hMohawk, G.mohawkSpike, shared.crimson, 0, 0.12, mz, -0.18, 0, 0);
-  const hBucket = new THREE.Group(); hBucket.position.set(0, -0.18, 0); hatRoot.add(hBucket);
-  part(hBucket, G.bucketBox, shared.darkSteel, 0, 0, 0);
-  part(hBucket, G.bucketCrossV, shared.gold, 0, 0, -0.24); part(hBucket, G.bucketCrossH, shared.gold, 0, 0.02, -0.24);
-  const hatMap = { viking: hViking, wizard: hWizard, pot: hPot, mohawk: hMohawk, bucket: hBucket };
+  // 6 Military Headgear options
+  const hatRoot = new THREE.Group(); hatRoot.position.set(0, 1.81, 0); root.add(hatRoot);
+  const hSubay = new THREE.Group(); hatRoot.add(hSubay);
+  part(hSubay, G.kepBand, shared.capBlack, 0, 0.03, 0);
+  part(hSubay, G.kepCrown, isJAsayis ? shared.jNavy : shared.hJacket, 0, 0.12, 0.01, -0.06, 0, 0);
+  part(hSubay, G.kepVisor, shared.capBlack, 0, 0.0, -0.23, 0.12, 0, 0);
+  part(hSubay, G.kepBadge, shared.gold, 0, 0.12, -0.25);
 
-  // Cosmetic Custom Capes (3 styles, visible on any team when chosen)
-  const customCape = new THREE.Group(); customCape.position.set(0, 0.92, 0.23); customCape.rotation.x = 0.14; root.add(customCape);
-  const customCapeCloth = part(customCape, G.cape, shared.capeRoyal, 0, 0, 0);
-  const customCapeTrim = part(customCape, G.capeTrim, shared.gold, 0, -0.44, 0.01);
-  customCape.visible = false;
+  const hKamKep = new THREE.Group(); hatRoot.add(hKamKep);
+  const fcBase = isJCol ? shared.dBase : shared.tOlive;
+  part(hKamKep, G.fieldCap, fcBase, 0, 0.06, 0);
+  part(hKamKep, G.fieldPatch, isJCol ? shared.dBrown : shared.tDark, -0.12, 0.09, -0.08);
+  part(hKamKep, G.fieldPatch, isJCol ? shared.dLight : shared.tTan, 0.12, 0.08, 0.09);
+  part(hKamKep, G.fieldVisor, isJCol ? shared.dCoyote : shared.tDark, 0, 0.01, -0.24, 0.12, 0, 0);
+
+  const mkBeret = (mat, camo = false) => {
+    const g = new THREE.Group(); hatRoot.add(g);
+    part(g, G.bereRim, shared.capBlack, 0, 0.02, 0);
+    part(g, G.bereTop, mat, 0.04, 0.09, 0, 0, 0, -0.16);
+    if (camo) {
+      part(g, G.berePatch, isJCol ? shared.dBrown : shared.tDark, -0.06, 0.12, -0.08, 0, 0, -0.16);
+      part(g, G.berePatch, isJCol ? shared.dLight : shared.tTan, 0.12, 0.1, 0.06, 0, 0, -0.16);
+    }
+    part(g, G.bereBadge, shared.gold, -0.1, 0.07, -0.21);
+    return g;
+  };
+  const hatMap = {
+    subay_kepi: hSubay,
+    kamuflaj_kepi: hKamKep,
+    bere_siyah: mkBeret(shared.bereSiyah),
+    bere_bordo: mkBeret(shared.bereBordo),
+    bere_kamuflaj: mkBeret(isJCol ? shared.dBase : shared.tOlive, true),
+    bere_mavi: mkBeret(shared.bereMavi),
+  };
 
   // FFA Bounty Golden Crown
   const crownGroup = new THREE.Group(); crownGroup.position.set(0, 2.22, 0); crownGroup.visible = false; root.add(crownGroup);
@@ -138,32 +177,35 @@ export function buildKnightMesh(parentScene, hexColor, team, cosmetics = {}) {
     part(crownGroup, G.crownSpike, shared.crownGold, Math.cos(a) * 0.2, 0.14, Math.sin(a) * 0.2);
   }
 
-  let curHat = '', curCape = '';
-  function applyCosmetics(hat = 'none', cp = 'none') {
-    if (curHat !== hat) {
-      curHat = hat;
-      for (const k in hatMap) hatMap[k].visible = k === hat;
-    }
-    if (curCape !== cp) {
-      curCape = cp;
-      customCape.visible = cp !== 'none' && Boolean(cp);
-      if (customCape.visible) {
-        customCapeCloth.material = cp === 'royal' ? shared.capeRoyal : cp === 'shadow' ? shared.capeShadow : shared.capeNeon;
-        customCapeTrim.material = cp === 'shadow' ? shared.protectMat : shared.gold;
-      }
-    }
+  let curHat = '';
+  function applyCosmetics(hat = 'none') {
+    if (curHat === hat) return;
+    curHat = hat;
+    for (const k in hatMap) hatMap[k].visible = k === hat;
+    if (defaultTopper) defaultTopper.visible = hat === 'none' || !hatMap[hat];
   }
-  applyCosmetics(cosmetics.hat || 'none', cosmetics.cape || 'none');
+  applyCosmetics(cosmetics.hat || 'none');
 
+  // 3rd-person Held Weapons: [0: Turkish Officer Saber, 1: Spear, 2: Bow, 3: Crossbow, 4: Majör Sopası]
   const wSword = new THREE.Group(); wSword.position.set(0, -0.4, -0.3); armPivot.add(wSword);
-  part(wSword, G.hilt, shared.wood, 0, 0, 0, Math.PI * 0.5, 0, 0); part(wSword, G.guard, shared.gold, 0, 0, -0.12);
-  part(wSword, G.blade, shared.steel, 0, 0, -0.52); part(wSword, G.sTip, shared.steel, 0, 0, -0.97, -Math.PI * 0.5, Math.PI * 0.25, 0);
+  part(wSword, G.hilt, shared.visor, 0, 0, 0, Math.PI * 0.5, 0, 0);
+  part(wSword, G.guard, shared.gold, 0, 0, -0.12);
+  part(wSword, G.bowGuard, shared.gold, 0, -0.07, -0.02);
+  part(wSword, G.tassel, shared.crimson, 0, -0.09, 0.12);
+  part(wSword, G.saberSeg1, shared.steel, 0, 0.01, -0.29, -0.06, 0, 0);
+  part(wSword, G.saberSeg2, shared.steel, 0, 0.055, -0.61, -0.22, 0, 0);
+  part(wSword, G.saberTip, shared.steel, 0, 0.14, -0.87, -Math.PI * 0.5 - 0.32, Math.PI * 0.25, 0);
+
   const wSpear = new THREE.Group(); wSpear.position.set(0, -0.38, -0.35); armPivot.add(wSpear);
   part(wSpear, G.shaft, shared.wood, 0, 0, -0.35, Math.PI * 0.5, 0, 0); part(wSpear, G.pTip, shared.steel, 0, 0, -1.4, -Math.PI * 0.5, Math.PI * 0.25, 0);
   const wBow = new THREE.Group(); wBow.position.set(0, -0.34, -0.42); armPivot.add(wBow);
   part(wBow, G.bow, shared.wood, 0, 0, 0); part(wBow, G.bStr, shared.string, 0, 0, 0.12);
   const wXbow = new THREE.Group(); wXbow.position.set(0, -0.36, -0.42); armPivot.add(wXbow);
   part(wXbow, G.xbStock, shared.wood, 0, 0, -0.05); part(wXbow, G.xbProd, shared.darkSteel, 0, 0.02, -0.32);
+  const wBat = new THREE.Group(); wBat.position.set(0, -0.38, -0.28); armPivot.add(wBat);
+  part(wBat, G.batGrip, shared.crimson, 0, 0, -0.05, Math.PI * 0.5, 0, 0);
+  part(wBat, G.batBarrel, shared.batChrome, 0, 0, -0.56, Math.PI * 0.5, 0, 0);
+  part(wBat, G.batCap, shared.gold, 0, 0, -0.94, Math.PI * 0.5, 0, 0);
 
   const stunRing = part(root, G.stun, shared.stunGold, 0, 2.08, 0); stunRing.visible = false;
   const burnFlame = new THREE.Mesh(G.burnCone, shared.flameMat); burnFlame.position.set(0, 1.35, 0); burnFlame.visible = false; root.add(burnFlame);
@@ -176,8 +218,9 @@ export function buildKnightMesh(parentScene, hexColor, team, cosmetics = {}) {
   hitBox.castShadow = false; hitBox.receiveShadow = false; hitBox.visible = false; root.add(hitBox);
 
   return {
-    root, leftLeg, rightLeg, cape: cape || customCape, leftArmPivot, armPivot, teamMat, hitBox, hitBoxMat,
-    stunRing, burnFlame, backFlag, backFlagCloth, hornMesh, crownGroup, heldWeapons: [wSword, wSpear, wBow, wXbow],
+    root, leftLeg, rightLeg, cape: null, leftArmPivot, armPivot, teamMat, hitBox, hitBoxMat,
+    stunRing, burnFlame, backFlag, backFlagCloth, hornMesh, crownGroup,
+    heldWeapons: [wSword, wSpear, wBow, wXbow, wBat],
     applyCosmetics,
     setBackFlag: (ft) => {
       backFlag.visible = ft === 'blue' || ft === 'red';

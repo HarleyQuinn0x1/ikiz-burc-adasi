@@ -83,6 +83,7 @@
         <div class="weapon-slot unowned"><kbd>2</kbd><span>Mızrak</span></div>
         <div class="weapon-slot unowned"><kbd>3</kbd><span>Yay</span></div>
         <div class="weapon-slot unowned"><kbd>4</kbd><span>Arbalet</span></div>
+        <div class="weapon-slot bat-slot unowned"><kbd>5</kbd><span>Majör Sopası</span></div>
       </div>
 
       <div id="scoreboard" class="hidden">
@@ -106,9 +107,9 @@
             <button id="btn-solo" class="btn-slate" type="button">Tek Kişilik Eğitim</button>
           </div>
           <div class="join-row">
-            <select id="solo-map">
-              <option value="classic">Harita: İkiz Burç Adası</option>
-              <option value="sky">Harita: Mancınık Adası (Trickshot)</option>
+            <select id="solo-bridge">
+              <option value="false">Çöken Köprü: Kapalı</option>
+              <option value="true">Çöken Köprü: Açık (Fall Guys!)</option>
             </select>
             <button id="btn-open-settings-entry" class="btn-slate btn-sm" type="button">⚙️ Ayarlar</button>
           </div>
@@ -155,10 +156,10 @@
             </select>
           </label>
           <label>
-            <span>Harita</span>
-            <select id="setting-map">
-              <option value="classic">İkiz Burç Adası</option>
-              <option value="sky">Mancınık Adası (Trickshot)</option>
+            <span>Çöken Köprü</span>
+            <select id="setting-bridge">
+              <option value="false">Kapalı</option>
+              <option value="true">Açık (Fall Guys!)</option>
             </select>
           </label>
           <label>
@@ -192,23 +193,22 @@
 
         <div class="cosmetics-row">
           <label>
-            <span>Şapka</span>
+            <span>Şapka / Bere</span>
             <select id="setting-hat">
-              <option value="none">Yok</option>
-              <option value="viking">Viking Miğferi</option>
-              <option value="wizard">Büyücü Şapkası</option>
-              <option value="pot">Tencere Kask</option>
-              <option value="mohawk">Kızıl İbrik</option>
-              <option value="bucket">Kova Miğfer</option>
+              <option value="none">Standart</option>
+              <option value="subay_kepi">Subay Kepi</option>
+              <option value="kamuflaj_kepi">Kamuflaj Kepi</option>
+              <option value="bere_siyah">Siyah Bere</option>
+              <option value="bere_bordo">Bordo Bere</option>
+              <option value="bere_kamuflaj">Kamuflaj Bere</option>
+              <option value="bere_mavi">Mavi Bere</option>
             </select>
           </label>
           <label>
-            <span>Pelerin</span>
-            <select id="setting-cape">
-              <option value="none">Standart</option>
-              <option value="royal">Kraliyet (Kızıl)</option>
-              <option value="shadow">Gölge (Siyah)</option>
-              <option value="neon">Altın Parlak</option>
+            <span>Üniforma (Skin)</span>
+            <select id="setting-skin">
+              <option value="j_asayis">Asayiş Üniforması</option>
+              <option value="j_col">Çöl Kamuflajı</option>
             </select>
           </label>
           <button id="btn-open-settings-lobby" class="btn-slate btn-sm" type="button">⚙️ Ayarlar</button>

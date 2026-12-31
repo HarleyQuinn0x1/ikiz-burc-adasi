@@ -76,10 +76,10 @@ ui = createUI({
     if (!res?.ok) ui.setEntryError(res?.error || 'Odaya katılınamadı.');
     else settings?.applyCosmeticsToServer?.();
   },
-  onSoloStart: (selectedMap = 'classic') => {
+  onSoloStart: (crumblingBridge = false) => {
     audio.unlock(); pauseOpen = false;
     arena.setDummiesVisible(true);
-    maps?.setMap?.(selectedMap); maps?.setWeather?.('day');
+    maps?.setCrumblingBridge?.(Boolean(crumblingBridge)); maps?.spawnSoloMajorBat?.(); maps?.setWeather?.('day');
     weapons.setWeaponMode('ALL'); weapons.setCombatEnabled(true); weapons.resetInventory?.(true);
     arena.spawnSoloPickups?.(); arena.spawnSoloHearts?.(); arena.spawnSoloShield?.();
     logs?.resetAll?.(); cannons?.resetAll?.(); gadgets?.resetAll?.(); props?.resetSolo?.(); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.();
@@ -99,7 +99,7 @@ ui = createUI({
     pauseOpen = false;
     if (network.isInMatch()) await network.leaveRoom();
     if (document.pointerLockElement) document.exitPointerLock?.();
-    weapons.setCombatEnabled(false); player.setPlayable(false); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.(); maps?.setWeather?.('day');
+    weapons.setCombatEnabled(false); player.setPlayable(false); showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.(); maps?.setCrumblingBridge?.(false); maps?.setWeather?.('day');
     ui.showEntry();
   },
   onRematch: async () => { audio.unlock(); await network.rematch(); },
@@ -116,15 +116,27 @@ weapons = createWeapons(scene, camera, arena, player, ui, audio, gadgets, showca
 maps.setSpawnSparks?.(weapons.spawnSparks);
 gadgets.setSpawnSparks?.(weapons.spawnSparks);
 weapons.setCombatEnabled(false); weapons.resetInventory?.(false);
-settings = createSettings(player, audio, ui, (hat, cape) => { network?.setCosmetics?.(hat, cape); showcase?.updateLobbyCosmetics?.(hat, cape); });
+settings = createSettings(player, audio, ui, (hat, skin) => { network?.setCosmetics?.(hat, skin); showcase?.updateLobbyCosmetics?.(hat, skin); });
 
-player.setLocalDeathHandler?.(() => {
-  weapons.resetInventory?.(true); arena.spawnSoloPickups?.(); arena.spawnSoloShield?.();
+player.setLocalDeathHandler?.((cause) => {
+  const finish = () => {
+    weapons.resetInventory?.(true); arena.spawnSoloPickups?.(); arena.spawnSoloShield?.(); maps?.spawnSoloMajorBat?.();
+    player.setShield?.(0); player.setSpawnProtect?.(3.0); player.respawn(false);
+    if (cause === 'combat') ui.showCombatBanner?.('Yeniden Doğdunuz!', false);
+  };
+  if (cause === 'combat' && arena.dummies[0]?.alive) {
+    const startPos = { x: player.state.position.x, y: player.state.position.y + 1.62, z: player.state.position.z };
+    showcase?.startFreezeCam?.({ startPos, getKillerPos: () => arena.dummies[0].position, killerName: 'Eğitim Kuklası', funnyText: 'Kuklaya bile öldün amk!', arena, onDone: finish });
+    return true;
+  }
+  weapons.resetInventory?.(true); arena.spawnSoloPickups?.(); arena.spawnSoloShield?.(); maps?.spawnSoloMajorBat?.();
   player.setShield?.(0); player.setSpawnProtect?.(3.0);
+  return false;
 });
 player.setCannonLandHandler?.(() => { audio.playCannonLand?.(); weapons.spawnSparks?.(player.state.position, 8, false); });
 
 network = createNetwork(scene, camera, arena, player, weapons, ui, audio, props, showcase, maps, gadgets);
+network.setSettingsRef?.(settings);
 weapons.setNetworkBridge(network);
 logs = createLogs(scene, audio, weapons.spawnSparks);
 network.setLogHandlers({ onSpawn: (d) => logs.spawnFromServer(d), onReset: () => logs.resetAll() });
@@ -203,6 +215,9 @@ function animate(now) {
       if (heart) { const healed = player.heal(heart.heal); audio.playHeal?.(); ui.showCombatBanner(`+${healed} CAN!`, false); }
       const sh = arena.collectNearbyShield?.(player.state.position, player.getShield());
       if (sh) { const g = player.addShield(sh.amount); audio.playShieldPickup?.(); ui.showCombatBanner(`+${g} KALKAN!`, false); }
+      if (maps.collectNearbyMajorBat?.(player.state.position, weapons.getOwnedSlots?.() || [])) {
+        weapons.grantWeapon?.(4, true); audio.playPickup?.(); ui.showCombatBanner('⚾ MAJÖR SOPASI ALDIN! (Tek Kullanımlık)', true);
+      }
     }
   } else ui.setCannonPrompt?.('');
   network.update(dt);

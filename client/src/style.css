@@ -339,7 +339,10 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .slider-group strong { color: #ffe380; font-family: ui-monospace, Consolas, monospace; }
 .slider-group input[type="range"] { padding: 0; height: 8px; accent-color: #f2b438; cursor: pointer; }
 #hud.in-showcase #gadget-bar, #hud.in-showcase #crown-pill, #hud.spectating #gadget-bar,
+#hud.in-freezecam #crosshair, #hud.in-freezecam #status-bars, #hud.in-freezecam #weapon-bar, #hud.in-freezecam #gadget-bar, #hud.in-freezecam #crown-pill,
 #hud.in-menu #status-bars, #hud.in-menu #weapon-bar, #hud.in-menu #gadget-bar, #hud.in-menu #crown-pill, #hud.in-menu #ctf-hud { opacity: 0 !important; pointer-events: none; }
+.weapon-slot.bat-slot { border-color: #ffd43b; color: #ffe57f; }
+.weapon-slot.bat-slot.unowned { display: none; }
 
 /* Live 3D Lobby Character Preview beside left-aligned Lobby panel */
 #lobby-preview-badge {

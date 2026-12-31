@@ -167,7 +167,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     health = Math.max(0, health - (amount - absorbed));
     ui.updateShield?.(shield, maxShield);
     ui.triggerSelfDamage?.(amount, health);
-    if (health <= 0) { onLocalDeathCb?.(); respawn(false); ui.showCombatBanner?.('Yeniden Doğdunuz!', false); }
+    if (health <= 0) { if (!onLocalDeathCb?.('combat')) { respawn(false); ui.showCombatBanner?.('Yeniden Doğdunuz!', false); } }
   }
 
   function addShield(amount) {

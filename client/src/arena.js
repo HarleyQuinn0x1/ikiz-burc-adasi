@@ -18,7 +18,7 @@ export function createArena() {
   const group = new THREE.Group();
   const colliders = [], ramps = [], dummies = [], pickups = [], hearts = [], cannons = [];
   const spawnPoint = { x: 0, y: 0, z: 17.5, yaw: 0 };
-  const killY = -4.5;
+  const killY = -4.5, solidBridgeMeshes = [], solidBridgeColliders = [];
   let pickupTime = 0, dummiesVisible = true, shieldItem = null;
 
   const M = (color, r = 0.9, m = 0.05, ex = {}) =>
@@ -121,10 +121,11 @@ export function createArena() {
     }
 
     // Central stone bridge (X ∈ [-2.6, 2.6], Z ∈ [-9, 9], Y = 0)
-    addBox(-2.6, 2.6, -0.8, 0, -9, 9, mats.bridge);
-    addBox(-2.7, 2.7, -1.1, -0.8, -9, 9, mats.wallStone, { collide: false });
+    const brMesh = addBox(-2.6, 2.6, -0.8, 0, -9, 9, mats.bridge); const brCol = colliders[colliders.length - 1];
+    solidBridgeMeshes.push(brMesh); solidBridgeColliders.push({ col: brCol, minY: brCol.minY, maxY: brCol.maxY });
+    solidBridgeMeshes.push(addBox(-2.7, 2.7, -1.1, -0.8, -9, 9, mats.wallStone, { collide: false }));
     for (const pz of [-6.8, 0, 6.8]) addBox(-2.3, 2.3, -5.5, -0.8, pz - 0.6, pz + 0.6, mats.cliff, { collide: false });
-    for (const xs of [-1, 1]) for (const bz of [-6.5, -2.2, 2.2, 6.5]) addBox(2.25 * xs, 2.6 * xs, 0, 0.56, bz - 0.25, bz + 0.25, mats.wallCap);
+    for (const xs of [-1, 1]) for (const bz of [-6.5, -2.2, 2.2, 6.5]) { solidBridgeMeshes.push(addBox(2.25 * xs, 2.6 * xs, 0, 0.56, bz - 0.25, bz + 0.25, mats.wallCap)); const c = colliders[colliders.length - 1]; solidBridgeColliders.push({ col: c, minY: c.minY, maxY: c.maxY }); }
     for (const s of [-1, 1]) for (const xs of [-1, 1]) addBrazier(3.5 * xs, 9.9 * s);
 
     // West & East wooden causeways (X ∈ ±[12.5, 20.5], Z ∈ [-9, 9])
@@ -161,8 +162,6 @@ export function createArena() {
       for (const mx of [-5.2, -2.6, 0, 2.6, 5.2]) addBox(mx - 0.65, mx + 0.65, 8.35, 9.05, 33.25 * s, 33.85 * s, mats.stoneTrim, { collide: false });
       addBox(-2.5, 2.5, 7.8, 10.4, 33.6 * s, 35.5 * s, mats.wallStone, { collide: false });
       addCone(0, 11.9, 34.55 * s, 3.0, 3.1, 4, tMat, { collide: false });
-      addCyl(0, 14.3, 34.55 * s, 0.07, 0.09, 3.0, 6, mats.iron, { collide: false });
-      addBox(0, 1.9, 14.6, 15.65, 34.48 * s, 34.62 * s, tMat, { collide: false });
       addBox(-1.6, 1.6, 4.4, 6.8, 33.28 * s, 33.42 * s, tMat, { collide: false });
       for (const xs of [-1, 1]) {
         // Gatehouse pillars + torches
@@ -203,7 +202,10 @@ export function createArena() {
       addCyl(0, 0.04, 0, 0.42, 0.48, 0.08, 8, mats.goldDisc, { parent: root, castShadow: false });
       const beacon = addPart(root, new THREE.BoxGeometry(0.14, 2.6, 0.14), mats.beaconNorm, 0, 1.35, 0, false);
       const spinGroup = new THREE.Group(); spinGroup.position.set(0, 0.85, 0); root.add(spinGroup);
-      const sword = new THREE.Group(); addPart(sword, new THREE.BoxGeometry(0.06, 0.24, 0.06), mats.woodPost, 0, -0.26, 0, false); addPart(sword, new THREE.BoxGeometry(0.26, 0.05, 0.07), mats.iron, 0, -0.12, 0, false); addPart(sword, new THREE.BoxGeometry(0.07, 0.62, 0.03), mats.steel, 0, 0.21, 0, false);
+      const sword = new THREE.Group();
+      addPart(sword, new THREE.BoxGeometry(0.055, 0.24, 0.055), mats.woodPost, 0, -0.27, 0, false); addPart(sword, new THREE.BoxGeometry(0.24, 0.04, 0.06), mats.goldDisc, 0, -0.14, 0, false);
+      addPart(sword, new THREE.BoxGeometry(0.04, 0.22, 0.05), mats.goldDisc, 0.09, -0.24, 0, false); addPart(sword, new THREE.BoxGeometry(0.055, 0.34, 0.025), mats.steel, 0.01, 0.04, 0, false).rotation.z = -0.06;
+      addPart(sword, new THREE.BoxGeometry(0.05, 0.36, 0.022), mats.steel, 0.06, 0.35, 0, false).rotation.z = -0.2;
       const spear = new THREE.Group(); addCyl(0, -0.05, 0, 0.03, 0.035, 0.9, 6, mats.wood, { parent: spear, castShadow: false }); addCone(0, 0.48, 0, 0.075, 0.22, 6, mats.steel, { parent: spear, castShadow: false });
       const bow = new THREE.Group(); addPart(bow, new THREE.BoxGeometry(0.05, 0.56, 0.06), mats.wood, -0.08, 0, 0, false); addPart(bow, new THREE.BoxGeometry(0.18, 0.05, 0.05), mats.woodPost, 0.02, 0.27, 0, false).rotation.z = -0.35; addPart(bow, new THREE.BoxGeometry(0.18, 0.05, 0.05), mats.woodPost, 0.02, -0.27, 0, false).rotation.z = 0.35; addPart(bow, new THREE.BoxGeometry(0.015, 0.54, 0.015), mats.white, 0.09, 0, 0, false);
       const xbow = new THREE.Group(); addPart(xbow, new THREE.BoxGeometry(0.09, 0.08, 0.56), mats.wood, 0, 0, 0, false); addPart(xbow, new THREE.BoxGeometry(0.56, 0.05, 0.07), mats.iron, 0, 0.03, 0.22, false); addPart(xbow, new THREE.BoxGeometry(0.03, 0.03, 0.36), mats.steel, 0, 0.06, 0.08, false);
@@ -384,9 +386,10 @@ export function createArena() {
     }
   }
 
+  const setSolidBridgeEnabled = (en) => { solidBridgeMeshes.forEach((m) => { m.visible = Boolean(en); }); solidBridgeColliders.forEach((e) => { e.col.minY = en ? e.minY : -999; e.col.maxY = en ? e.maxY : -998; }); };
   buildGeometry(); buildPickupPool(); buildHeartPool(); buildShieldPickup(); buildCannons(); buildTrainingDummies();
   return {
-    group, colliders, ramps, dummies, cannons, damageDummy, updateDummies,
+    group, colliders, ramps, dummies, cannons, damageDummy, updateDummies, setSolidBridgeEnabled,
     setDummiesVisible, isDummiesVisible: () => dummiesVisible,
     setPickups, spawnSoloPickups, collectNearbyPickup, setHearts, spawnSoloHearts, collectNearbyHeart,
     setShield, spawnSoloShield, collectNearbyShield, updatePickups, getNearbyCannon, aimCannon,

@@ -22,7 +22,7 @@ export const WEAPON_MODES = {
   RANGED_ONLY: { label: 'Sadece Ok-Arbalet', slots: [2, 3], names: ['bow', 'crossbow'] },
 };
 
-export const WEAPON_NAME_BY_SLOT = ['sword', 'spear', 'bow', 'crossbow'];
+export const WEAPON_NAME_BY_SLOT = ['sword', 'spear', 'bow', 'crossbow', 'major_bat'];
 
 const BLUE_SPAWNS = [
   { x: -4.5, y: 3.4, z: -29.6, yaw: Math.PI },
@@ -197,7 +197,7 @@ export function resetPlayersForRound(room) {
   const cannons = initRoomCannons(room), logs = initRoomLogs(room);
   const flags = initRoomFlags(room, Boolean(mode.isCtf));
   initRoomTactics(room, now);
-  return { spawns, pickups, hearts, shield, cannons, logs, flags, weather: room.weather, pavises: room.pavises };
+  return { spawns, pickups, hearts, shield, cannons, logs, flags, weather: room.weather, pavises: room.pavises, bridge: room.bridge, majorBat: room.majorBat };
 }
 
 export function buildStandings(room) {
@@ -339,8 +339,8 @@ export function evaluateMatchProgress(room, now, io) {
       room.round += 1;
       room.roundPhase = 'playing';
       room.nextRoundAt = 0;
-      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises } = resetPlayersForRound(room);
-      io.to(room.code).emit('match:roundStart', { round: room.round, spawns, pickups, hearts, shield, cannons, flags, weather, pavises, scores: { ...room.scores } });
+      const { spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat } = resetPlayersForRound(room);
+      io.to(room.code).emit('match:roundStart', { round: room.round, spawns, pickups, hearts, shield, cannons, flags, weather, pavises, bridge, majorBat, scores: { ...room.scores } });
     }
     return;
   }
