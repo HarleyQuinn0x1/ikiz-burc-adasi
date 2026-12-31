@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { checkMeleeHit } from './physics.js';
 import { createBallistics } from './ballistics.js';
 import { isNearTorch } from './props.js';
+import { getKnightAssets } from './knightMesh.js';
 
 const WEAPON_NAMES = ['Kılıç', 'Mızrak', 'Yay', 'Arbalet', 'Majör Sopası'];
 const MODE_SLOTS = { ALL: [0, 1, 2, 3], MELEE_ONLY: [0, 1], RANGED_ONLY: [2, 3] };
@@ -32,14 +33,17 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
   };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s), cone = (r, h, s) => new THREE.ConeGeometry(r, h, s);
 
-  // Turkish Officer Saber (Türk Subay Kılıcı)
+  // Turkish Officer Saber (seamless extruded blade + curved brass D-guard)
+  const { G: sG } = getKnightAssets();
   const swordVm = new THREE.Group(); vmRoot.add(swordVm);
-  part(swordVm, cyl(0.024, 0.026, 0.21, 6), mats.leather, 0, -0.11, 0); part(swordVm, box(0.068, 0.055, 0.068), mats.gold, 0, -0.225, 0);
-  part(swordVm, box(0.032, 0.14, 0.032), mats.feather, -0.02, -0.31, 0.02, 0.15, 0, 0.12); part(swordVm, box(0.022, 0.04, 0.022), mats.gold, -0.015, -0.25, 0.01);
-  part(swordVm, box(0.24, 0.032, 0.055), mats.gold, 0, 0.01, 0); part(swordVm, box(0.022, 0.22, 0.03), mats.gold, 0.095, -0.09, 0.02, 0, 0, -0.12);
-  part(swordVm, box(0.095, 0.024, 0.03), mats.gold, 0.05, -0.2, 0.01);
-  part(swordVm, box(0.056, 0.25, 0.018), mats.steel, 0.0, 0.14, 0, 0, 0, -0.04); part(swordVm, box(0.052, 0.28, 0.016), mats.steel, 0.028, 0.39, 0, 0, 0, -0.15);
-  part(swordVm, box(0.044, 0.24, 0.014), mats.steel, 0.088, 0.62, 0, 0, 0, -0.28); part(swordVm, cone(0.028, 0.17, 4), mats.steel, 0.15, 0.79, 0, 0, Math.PI * 0.25, -0.38);
+  const saberPivot = new THREE.Group(); saberPivot.rotation.y = -Math.PI * 0.34; swordVm.add(saberPivot);
+  part(saberPivot, sG.saberGrip, mats.leather, 0, -0.105, 0);
+  part(saberPivot, sG.saberPommel, mats.gold, 0, -0.22, 0);
+  part(saberPivot, sG.saberTassel, mats.feather, 0.02, -0.275, 0.01, 0, 0, 0.15);
+  part(saberPivot, sG.saberCross, mats.gold, 0.008, 0.006, 0);
+  part(saberPivot, sG.saberGuard, mats.gold, 0, 0, 0);
+  part(saberPivot, sG.saberCollar, mats.gold, 0, 0.026, 0);
+  part(saberPivot, sG.saberBlade, mats.steel, 0, 0.015, 0);
   const swordTrail = new THREE.Group(); swordTrail.visible = false; vmRoot.add(swordTrail);
   part(swordTrail, box(0.64, 0.036, 0.014), mats.slashTrail, 0, 0.02, -0.68, 0, 0.12, 0.14);
   part(swordTrail, box(0.5, 0.024, 0.012), mats.slashTrail, -0.05, 0.08, -0.71, 0, 0.1, 0.1);

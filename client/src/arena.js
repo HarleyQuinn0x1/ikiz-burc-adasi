@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { moveAndCollide } from './physics.js';
+import { getKnightAssets } from './knightMesh.js';
 
 const WEAPON_NAMES = ['sword', 'spear', 'bow', 'crossbow'];
 const LOOT_SPOTS = [
@@ -202,10 +203,10 @@ export function createArena() {
       addCyl(0, 0.04, 0, 0.42, 0.48, 0.08, 8, mats.goldDisc, { parent: root, castShadow: false });
       const beacon = addPart(root, new THREE.BoxGeometry(0.14, 2.6, 0.14), mats.beaconNorm, 0, 1.35, 0, false);
       const spinGroup = new THREE.Group(); spinGroup.position.set(0, 0.85, 0); root.add(spinGroup);
-      const sword = new THREE.Group();
-      addPart(sword, new THREE.BoxGeometry(0.055, 0.24, 0.055), mats.woodPost, 0, -0.27, 0, false); addPart(sword, new THREE.BoxGeometry(0.24, 0.04, 0.06), mats.goldDisc, 0, -0.14, 0, false);
-      addPart(sword, new THREE.BoxGeometry(0.04, 0.22, 0.05), mats.goldDisc, 0.09, -0.24, 0, false); addPart(sword, new THREE.BoxGeometry(0.055, 0.34, 0.025), mats.steel, 0.01, 0.04, 0, false).rotation.z = -0.06;
-      addPart(sword, new THREE.BoxGeometry(0.05, 0.36, 0.022), mats.steel, 0.06, 0.35, 0, false).rotation.z = -0.2;
+      const { G: sG } = getKnightAssets();
+      const sword = new THREE.Group(); sword.scale.setScalar(0.78); sword.position.y = -0.22;
+      addPart(sword, sG.saberGrip, mats.woodPost, 0, -0.105, 0, false); addPart(sword, sG.saberPommel, mats.goldDisc, 0, -0.22, 0, false);
+      addPart(sword, sG.saberGuard, mats.goldDisc, 0, 0, 0, false); addPart(sword, sG.saberBlade, mats.steel, 0, 0.015, 0, false);
       const spear = new THREE.Group(); addCyl(0, -0.05, 0, 0.03, 0.035, 0.9, 6, mats.wood, { parent: spear, castShadow: false }); addCone(0, 0.48, 0, 0.075, 0.22, 6, mats.steel, { parent: spear, castShadow: false });
       const bow = new THREE.Group(); addPart(bow, new THREE.BoxGeometry(0.05, 0.56, 0.06), mats.wood, -0.08, 0, 0, false); addPart(bow, new THREE.BoxGeometry(0.18, 0.05, 0.05), mats.woodPost, 0.02, 0.27, 0, false).rotation.z = -0.35; addPart(bow, new THREE.BoxGeometry(0.18, 0.05, 0.05), mats.woodPost, 0.02, -0.27, 0, false).rotation.z = 0.35; addPart(bow, new THREE.BoxGeometry(0.015, 0.54, 0.015), mats.white, 0.09, 0, 0, false);
       const xbow = new THREE.Group(); addPart(xbow, new THREE.BoxGeometry(0.09, 0.08, 0.56), mats.wood, 0, 0, 0, false); addPart(xbow, new THREE.BoxGeometry(0.56, 0.05, 0.07), mats.iron, 0, 0.03, 0.22, false); addPart(xbow, new THREE.BoxGeometry(0.03, 0.03, 0.36), mats.steel, 0, 0.06, 0.08, false);

@@ -5,6 +5,40 @@ const mkMat = (c, r = 0.65, m = 0.35, ex = {}) =>
 
 let cache = null;
 
+export function createTurkishSaberGeometries() {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.024, 0.0);
+  shape.lineTo(-0.026, 0.22);
+  shape.lineTo(-0.018, 0.44);
+  shape.lineTo(0.002, 0.64);
+  shape.lineTo(0.036, 0.80);
+  shape.lineTo(0.062, 0.86);
+  shape.lineTo(0.056, 0.72);
+  shape.lineTo(0.034, 0.56);
+  shape.lineTo(0.020, 0.36);
+  shape.lineTo(0.018, 0.16);
+  shape.lineTo(0.022, 0.0);
+  shape.closePath();
+  const saberBlade = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.010, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.005, bevelSegments: 1, curveSegments: 1,
+  });
+  saberBlade.translate(0, 0, -0.005);
+  const guardCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.065, 0.01, 0), new THREE.Vector3(-0.06, 0.01, 0),
+    new THREE.Vector3(-0.095, -0.05, 0), new THREE.Vector3(-0.095, -0.15, 0),
+    new THREE.Vector3(-0.055, -0.215, 0), new THREE.Vector3(0.01, -0.225, 0),
+  ]);
+  return {
+    saberBlade,
+    saberGuard: new THREE.TubeGeometry(guardCurve, 14, 0.013, 6, false),
+    saberCross: new THREE.BoxGeometry(0.11, 0.024, 0.056),
+    saberCollar: new THREE.BoxGeometry(0.066, 0.04, 0.034),
+    saberGrip: new THREE.CylinderGeometry(0.021, 0.024, 0.20, 6),
+    saberPommel: new THREE.CylinderGeometry(0.03, 0.024, 0.052, 6),
+    saberTassel: new THREE.ConeGeometry(0.022, 0.09, 5),
+  };
+}
+
 export function getKnightAssets() {
   if (cache) return cache;
   const shared = {
@@ -41,9 +75,8 @@ export function getKnightAssets() {
     leg: box(0.2, 0.68, 0.22), torso: box(0.62, 0.68, 0.36), tabard: box(0.42, 0.62, 0.39),
     head: cyl(0.22, 0.24, 0.38, 7), visor: box(0.32, 0.08, 0.12), armL: box(0.18, 0.56, 0.18),
     shield: box(0.08, 0.56, 0.44), armR: box(0.18, 0.54, 0.18),
-    // Turkish Officer Saber 3rd-person
-    hilt: cyl(0.025, 0.025, 0.22, 5), guard: box(0.2, 0.04, 0.05), bowGuard: box(0.03, 0.12, 0.18),
-    saberSeg1: box(0.052, 0.024, 0.34), saberSeg2: box(0.048, 0.022, 0.34), saberTip: cone(0.034, 0.22, 4), tassel: box(0.04, 0.14, 0.04),
+    // Turkish Officer Saber (seamless extruded blade + curved brass D-guard)
+    ...createTurkishSaberGeometries(),
     // Spear, Bow, Crossbow, Bat
     shaft: cyl(0.022, 0.024, 1.9, 5), pTip: cone(0.05, 0.28, 4),
     bow: box(0.05, 0.85, 0.06), bStr: box(0.012, 0.82, 0.012), xbStock: box(0.08, 0.09, 0.62), xbProd: box(0.56, 0.04, 0.06),
@@ -187,14 +220,17 @@ export function buildKnightMesh(parentScene, hexColor, team, cosmetics = {}) {
   applyCosmetics(cosmetics.hat || 'none');
 
   // 3rd-person Held Weapons: [0: Turkish Officer Saber, 1: Spear, 2: Bow, 3: Crossbow, 4: Majör Sopası]
-  const wSword = new THREE.Group(); wSword.position.set(0, -0.4, -0.3); armPivot.add(wSword);
-  part(wSword, G.hilt, shared.visor, 0, 0, 0, Math.PI * 0.5, 0, 0);
-  part(wSword, G.guard, shared.gold, 0, 0, -0.12);
-  part(wSword, G.bowGuard, shared.gold, 0, -0.07, -0.02);
-  part(wSword, G.tassel, shared.crimson, 0, -0.09, 0.12);
-  part(wSword, G.saberSeg1, shared.steel, 0, 0.01, -0.29, -0.06, 0, 0);
-  part(wSword, G.saberSeg2, shared.steel, 0, 0.055, -0.61, -0.22, 0, 0);
-  part(wSword, G.saberTip, shared.steel, 0, 0.14, -0.87, -Math.PI * 0.5 - 0.32, Math.PI * 0.25, 0);
+  const wSword = new THREE.Group(); wSword.position.set(0, -0.38, -0.22); armPivot.add(wSword);
+  const saberModel = new THREE.Group();
+  saberModel.rotation.order = 'ZYX'; saberModel.rotation.set(-Math.PI * 0.5, 0, Math.PI * 0.5);
+  saberModel.scale.setScalar(1.05); wSword.add(saberModel);
+  part(saberModel, G.saberGrip, shared.visor, 0, -0.105, 0);
+  part(saberModel, G.saberPommel, shared.gold, 0, -0.22, 0);
+  part(saberModel, G.saberCross, shared.gold, 0.008, 0.006, 0);
+  part(saberModel, G.saberGuard, shared.gold, 0, 0, 0);
+  part(saberModel, G.saberCollar, shared.gold, 0, 0.026, 0);
+  part(saberModel, G.saberBlade, shared.steel, 0, 0.015, 0);
+  part(saberModel, G.saberTassel, shared.crimson, 0.02, -0.275, 0.01, 0, 0, 0.15);
 
   const wSpear = new THREE.Group(); wSpear.position.set(0, -0.38, -0.35); armPivot.add(wSpear);
   part(wSpear, G.shaft, shared.wood, 0, 0, -0.35, Math.PI * 0.5, 0, 0); part(wSpear, G.pTip, shared.steel, 0, 0, -1.4, -Math.PI * 0.5, Math.PI * 0.25, 0);
