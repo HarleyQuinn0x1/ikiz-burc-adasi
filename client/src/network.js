@@ -5,7 +5,7 @@ import { buildKnightMesh, getKnightAssets } from './knightMesh.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-31-v20';
+const MAP_VERSION = '2026-12-31-v21';
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;

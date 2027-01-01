@@ -62,7 +62,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
   function showLobbyPreview({ team = 'blue', color = '#2b6cb0', hat = 'none', skin = '', isCs = false, anchor = null } = {}) {
     const resolvedSkin = skin || (team === 'red' ? 'k_kamuflaj' : 'j_asayis');
     previewIsCs = Boolean(isCs);
-    previewAnchor = anchor || (previewIsCs ? { x: 0, y: 1.6, z: 18.2 } : { x: 0, y: 0, z: 7.6 });
+    previewAnchor = anchor || (previewIsCs ? { x: 0, y: 1.4, z: 41.5 } : { x: 0, y: 0, z: 7.6 });
     plinth.position.set(previewAnchor.x, previewAnchor.y + 0.08, previewAnchor.z);
     plinthRing.position.set(previewAnchor.x, previewAnchor.y + 0.14, previewAnchor.z);
     previewActive = true; previewGroup.visible = true;

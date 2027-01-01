@@ -198,7 +198,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     const ox = Math.cos(ang) * mag, oy = Math.sin(ang) * mag;
     const dx = fx + rx * ox + ux * oy, dy = fy + uy * oy, dz = fz + rz * ox + uz * oy;
     const dLen = Math.hypot(dx, dy, dz) || 1, dir = { x: dx / dLen, y: dy / dLen, z: dz / dLen };
-    const end = { x: origin.x + dir.x * 110, y: origin.y + dir.y * 110, z: origin.z + dir.z * 110 };
+    const end = { x: origin.x + dir.x * 170, y: origin.y + dir.y * 170, z: origin.z + dir.z * 170 };
     const targets = net?.isInMatch?.() ? net.getRemoteHitboxes() : csArena.dummies;
     const hit = raycastSegmentWorld(origin, end, csArena, targets);
     const endPt = hit ? hit.point : end;

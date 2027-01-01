@@ -24,7 +24,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x4fc3f7);
 scene.fog = new THREE.FogExp2(0x7dd8ff, 0.0052);
 
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 190);
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 260);
 scene.add(camera);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -72,11 +72,11 @@ function switchGame(gameType) {
   ui?.setGameType?.(activeGame);
   if (isCs) {
     maps?.setCrumblingBridge?.(false); maps?.setMajorBat?.(null);
-    sunLight.shadow.camera.left = -34; sunLight.shadow.camera.right = 34; sunLight.shadow.camera.top = 34; sunLight.shadow.camera.bottom = -34;
-    sunLight.shadow.camera.near = 12; sunLight.shadow.camera.far = 115; sunLight.shadow.camera.updateProjectionMatrix();
-    scene.background.setHex(0x8ecae6); scene.fog.color.setHex(0xd8c6a5); scene.fog.density = 0.0068;
-    hemiLight.color.setHex(0xffe8c2); hemiLight.groundColor.setHex(0xb88b58); hemiLight.intensity = 1.15;
-    sunLight.color.setHex(0xfff0cb); sunLight.intensity = 2.4;
+    sunLight.shadow.camera.left = -62; sunLight.shadow.camera.right = 62; sunLight.shadow.camera.top = 62; sunLight.shadow.camera.bottom = -62;
+    sunLight.shadow.camera.near = 8; sunLight.shadow.camera.far = 175; sunLight.shadow.camera.updateProjectionMatrix();
+    scene.background.setHex(0x7cb8d8); scene.fog.color.setHex(0xbcd0d8); scene.fog.density = 0.0036;
+    hemiLight.color.setHex(0xd8ecff); hemiLight.groundColor.setHex(0x7a7668); hemiLight.intensity = 1.18;
+    sunLight.color.setHex(0xfff1d4); sunLight.intensity = 2.45;
   } else {
     sunLight.shadow.camera.left = -46; sunLight.shadow.camera.right = 46; sunLight.shadow.camera.top = 46; sunLight.shadow.camera.bottom = -46;
     sunLight.shadow.camera.near = 5; sunLight.shadow.camera.far = 140; sunLight.shadow.camera.updateProjectionMatrix();

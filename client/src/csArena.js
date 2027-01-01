@@ -2,35 +2,50 @@ import * as THREE from 'three';
 import { moveAndCollide } from './physics.js';
 import { getTextures, tiledTex } from './textures.js';
 import { mergeStaticGroup } from './geoMerge.js';
+import { buildIslandBase, buildRuinedBuilding, buildCityDecor } from './csCityBlocks.js';
 
-/** Low-poly Dust 2 Mini arena (CT, T terrace, Mid Double Doors, Xbox, Catwalk, A Site/Long, B Site/Tunnels). */
+/** Large enterable Ruined City Island for 101 CS (104x112m island, 7 enterable ruins, 2 two-story sniper buildings). */
 export function createCsArena() {
   const group = new THREE.Group();
   const staticGrp = new THREE.Group();
   group.visible = false;
   const colliders = [], ramps = [], dummies = [];
-  const spawnPoint = { x: 0, y: 1.6, z: 20.5, yaw: 0 };
-  const killY = -6.0;
+  const spawnPoint = { x: 0, y: 1.4, z: 43.5, yaw: 0 };
+  const killY = -5.2;
   let dummiesVisible = true;
 
   const tx = getTextures();
   const M = (color, r = 0.88, m = 0.04, ex = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, flatShading: true, ...ex });
   const mats = {
-    sand: M(0xead09e, 0.92, 0.02, { map: tiledTex(tx.dustSand, 10, 10) }),
-    wall: M(0xf0dbb4, 0.88, 0.03, { map: tiledTex(tx.sandstoneWall, 4, 2) }),
-    trim: M(0xcf9b60, 0.86, 0.04, { map: tiledTex(tx.stoneBrick, 3, 1) }),
-    darkWall: M(0xb29d7e, 0.9, 0.03, { map: tiledTex(tx.sandstoneWall, 3, 2) }),
-    door: M(0x8a5b32, 0.84, 0.05, { map: tiledTex(tx.woodGrain, 2, 2) }),
+    ocean: M(0x1f8fb8, 0.28, 0.14, { emissive: 0x0a3950, emissiveIntensity: 0.2 }),
+    foam: M(0xc8f4ff, 0.72, 0.02, { emissive: 0x6dd6ef, emissiveIntensity: 0.18 }),
+    cliff: M(0x6b675e, 0.94, 0.02, { map: tiledTex(tx.stoneBrick, 4, 2) }),
+    beach: M(0xe3cb97, 0.94, 0.02, { map: tiledTex(tx.dustSand, 6, 3) }),
+    ground: M(0x9d9478, 0.92, 0.02, { map: tiledTex(tx.dustSand, 14, 14) }),
+    asphalt: M(0x3f434a, 0.92, 0.04, { map: tiledTex(tx.stoneTile, 6, 12) }),
+    lane: M(0xd9c37a, 0.86, 0.02),
+    concrete: M(0xb5b0a4, 0.9, 0.03, { map: tiledTex(tx.stoneBrick, 3, 2) }),
+    plaster: M(0xdcc7a4, 0.88, 0.03, { map: tiledTex(tx.sandstoneWall, 4, 2) }),
+    terracotta: M(0xc48b6c, 0.88, 0.03, { map: tiledTex(tx.sandstoneWall, 3, 2) }),
+    slateWall: M(0x8a959d, 0.88, 0.05, { map: tiledTex(tx.stoneBrick, 3, 2) }),
+    darkBrick: M(0x6f685e, 0.92, 0.04, { map: tiledTex(tx.stoneBrick, 4, 2) }),
+    interiorFloor: M(0x969186, 0.88, 0.03, { map: tiledTex(tx.stoneTile, 5, 5) }),
+    trim: M(0xc4a478, 0.86, 0.04, { map: tiledTex(tx.stoneBrick, 3, 1) }),
+    wood: M(0x8a5b32, 0.84, 0.05, { map: tiledTex(tx.woodGrain, 2, 2) }),
     crate: M(0xb47b44, 0.82, 0.04, { map: tx.woodGrain }),
     milCrate: M(0x5d7252, 0.84, 0.06, { map: tx.camoGreen }),
-    siteFloor: M(0xdfd0b2, 0.86, 0.03, { map: tiledTex(tx.stoneTile, 4, 4) }),
+    rust: M(0x6e4736, 0.82, 0.42),
+    wreckBody: M(0x4b6275, 0.65, 0.35),
+    wreckDark: M(0x2f343c, 0.72, 0.3),
+    foliage: M(0x3f7d42, 0.88),
+    trunk: M(0x6e4d30, 0.92),
     red: M(0xd93838, 0.55, 0.05, { emissive: 0x7d1414, emissiveIntensity: 0.35 }),
     blue: M(0x2b6cb0, 0.55, 0.08, { emissive: 0x164178, emissiveIntensity: 0.25 }),
     dummyWood: M(0xd99652, 0.84), white: M(0xfff9eb, 0.86),
     hpBack: M(0x181c24, 0.92), hpFill: M(0xff3b3b, 0.42, 0, { emissive: 0xb81414, emissiveIntensity: 0.65 }),
     hitBox: M(0xff3b3b, 0.2, 0, { emissive: 0xff2200, emissiveIntensity: 1.4, transparent: true, opacity: 0.38, depthWrite: false }),
-    palm: M(0x2f8f46, 0.86), trunk: M(0x7c5331, 0.9), cloud: M(0xffffff, 0.95, 0, { emissive: 0xfff5e0, emissiveIntensity: 0.35 }),
+    cloud: M(0xffffff, 0.95, 0, { emissive: 0xedf6ff, emissiveIntensity: 0.3 }),
   };
 
   const addBox = (x1, x2, y1, y2, z1, z2, mat, o = {}) => {
@@ -41,13 +56,21 @@ export function createCsArena() {
     if (o.collide !== false && !o.parent) colliders.push({ minX, maxX, minY, maxY, minZ, maxZ, material: o.material || 'stone' });
     return m;
   };
+  const addCyl = (x, y, z, rt, rb, h, seg, mat, o = {}) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+    m.position.set(x, y, z); m.castShadow = o.castShadow ?? false; m.receiveShadow = o.receiveShadow ?? true; staticGrp.add(m); return m;
+  };
+  const addCone = (x, y, z, r, h, seg, mat, o = {}) => {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg), mat);
+    m.position.set(x, y, z); m.castShadow = o.castShadow ?? false; m.receiveShadow = o.receiveShadow ?? false; staticGrp.add(m); return m;
+  };
   const addPart = (parent, geo, mat, x, y, z, cast = true, recv = true) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = recv; parent.add(m); return m;
   };
-  function addRamp(x1, x2, z1, z2, yLow, yHigh, axis, direction, mat = mats.sand) {
+  function addRamp(x1, x2, z1, z2, yLow, yHigh, axis, direction, mat = mats.trim) {
     const minX = Math.min(x1, x2), maxX = Math.max(x1, x2), minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
     const run = axis === 'z' ? maxZ - minZ : maxX - minX, rise = yHigh - yLow;
-    const len = Math.hypot(run, rise), ang = Math.atan2(rise, run), th = 0.25;
+    const len = Math.hypot(run, rise), ang = Math.atan2(rise, run), th = 0.28;
     const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5, cy = (yLow + yHigh) * 0.5;
     const w = axis === 'z' ? maxX - minX : len, d = axis === 'z' ? len : maxZ - minZ;
     const m = addPart(staticGrp, new THREE.BoxGeometry(w, th, d), mat, cx, cy - th * 0.45, cz, false);
@@ -58,7 +81,6 @@ export function createCsArena() {
     addBox(x - s * 0.5, x + s * 0.5, y, y + s, z - s * 0.5, z + s * 0.5, mat, { material: 'wood' });
     addBox(x - s * 0.52, x + s * 0.52, y + s * 0.86, y + s * 0.985, z - s * 0.52, z + s * 0.52, mats.trim, { collide: false, castShadow: false });
   };
-
   function addLetter(cx, y, cz, letter, rotY = 0) {
     const g = new THREE.Group(); g.position.set(cx, y, cz); g.rotation.y = rotY; staticGrp.add(g);
     const b = (px, py, w, h) => addBox(px - w * 0.5, px + w * 0.5, py - h * 0.5, py + h * 0.5, -0.06, 0.06, mats.red, { parent: g, collide: false, castShadow: false, receiveShadow: false });
@@ -67,100 +89,109 @@ export function createCsArena() {
   }
 
   function buildGeometry() {
-    // Ground floor & outer desert perimeter
-    addBox(-24, 24, -1.0, 0, -26, 26, mats.sand, { castShadow: false });
-    addBox(-23, 23, 0, 7.6, -26, -24.5, mats.wall);
-    addBox(-23, 23, 0, 7.6, 24.5, 26, mats.wall);
-    addBox(-24.8, -23, 0, 7.6, -26, 26, mats.wall);
-    addBox(23, 24.8, 0, 7.6, -26, 26, mats.wall);
-    addBox(-24.5, 24.5, 7.2, 7.8, -26, -24.3, mats.trim, { collide: false, castShadow: false });
-    addBox(-24.5, 24.5, 7.2, 7.8, 24.3, 26, mats.trim, { collide: false, castShadow: false });
+    buildIslandBase(addBox, addCyl, addCone, mats);
 
-    // T Spawn elevated balcony (South, Y = 1.6) + two ramps to Mid/Long/Tunnels
-    addBox(-11.5, 11.5, 0, 1.6, 15.8, 24.5, mats.siteFloor);
-    addBox(-11.6, 11.6, 1.42, 1.57, 15.65, 24.5, mats.trim, { collide: false, castShadow: false });
-    addRamp(-3.8, 3.8, 11.4, 15.8, 0, 1.6, 'z', 1, mats.siteFloor);
-    addRamp(-11.5, -6.5, 12.0, 15.8, 0, 1.6, 'z', 1, mats.siteFloor);
-    addRamp(6.5, 11.5, 12.0, 15.8, 0, 1.6, 'z', 1, mats.siteFloor);
-    addCrate(-7.5, 1.6, 19.5, 1.4, mats.crate); addCrate(7.5, 1.6, 19.5, 1.4, mats.milCrate);
+    // South T Spawn elevated concrete terrace (Y = 1.4) + 3 smooth ramps
+    addBox(-14, 14, 0, 1.4, 39, 50, mats.interiorFloor);
+    addBox(-14.12, 14.12, 1.24, 1.37, 38.88, 50.12, mats.trim, { collide: false, castShadow: false });
+    addRamp(-4.2, 4.2, 34.5, 39.0, 0, 1.4, 'z', 1, mats.interiorFloor);
+    addRamp(-14.0, -8.5, 34.8, 39.0, 0, 1.4, 'z', 1, mats.interiorFloor);
+    addRamp(8.5, 14.0, 34.8, 39.0, 0, 1.4, 'z', 1, mats.interiorFloor);
+    addCrate(-10.5, 1.4, 43.0, 1.45, mats.crate); addCrate(10.5, 1.4, 43.0, 1.45, mats.milCrate);
 
-    // CT Spawn (North, Y = 0) overpass trim & cover
-    addBox(-8.5, 8.5, 4.6, 6.2, -24.5, -18.5, mats.darkWall, { collide: false });
-    addCrate(-5.2, 0, -18.2, 1.4, mats.milCrate); addCrate(5.2, 0, -18.2, 1.4, mats.crate);
+    // North CT Spawn harbor plaza (Y = 0) + ruined concrete overpass arch
+    addBox(-15, 15, 0.01, 0.04, -50, -39, mats.interiorFloor, { collide: false, castShadow: false });
+    addBox(-12.5, 12.5, 4.4, 5.7, -40.5, -38.5, mats.concrete, { collide: false });
+    addBox(-12.5, -10.8, 0, 4.4, -40.5, -38.5, mats.darkBrick);
+    addBox(10.8, 12.5, 0, 4.4, -40.5, -38.5, mats.darkBrick);
+    addCrate(-11.0, 0, -45.0, 1.45, mats.milCrate); addCrate(11.0, 0, -45.0, 1.45, mats.crate);
 
-    // Mid Corridor Walls separating Mid from A Long / B Site
-    addBox(-11.2, -5.0, 0, 5.2, -16.5, -15.2, mats.wall);
-    addBox(5.0, 11.2, 0, 5.2, -16.5, -15.2, mats.wall);
-    addBox(-11.2, -10.0, 0, 5.2, -2.0, 12.2, mats.wall);
-    addBox(10.0, 11.2, 0, 5.2, -15.2, 12.2, mats.wall);
-    addBox(5.0, 10.0, 0, 5.2, -2.0, -0.8, mats.wall);
+    // 1) West Hotel (2-Story Enterable, interior ramp on W side -> 2F sniper windows)
+    buildRuinedBuilding(addBox, addRamp, mats, {
+      x1: -34, x2: -16, z1: -18, z2: 2, wallMat: mats.plaster, floors: 2, stairSide: 'w',
+      ops: {
+        n1: [{ c: -25, w: 3.4, y0: 0, y1: 3.0 }],
+        s1: [{ c: -23, w: 3.4, y0: 0, y1: 3.0 }],
+        e1: [{ c: -8, w: 3.6, y0: 0, y1: 3.0 }, { c: -14, w: 2.6, y0: 1.05, y1: 2.55 }, { c: -2, w: 2.6, y0: 1.05, y1: 2.55 }],
+        w1: [{ c: -14, w: 2.6, y0: 1.05, y1: 2.55 }],
+        e2: [{ c: -12, w: 3.0, y0: 4.85, y1: 6.45 }, { c: -5, w: 3.0, y0: 4.85, y1: 6.45 }],
+        n2: [{ c: -24, w: 3.4, y0: 4.85, y1: 6.45 }],
+        s2: [{ c: -23, w: 3.4, y0: 4.85, y1: 6.45 }],
+      },
+    });
+    // 2) East Market Hall (2-Story Enterable, mirror ramp on E side)
+    buildRuinedBuilding(addBox, addRamp, mats, {
+      x1: 16, x2: 34, z1: -18, z2: 2, wallMat: mats.terracotta, floors: 2, stairSide: 'e',
+      ops: {
+        n1: [{ c: 25, w: 3.4, y0: 0, y1: 3.0 }],
+        s1: [{ c: 23, w: 3.4, y0: 0, y1: 3.0 }],
+        w1: [{ c: 8 * -1, w: 3.6, y0: 0, y1: 3.0 }, { c: -14, w: 2.6, y0: 1.05, y1: 2.55 }, { c: -2, w: 2.6, y0: 1.05, y1: 2.55 }],
+        e1: [{ c: -14, w: 2.6, y0: 1.05, y1: 2.55 }],
+        w2: [{ c: -12, w: 3.0, y0: 4.85, y1: 6.45 }, { c: -5, w: 3.0, y0: 4.85, y1: 6.45 }],
+        n2: [{ c: 24, w: 3.4, y0: 4.85, y1: 6.45 }],
+        s2: [{ c: 23, w: 3.4, y0: 4.85, y1: 6.45 }],
+      },
+    });
+    // 3) Central Ruined Checkpoint (straddling main boulevard with wide 4-way arches)
+    buildRuinedBuilding(addBox, addRamp, mats, {
+      x1: -9.5, x2: 9.5, z1: -11, z2: -3, wallMat: mats.concrete, floors: 1, roofMode: 'arch',
+      ops: {
+        n1: [{ c: 0, w: 4.6, y0: 0, y1: 3.2 }], s1: [{ c: 0, w: 4.6, y0: 0, y1: 3.2 }],
+        w1: [{ c: -7, w: 3.6, y0: 0, y1: 3.0 }], e1: [{ c: -7, w: 3.6, y0: 0, y1: 3.0 }],
+      },
+    });
+    // 4) South-West Ruined Garage (wide East door toward boulevard)
+    buildRuinedBuilding(addBox, addRamp, mats, {
+      x1: -38, x2: -18, z1: 13, z2: 29, wallMat: mats.slateWall, floors: 1, roofMode: 'half', dividerZ: 24.5,
+      ops: {
+        e1: [{ c: 21, w: 4.6, y0: 0, y1: 3.1 }], w1: [{ c: 20, w: 3.2, y0: 0, y1: 3.0 }],
+        n1: [{ c: -28, w: 3.4, y0: 0, y1: 3.0 }], s1: [{ c: -28, w: 3.2, y0: 0, y1: 3.0 }],
+      },
+    });
+    // 5) South-East Ruined Clinic (wide West door toward boulevard)
+    buildRuinedBuilding(addBox, addRamp, mats, {
+      x1: 18, x2: 38, z1: 13, z2: 29, wallMat: mats.plaster, floors: 1, roofMode: 'side', dividerZ: 24.5,
+      ops: {
+        w1: [{ c: 21, w: 4.6, y0: 0, y1: 3.1 }], e1: [{ c: 20, w: 3.2, y0: 0, y1: 3.0 }],
+        n1: [{ c: 28, w: 3.4, y0: 0, y1: 3.0 }], s1: [{ c: 28, w: 3.2, y0: 0, y1: 3.0 }],
+      },
+    });
+    // 6) North-West A-Site Watchhouse
+    buildRuinedBuilding(addBox, addRamp, mats, {
+      x1: -46, x2: -32, z1: -39, z2: -26, wallMat: mats.terracotta, floors: 1, roofMode: 'half',
+      ops: {
+        e1: [{ c: -32.5, w: 3.4, y0: 0, y1: 3.0 }], n1: [{ c: -39, w: 3.0, y0: 0, y1: 3.0 }],
+        s1: [{ c: -39, w: 3.2, y0: 0, y1: 3.0 }],
+      },
+    });
+    // 7) North-East B-Site Factory
+    buildRuinedBuilding(addBox, addRamp, mats, {
+      x1: 32, x2: 46, z1: -39, z2: -26, wallMat: mats.slateWall, floors: 1, roofMode: 'side',
+      ops: {
+        w1: [{ c: -32.5, w: 3.4, y0: 0, y1: 3.0 }], n1: [{ c: 39, w: 3.0, y0: 0, y1: 3.0 }],
+        s1: [{ c: 39, w: 3.2, y0: 0, y1: 3.0 }],
+      },
+    });
 
-    // Iconic Double Wooden Mid Doors (Z = -8.5, crisp 1.7m center AWP peek gap)
-    addBox(-5.0, -0.85, 0, 3.6, -8.9, -8.1, mats.door, { material: 'wood' });
-    addBox(0.85, 5.0, 0, 3.6, -8.9, -8.1, mats.door, { material: 'wood' });
-    addBox(-5.0, 5.0, 3.6, 5.0, -9.0, -8.0, mats.wall);
-    addBox(-1.1, -0.82, 0, 3.58, -9.02, -7.98, mats.trim, { collide: false, castShadow: false });
-    addBox(0.82, 1.1, 0, 3.58, -9.02, -7.98, mats.trim, { collide: false, castShadow: false });
-
-    // Xbox & Catwalk (A Short, Y = 2.0) overlooking Mid -> A Site
-    addCrate(-2.1, 0, 1.6, 1.4, mats.crate);
-    addBox(-10.2, -4.8, 0, 2.0, -12.0, -2.0, mats.siteFloor);
-    addBox(-10.28, -4.72, 1.82, 1.97, -12.05, -1.95, mats.trim, { collide: false, castShadow: false });
-    addBox(-5.2, -4.8, 2.0, 2.85, -10.8, -5.0, mats.wall);
-    addRamp(-10.2, -5.2, -2.0, 3.5, 0, 2.0, 'z', -1, mats.siteFloor);
-    addRamp(-12.5, -10.2, -11.5, -8.0, 1.6, 2.0, 'x', 1, mats.siteFloor);
-
-    // A Site Platform (West, Y = 1.6) + Default Crates + A Long + Red "A" marker
-    addBox(-23, -12.5, 0, 1.6, -17.5, -8.0, mats.siteFloor);
-    addRamp(-20.0, -14.5, -22.0, -17.5, 0, 1.6, 'z', 1, mats.siteFloor);
-    addRamp(-21.0, -13.0, -8.0, -3.5, 0, 1.6, 'z', -1, mats.siteFloor);
-    addCrate(-16.5, 1.6, -12.5, 1.5, mats.crate); addCrate(-16.5, 3.1, -12.5, 1.15, mats.crate);
-    addCrate(-19.5, 1.6, -11.2, 1.35, mats.milCrate);
-    addCrate(-19.8, 0, 4.5, 1.45, mats.crate); addCrate(-14.2, 0, 8.5, 1.35, mats.milCrate);
-    addBox(-23, -18.2, 0, 4.8, 1.0, 2.2, mats.wall);
-    addBox(-14.8, -11.2, 0, 4.8, 1.0, 2.2, mats.wall);
-    addBox(-23, -11.2, 3.6, 5.0, 0.9, 2.3, mats.wall);
-    addLetter(-22.8, 4.2, -12.8, 'A', Math.PI * 0.5);
-
-    // B Site Courtyard (East) + B Platform (Y = 1.4) + B Doors + Red "B" marker
-    addBox(17.5, 23, 0, 1.4, -17.5, -10.5, mats.siteFloor);
-    addRamp(17.5, 22.5, -10.5, -7.2, 0, 1.4, 'z', -1, mats.siteFloor);
-    addCrate(14.5, 0, -12.2, 1.5, mats.milCrate); addCrate(14.5, 1.5, -12.2, 1.15, mats.crate);
-    addCrate(19.5, 1.4, -14.5, 1.35, mats.crate);
-    addBox(10.0, 11.2, 0, 3.4, -13.0, -9.8, mats.door, { material: 'wood' });
-    addBox(10.0, 11.2, 3.4, 5.0, -14.5, -8.5, mats.wall);
-    addLetter(22.8, 4.2, -12.8, 'B', -Math.PI * 0.5);
-
-    // Roofed Upper B Tunnels (East-South, ceiling Y = 4.6)
-    addBox(11.2, 23, 4.2, 5.2, 1.0, 13.5, mats.darkWall);
-    addBox(15.2, 16.8, 0, 4.2, 6.2, 8.2, mats.darkWall);
-    addCrate(20.2, 0, 3.8, 1.35, mats.crate);
-
-    // Desert sky clouds + decorative corner palms outside walls
-    for (const [cx, cy, cz, sx, sz] of [[-26, 26, -24, 10, 5], [28, 28, -16, 11, 5.5], [-18, 29, 26, 9, 4.5], [22, 27, 28, 10, 5]]) {
-      addBox(cx - sx * 0.5, cx + sx * 0.5, cy, cy + 1.4, cz - sz * 0.5, cz + sz * 0.5, mats.cloud, { collide: false, castShadow: false, receiveShadow: false });
-    }
-    for (const [px, pz] of [[-20, -21.5], [20, -21.5]]) {
-      addBox(px - 0.25, px + 0.25, 0, 4.6, pz - 0.25, pz + 0.25, mats.trunk, { castShadow: false });
-      addBox(px - 1.5, px + 1.5, 4.4, 5.0, pz - 0.45, pz + 0.45, mats.palm, { collide: false, castShadow: false });
-      addBox(px - 0.45, px + 0.45, 4.4, 5.0, pz - 1.5, pz + 1.5, mats.palm, { collide: false, castShadow: false });
-    }
+    buildCityDecor(addBox, addCyl, addCone, addCrate, addLetter, mats);
     mergeStaticGroup(staticGrp, group);
   }
 
   function buildDummies() {
     const specs = [
-      { id: 0, x: 0, y: 0, z: -6.0 },
-      { id: 1, x: -16.5, y: 0, z: -2.0 },
-      { id: 2, x: 15.5, y: 0, z: -10.0 },
+      { id: 0, x: 0, y: 0, z: 24.0 },
+      { id: 1, x: 0, y: 0, z: -7.0 },
+      { id: 2, x: -23.0, y: 3.8, z: -8.0 },
+      { id: 3, x: 23.0, y: 0, z: -8.0 },
+      { id: 4, x: -24.0, y: 0, z: 20.0 },
     ];
     for (const spec of specs) {
       const root = new THREE.Group(); root.position.set(spec.x, spec.y, spec.z); group.add(root);
       const bodyGroup = new THREE.Group(); root.add(bodyGroup);
-      addPart(bodyGroup, new THREE.BoxGeometry(0.9, 0.1, 0.16), mats.door, 0, 0.05, 0);
-      addPart(bodyGroup, new THREE.CylinderGeometry(0.09, 0.11, 1.35, 6), mats.door, 0, 0.72, 0);
+      addPart(bodyGroup, new THREE.BoxGeometry(0.9, 0.1, 0.16), mats.wood, 0, 0.05, 0);
+      addPart(bodyGroup, new THREE.CylinderGeometry(0.09, 0.11, 1.35, 6), mats.wood, 0, 0.72, 0);
       const torso = addPart(bodyGroup, new THREE.CylinderGeometry(0.34, 0.3, 0.72, 8), mats.dummyWood, 0, 1.05, 0);
-      addPart(bodyGroup, new THREE.BoxGeometry(1.02, 0.14, 0.14), mats.door, 0, 1.32, 0);
+      addPart(bodyGroup, new THREE.BoxGeometry(1.02, 0.14, 0.14), mats.wood, 0, 1.32, 0);
       addPart(bodyGroup, new THREE.BoxGeometry(0.46, 0.46, 0.06), mats.white, 0, 1.08, 0.33, false);
       addPart(bodyGroup, new THREE.BoxGeometry(0.24, 0.24, 0.08), mats.red, 0, 1.08, 0.34, false);
       addPart(bodyGroup, new THREE.CylinderGeometry(0.21, 0.22, 0.36, 7), mats.dummyWood, 0, 1.62, 0);
@@ -214,6 +245,6 @@ export function createCsArena() {
   return {
     group, colliders, ramps, dummies, damageDummy, updateDummies,
     setDummiesVisible: (v) => { dummiesVisible = v; dummies.forEach((d) => { d.group.visible = v && d.alive; }); },
-    spawnPoint, killY, previewAnchor: { x: 0, y: 1.6, z: 18.2 },
+    spawnPoint, killY, previewAnchor: { x: 0, y: 1.4, z: 41.5 },
   };
 }

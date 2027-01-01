@@ -1,24 +1,26 @@
 export const CS_BLUE_SPAWNS = [
-  { x: -3.5, y: 0, z: -21, yaw: Math.PI },
-  { x: 0, y: 0, z: -21, yaw: Math.PI },
-  { x: 3.5, y: 0, z: -21, yaw: Math.PI },
+  { x: -5, y: 0, z: -44, yaw: Math.PI },
+  { x: 0, y: 0, z: -44, yaw: Math.PI },
+  { x: 5, y: 0, z: -44, yaw: Math.PI },
 ];
 
 export const CS_RED_SPAWNS = [
-  { x: -3.5, y: 1.6, z: 21, yaw: 0 },
-  { x: 0, y: 1.6, z: 21, yaw: 0 },
-  { x: 3.5, y: 1.6, z: 21, yaw: 0 },
+  { x: -5, y: 1.4, z: 44, yaw: 0 },
+  { x: 0, y: 1.4, z: 44, yaw: 0 },
+  { x: 5, y: 1.4, z: 44, yaw: 0 },
 ];
 
 export const CS_FFA_SPAWNS = [
-  { x: 0, y: 0, z: -21, yaw: Math.PI },
-  { x: 0, y: 1.6, z: 21, yaw: 0 },
-  { x: -16, y: 1.6, z: -12, yaw: -Math.PI * 0.65 },
-  { x: -17, y: 0, z: 10, yaw: -Math.PI * 0.25 },
-  { x: 16, y: 0, z: -12, yaw: Math.PI * 0.65 },
-  { x: 16, y: 0, z: 8, yaw: Math.PI * 0.2 },
-  { x: -7, y: 2.0, z: -7, yaw: -Math.PI * 0.4 },
-  { x: 0, y: 0, z: 4, yaw: 0 },
+  { x: 0, y: 0, z: -44, yaw: Math.PI },
+  { x: 0, y: 1.4, z: 44, yaw: 0 },
+  { x: -24, y: 0, z: -36, yaw: -Math.PI * 0.5 },
+  { x: 24, y: 0, z: -36, yaw: Math.PI * 0.5 },
+  { x: -25, y: 0, z: -8, yaw: -Math.PI * 0.5 },
+  { x: 25, y: 0, z: -8, yaw: Math.PI * 0.5 },
+  { x: -26, y: 0, z: 20, yaw: -Math.PI * 0.3 },
+  { x: 26, y: 0, z: 20, yaw: Math.PI * 0.3 },
+  { x: -13, y: 0, z: 8, yaw: -Math.PI * 0.25 },
+  { x: 13, y: 0, z: 8, yaw: Math.PI * 0.25 },
 ];
 
 export const CS_WEAPON_SPECS = {

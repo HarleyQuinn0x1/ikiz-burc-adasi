@@ -222,7 +222,7 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
     if (me) {
       if (typeof me.money === 'number') money = me.money;
       helmet = Boolean(me.helmet);
-      const inSpawn = myTeam === 'blue' ? player.state.position.z <= -13.5 : player.state.position.z >= 13.5;
+      const inSpawn = myTeam === 'blue' ? player.state.position.z <= -33.0 : player.state.position.z >= 33.0;
       canBuyNow = Boolean(me.alive) && (cs.phase === 'FREEZE_TIME' || (cs.phase === 'LIVE' && (cs.buyWindowLeftMs || 0) > 0 && inSpawn));
     }
     const frozen = ['SIDE_SELECT', 'FREEZE_TIME', 'HALFTIME_SWAP'].includes(cs.phase);

@@ -39,7 +39,7 @@ export const isCsCompetitive = (room) =>
 export const isCsPlayerFrozen = (room) =>
   Boolean(isCsCompetitive(room) && ['SIDE_SELECT', 'FREEZE_TIME', 'HALFTIME_SWAP'].includes(room.cs.phase));
 
-export const isPlayerInCsSpawn = (p) => (p.team === 'blue' ? p.z <= -13.5 : p.z >= 13.5);
+export const isPlayerInCsSpawn = (p) => (p.team === 'blue' ? p.z <= -33.0 : p.z >= 33.0);
 
 export function canPlayerBuy(room, p, now) {
   if (!isCsCompetitive(room) || !p || !p.alive) return false;
