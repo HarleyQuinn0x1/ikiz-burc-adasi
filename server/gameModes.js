@@ -179,7 +179,7 @@ export function resetPlayersForRound(room) {
   const isTeam = getMode(room.settings.mode).isTeam;
   const isCs = room.settings.gameType === 'cs';
   if (isCs && isTeam) return initCsMatch(room, now);
-  if (isCs) room.explodedNades = new Set();
+  if (isCs) { room.cs = null; room.explodedNades = new Set(); }
 
   for (const p of room.players.values()) {
     const idx = isTeam ? (p.team === 'blue' ? blueIdx++ : redIdx++) : ffaIdx++;

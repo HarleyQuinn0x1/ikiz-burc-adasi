@@ -5,7 +5,7 @@ const GROUND_ACCEL = 65.0, AIR_ACCEL = 18.0, JUMP_VELOCITY = 8.4;
 const COYOTE_TIME = 0.08, JUMP_BUFFER = 0.08;
 const STAMINA_DRAIN = 26.0, STAMINA_REGEN = 22.0, STAMINA_REGEN_DELAY = 0.65, EXHAUST_RECOVERY = 15.0;
 const MOUSE_SENSITIVITY = 0.0022, MAX_PITCH = Math.PI / 2 - 0.02;
-const BASE_FOV = 75, DEFAULT_PITCH = -0.04, MAX_MOUSE_GLITCH = 1200, MAX_MOUSE_STEP = 380;
+const BASE_FOV = 75, DEFAULT_PITCH = -0.04, MAX_MOUSE_GLITCH = 1800, MAX_MOUSE_STEP = 900;
 const _swayOut = { x: 0, y: 0, landDip: 0 };
 
 export function createPlayer(camera, domElement, arena, ui) {
@@ -124,8 +124,8 @@ export function createPlayer(camera, domElement, arena, ui) {
     const dy = Math.max(-MAX_MOUSE_STEP, Math.min(MAX_MOUSE_STEP, e.movementY));
     yaw -= dx * mouseSensitivity * scopeSensMul;
     pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - dy * mouseSensitivity * scopeSensMul));
-    swayX = Math.max(-0.042, Math.min(0.042, swayX - dx * 0.00055));
-    swayY = Math.max(-0.032, Math.min(0.032, swayY + dy * 0.00045));
+    swayX = Math.max(-0.012, Math.min(0.012, swayX - dx * 0.00018));
+    swayY = Math.max(-0.008, Math.min(0.008, swayY + dy * 0.00014));
     if (mountedCannon) clampCannonAngles();
   };
   const onKeyDown = (e) => {
@@ -323,7 +323,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     const result = moveAndCollide(state, state.velocity.x * dt, state.velocity.z * dt, dt, world);
     if (!prevOnGround && state.onGround) landDip = Math.min(0.11, landDip + 0.068);
     prevOnGround = state.onGround;
-    const sDec = Math.min(1, dt * 11); swayX *= 1 - sDec; swayY *= 1 - sDec; landDip *= 1 - Math.min(1, dt * 10);
+    const sDec = Math.min(1, dt * 24); swayX *= 1 - sDec; swayY *= 1 - sDec; landDip *= 1 - Math.min(1, dt * 16);
     if (cannonFlight && (state.onGround || cannonFlightTimer <= 0)) {
       const landed = state.onGround; cannonFlight = false; cannonFlightTimer = 0;
       if (landed) { addShake(0.24, 0.14); onCannonLandCb?.(); }
@@ -342,7 +342,7 @@ export function createPlayer(camera, domElement, arena, ui) {
 
     const targetFov = (cannonFlight ? baseFov + 12 : isSprinting ? baseFov + 6 : baseFov) + fovOffset;
     if (Math.abs(targetFov - currentFov) > 0.02) {
-      currentFov += (targetFov - currentFov) * Math.min(1, dt * 10);
+      currentFov += (targetFov - currentFov) * Math.min(1, dt * (fovOffset < -10 || Math.abs(targetFov - currentFov) > 20 ? 30 : 12));
       camera.fov = currentFov; camera.updateProjectionMatrix();
     }
     if (spawnProtectTimer > 0) {

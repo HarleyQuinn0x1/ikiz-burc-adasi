@@ -26,7 +26,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-31-v21';
+const MAP_VERSION = '2026-12-31-v22';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -240,67 +240,78 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
     socket.on('combat:smokeThrow', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleSmokeThrow(room, room.players.get(socket.id), payload, Date.now(), io));
+      const res = handleSmokeThrow(room, room.players.get(socket.id), payload, Date.now(), io);
+      ack?.(res);
     });
 
     socket.on('combat:pavisePlace', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handlePavisePlace(room, room.players.get(socket.id), payload, Date.now(), io));
+      const res = handlePavisePlace(room, room.players.get(socket.id), payload, Date.now(), io);
+      ack?.(res);
     });
 
     socket.on('combat:paviseHit', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handlePaviseHit(room, room.players.get(socket.id), payload, Date.now(), io));
+      const res = handlePaviseHit(room, room.players.get(socket.id), payload, Date.now(), io);
+      ack?.(res);
     });
 
     socket.on('combat:javelinPickup', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleJavelinPickup(room, room.players.get(socket.id), payload, io));
+      const res = handleJavelinPickup(room, room.players.get(socket.id), payload, io);
+      ack?.(res);
     });
 
     socket.on('combat:taunt', (ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleTaunt(room, room.players.get(socket.id), Date.now(), io));
+      const res = handleTaunt(room, room.players.get(socket.id), Date.now(), io);
+      ack?.(res);
     });
 
     socket.on('cs:shoot', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleCsShoot(room, room.players.get(socket.id), payload, socket, Date.now(), io, applyDamageAndKill, isFriendlyFireBlocked));
+      const res = handleCsShoot(room, room.players.get(socket.id), payload, socket, Date.now(), io, applyDamageAndKill, isFriendlyFireBlocked);
+      ack?.(res);
     });
 
     socket.on('cs:grenadeThrow', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleCsGrenadeThrow(room, room.players.get(socket.id), payload, Date.now(), io));
+      const res = handleCsGrenadeThrow(room, room.players.get(socket.id), payload, Date.now(), io);
+      ack?.(res);
     });
 
     socket.on('cs:heExplode', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleCsHeExplode(room, room.players.get(socket.id), payload, Date.now(), io, applyDamageAndKill, isFriendlyFireBlocked));
+      const res = handleCsHeExplode(room, room.players.get(socket.id), payload, Date.now(), io, applyDamageAndKill, isFriendlyFireBlocked);
+      ack?.(res);
     });
 
     socket.on('cs:knife', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleCsKnife(room, room.players.get(socket.id), payload, Date.now(), io, applyDamageAndKill, isFriendlyFireBlocked));
+      const res = handleCsKnife(room, room.players.get(socket.id), payload, Date.now(), io, applyDamageAndKill, isFriendlyFireBlocked);
+      ack?.(res);
     });
 
     socket.on('cs:buy', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleCsBuy(room, room.players.get(socket.id), payload?.itemId, Date.now(), io));
+      const res = handleCsBuy(room, room.players.get(socket.id), payload?.itemId, Date.now(), io);
+      ack?.(res);
     });
 
     socket.on('cs:sideVote', (payload, ack) => {
       const room = getRoomBySocket(socket.id);
       if (!room) return;
-      ack?.(handleCsSideVote(room, room.players.get(socket.id), payload?.side, Date.now(), io, serializeRoom));
+      const res = handleCsSideVote(room, room.players.get(socket.id), payload?.side, Date.now(), io, serializeRoom);
+      ack?.(res);
     });
 
     socket.on('ping:check', (reportedPing, ack) => {

@@ -5,7 +5,7 @@ import { buildKnightMesh, getKnightAssets } from './knightMesh.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-31-v21';
+const MAP_VERSION = '2026-12-31-v22';
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -107,7 +107,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
   socket.on('connect', () => { selfId = socket.id; ui.setConnectionStatus(true); });
   socket.on('disconnect', () => { ui.setConnectionStatus(false); });
   socket.on('room:state', (state) => {
-    roomState = state;
+    roomState = state; const meS = state.players?.find((p) => p.id === myId()); if (meS?.team) selfTeam = meS.team;
     if (state.status === 'lobby') {
       inMatch = false; clearRemotes(); lastServerProtected = false; showcase?.hideTop4?.();
       player.setOnlineMode(false, null); player.setPlayable?.(false); player.setSpectator(false); player.setSpawnProtect?.(0);
@@ -152,9 +152,9 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
   socket.on('cs:roundStart', (d) => {
     if (!inMatch || !d) return; localAlive = true; roomState.round = d.round; roomState.scores = d.scores;
     showcase?.stopFreezeCam?.(false); csMod?.csGrenades?.resetAll?.(); csMod?.csShopUI?.closeBuyMenu?.(false);
-    const inv = d.invMap?.[myId()]; applySpawn(d.spawns?.[myId()], false);
+    const inv = d.invMap?.[myId()]; applySpawn(d.spawns?.[myId()], false); const meR = roomState.players?.find((x) => x.id === myId()); if (meR?.team) selfTeam = meR.team;
     if (inv) { player.setMaxShield?.(100); player.setShield?.(inv.shield || 0); csMod?.csWeapons?.syncInventory?.({ ownedSlots: inv.ownedSlots, csNades: inv.csNades, weaponSlot: inv.weaponSlot, refillAmmo: true }); }
-    if (d.cs) csMod?.csShopUI?.applyCsSnapshot?.({ cs: d.cs, scores: d.scores, me: { team: roomState.players.find((x) => x.id === myId())?.team, money: inv?.money, helmet: inv?.helmet, alive: true }, selfId: myId() });
+    if (d.cs) csMod?.csShopUI?.applyCsSnapshot?.({ cs: d.cs, scores: d.scores, me: { team: selfTeam, money: inv?.money, helmet: inv?.helmet, alive: true }, selfId: myId() });
   });
   socket.on('weather:change', (d) => { maps?.setWeather?.(d.weather); audio?.playWeatherShift?.(); if (d.text) ui.showCombatBanner?.(d.text, true); });
   socket.on('combat:smokeSpawn', (d) => gadgets?.spawnRemoteSmoke?.(d)); socket.on('combat:paviseSync', (d) => gadgets?.setPavises?.(d.pavises || [])); socket.on('combat:paviseBreak', (d) => gadgets?.onPaviseBreak?.(d));
@@ -207,7 +207,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     for (const p of snap.players) {
       if (p.id === id) {
         if (p.team) selfTeam = p.team;
-        if (isCs && snap.cs) csMod?.csShopUI?.applyCsSnapshot?.({ cs: snap.cs, scores: snap.scores, me: p, selfId: id });
+        if (isCs && snap.cs) csMod?.csShopUI?.applyCsSnapshot?.({ cs: snap.cs, scores: snap.scores, me: p, selfId: id }); else if (isCs) csMod?.csWeapons?.setCombatBlocked?.(false);
         player.setHealth(p.hp); player.setShield?.((!isCs && isDuel) ? 0 : (p.shield || 0));
         ui.setCrownBadge?.(Boolean(p.hasCrown));
         const prot = Boolean(p.protected);
@@ -331,8 +331,8 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     for (const r of remotes.values()) {
       r.mesh.root.visible = r.alive;
       if (!r.alive) { if (r.tag && r.tag._disp !== 'none') { r.tag._disp = 'none'; r.tag.el.style.display = 'none'; } continue; }
-      const dx = r.targetPos.x - r.renderPos.x, dz = r.targetPos.z - r.renderPos.z, horizStep = Math.hypot(dx, dz);
-      r.renderPos.x += dx * alpha; r.renderPos.y += (r.targetPos.y - r.renderPos.y) * alpha; r.renderPos.z += dz * alpha;
+      const dx = r.targetPos.x - r.renderPos.x, dy = r.targetPos.y - r.renderPos.y, dz = r.targetPos.z - r.renderPos.z, horizStep = Math.hypot(dx, dz);
+      if (Math.hypot(dx, dy, dz) > 8.0) { r.renderPos.x = r.targetPos.x; r.renderPos.y = r.targetPos.y; r.renderPos.z = r.targetPos.z; } else { r.renderPos.x += dx * alpha; r.renderPos.y += dy * alpha; r.renderPos.z += dz * alpha; }
       r.renderYaw = lerpAngle(r.renderYaw, r.targetYaw, alpha);
       r.mesh.root.position.set(r.renderPos.x, r.renderPos.y, r.renderPos.z); r.mesh.root.rotation.y = r.renderYaw;
       r.mesh.setHeldWeapon?.(r.weaponSlot, isCs);

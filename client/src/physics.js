@@ -262,11 +262,11 @@ export function raycastSegmentWorld(p0, p1, world, dummies = EMPTY_ARR) {
   for (let i = 0; i < dummies.length; i++) {
     const d = dummies[i];
     if (!d.alive) continue;
-    _dummyBox.minX = d.position.x - 0.42; _dummyBox.maxX = d.position.x + 0.42;
-    _dummyBox.minY = d.position.y; _dummyBox.maxY = d.position.y + 1.85;
-    _dummyBox.minZ = d.position.z - 0.42; _dummyBox.maxZ = d.position.z + 0.42;
+    _dummyBox.minX = d.position.x - 0.54; _dummyBox.maxX = d.position.x + 0.54;
+    _dummyBox.minY = d.position.y; _dummyBox.maxY = d.position.y + 2.02;
+    _dummyBox.minZ = d.position.z - 0.54; _dummyBox.maxZ = d.position.z + 0.54;
     const hit = raycastSegmentAABB(p0, p1, _dummyBox, bestT);
-    if (hit && (!best || hit.t < bestT)) {
+    if (hit && (!best || hit.t <= bestT + 1e-6)) {
       bestT = hit.t;
       best = { t: hit.t, point: hit.point, normal: hit.normal, type: 'dummy', dummy: d };
     }
@@ -288,9 +288,9 @@ export function checkMeleeHit(origin, forward, range, halfAngleRad, world, dummi
     const d = dummies[i];
     if (!d.alive) continue;
     const dx = d.position.x, dy = d.position.y, dz = d.position.z;
-    _dummyBox.minX = dx - 0.48; _dummyBox.maxX = dx + 0.48;
-    _dummyBox.minY = dy; _dummyBox.maxY = dy + 1.9;
-    _dummyBox.minZ = dz - 0.48; _dummyBox.maxZ = dz + 0.48;
+    _dummyBox.minX = dx - 0.6; _dummyBox.maxX = dx + 0.6;
+    _dummyBox.minY = dy; _dummyBox.maxY = dy + 2.05;
+    _dummyBox.minZ = dz - 0.6; _dummyBox.maxZ = dz + 0.6;
 
     let hitPt = null, dist = 0;
     const direct = raycastSegmentAABB(origin, _endPt, _dummyBox, 1);
@@ -310,9 +310,9 @@ export function checkMeleeHit(origin, forward, range, halfAngleRad, world, dummi
       hitPt = { x: dx, y: aimY, z: dz };
     }
 
-    _candPt.x = hitPt.x; _candPt.y = hitPt.y; _candPt.z = hitPt.z;
+    _candPt.x = dx; _candPt.y = dy + 1.25; _candPt.z = dz;
     const wObs = raycastSegmentWorld(origin, _candPt, world, EMPTY_ARR);
-    if (wObs && wObs.t < 0.92) continue;
+    if (wObs && wObs.t < 0.85) continue;
     if (!bestDummy || dist < bestDummy.distance) {
       bestDummy = { type: 'dummy', dummy: d, point: hitPt, distance: dist };
     }

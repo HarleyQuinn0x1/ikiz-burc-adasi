@@ -24,11 +24,11 @@ export const CS_FFA_SPAWNS = [
 ];
 
 export const CS_WEAPON_SPECS = {
-  knife: { minIntervalMs: 280, bodyDmg: 42, heavyDmg: 68, headDmg: 95, kbH: 2.8, kbY: 0.4 },
-  pistol: { slot: 1, minIntervalMs: 140, bodyDmg: 34, headDmg: 85, kbH: 2.0, kbY: 0.4 },
-  smg: { slot: 2, minIntervalMs: 65, bodyDmg: 15, headDmg: 20, kbH: 1.2, kbY: 0.2 },
-  rifle: { slot: 3, minIntervalMs: 90, bodyDmg: 34, headDmg: 110, kbH: 2.6, kbY: 0.4 },
-  awp: { slot: 4, minIntervalMs: 1150, bodyDmg: 105, headDmg: 240, kbH: 4.5, kbY: 1.2 },
+  knife: { minIntervalMs: 180, bodyDmg: 42, heavyDmg: 68, headDmg: 95, kbH: 2.8, kbY: 0.4 },
+  pistol: { slot: 1, minIntervalMs: 90, bodyDmg: 34, headDmg: 85, kbH: 2.0, kbY: 0.4 },
+  smg: { slot: 2, minIntervalMs: 35, bodyDmg: 15, headDmg: 20, kbH: 1.2, kbY: 0.2 },
+  rifle: { slot: 3, minIntervalMs: 50, bodyDmg: 34, headDmg: 110, kbH: 2.6, kbY: 0.4 },
+  awp: { slot: 4, minIntervalMs: 850, bodyDmg: 105, headDmg: 240, kbH: 4.5, kbY: 1.2 },
 };
 
 const CS_FFA_SLOTS = {
@@ -66,7 +66,7 @@ export function handleCsKnife(room, attacker, payload, now, io, applyDamageFn, f
   if (ffBlockedFn(room, attacker, victim)) return { ok: false, reason: 'friendly_fire_off' };
   const hDist = Math.hypot(attacker.x - victim.x, attacker.z - victim.z);
   const vDist = Math.abs(attacker.y - victim.y);
-  if (hDist > 4.6 || vDist > 2.4) return { ok: false, reason: 'out_of_range' };
+  if (hDist > 6.8 || vDist > 3.5) return { ok: false, reason: 'out_of_range' };
   attacker.lastCsShotAt = now;
   const heavy = Boolean(payload?.heavy);
   const headshot = Boolean(payload?.headshot);
@@ -86,8 +86,8 @@ export function handleCsShoot(room, attacker, payload, socket, now, io, applyDam
   if (!weapon) return { ok: false, reason: 'invalid_weapon' };
   const spec = CS_WEAPON_SPECS[weapon];
   if (!attacker.ownedSlots?.has(spec.slot)) return { ok: false, reason: 'not_owned' };
-  if (now - (attacker.lastCsShotAt || 0) < spec.minIntervalMs) return { ok: false, reason: 'cooldown' };
-  attacker.lastCsShotAt = now;
+  if (payload?.targetId && now - (attacker.lastCsShotAt || 0) < spec.minIntervalMs) return { ok: false, reason: 'cooldown' };
+  if (payload?.targetId) attacker.lastCsShotAt = now;
 
   socket.to(room.code).emit('cs:tracer', { ownerId: attacker.id, weapon, origin: payload?.origin, endPoint: payload?.endPoint });
   if (!payload?.targetId) return { ok: true, hit: false };

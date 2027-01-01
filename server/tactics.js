@@ -19,7 +19,10 @@ export const LOBBY_EPITHETS = [
   'Yarrak Kıran',
   'Taşşak Mühendisi',
   'Sikik Komando',
-  'Orosbu Avcısı',
+  'Ebe Şamarlayan',
+  'Yavşak Kıran',
+  'Gavat Avcısı',
+  'Piç Avcısı',
 ];
 
 export const SMOKE_COOLDOWN_MS = 16000;

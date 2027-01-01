@@ -148,7 +148,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     csAudio?.playKnifeSlash?.(heavy);
     const { origin, forward } = player.getAimRay();
     const targets = net?.isInMatch?.() ? net.getRemoteHitboxes() : csArena.dummies;
-    const hit = checkMeleeHit(origin, forward, 3.3, 0.65, csArena, targets);
+    const hit = checkMeleeHit(origin, forward, 3.7, 0.78, csArena, targets);
     if (!hit) return;
     if (hit.type !== 'dummy') { spawnCsSparks(hit.point, 5, hit.type === 'wood'); return; }
     const headshot = hit.point.y >= hit.dummy.position.y + 1.38;

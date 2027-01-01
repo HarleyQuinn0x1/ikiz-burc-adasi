@@ -152,6 +152,7 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
 
   function openBuyMenu() {
     if (!csModeActive || ui.getActiveScreen() !== 'playing' || player.isSpectator?.()) return;
+    if (!soloMode && csState && !['FREEZE_TIME', 'LIVE'].includes(csState.phase)) return;
     buyOpen = true; buyEl?.classList.remove('hidden'); csWeapons.setCombatBlocked?.(true);
     if (document.pointerLockElement) document.exitPointerLock?.();
     renderMoney(); renderShop();
@@ -217,7 +218,7 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
   }
 
   function applyCsSnapshot({ cs, scores, me, selfId }) {
-    if (!cs) { csState = null; canBuyNow = true; topHudEl?.classList.add('hidden'); sideEl?.classList.add('hidden'); moneyPillEl?.classList.toggle('hidden', !(csModeActive && soloMode && ui.getActiveScreen() === 'playing')); return; }
+    if (!cs) { csState = null; canBuyNow = true; player.setFrozen?.(false); csWeapons.setCombatBlocked?.(false); topHudEl?.classList.add('hidden'); sideEl?.classList.add('hidden'); moneyPillEl?.classList.toggle('hidden', !(csModeActive && soloMode && ui.getActiveScreen() === 'playing')); return; }
     csState = cs; if (selfId) myId = selfId; if (me?.team) myTeam = me.team;
     if (me) {
       if (typeof me.money === 'number') money = me.money;
@@ -249,8 +250,9 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
 
   function setOnlineCsActive(on) {
     csModeActive = Boolean(on); soloMode = false; lastPhase = ''; lastTopSig = ''; lastSideSig = '';
+    closeBuyMenu(false);
     if (!on) {
-      closeBuyMenu(false); csState = null;
+      csState = null;
       csWeapons.setCombatBlocked?.(false); player.setFrozen?.(false); player.setMaxShield?.(50);
       topHudEl?.classList.add('hidden'); sideEl?.classList.add('hidden'); moneyPillEl?.classList.add('hidden');
     }
