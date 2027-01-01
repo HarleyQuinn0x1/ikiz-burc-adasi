@@ -153,7 +153,7 @@
               <option value="false">Çöken Köprü: Kapalı</option>
               <option value="true">Çöken Köprü: Açık (Fall Guys!)</option>
             </select>
-            <button id="btn-open-settings-entry" class="btn-slate btn-sm" type="button">⚙️ Ayarlar</button>
+            <button id="btn-open-settings-entry" class="btn-slate btn-sm" type="button">🎯 Ayarlar & Nişangâh</button>
           </div>
           <div class="join-row">
             <input id="room-code-input" type="text" maxlength="4" placeholder="4 Haneli Kod" autocomplete="off" />
@@ -292,7 +292,7 @@
 
         <div class="btn-row">
           <button id="play-btn" class="btn-gold" type="button">Devam Et</button>
-          <button id="btn-open-settings-pause" class="btn-blue" type="button">⚙️ Ayarlar</button>
+          <button id="btn-open-settings-pause" class="btn-blue" type="button">🎯 Ayarlar & Nişangâh</button>
           <button id="btn-pause-menu" class="btn-slate" type="button">Menüye Dön</button>
         </div>
       </div>
@@ -353,25 +353,77 @@
       </div>
     </div>
 
-    <!-- SETTINGS MODAL -->
+    <!-- SETTINGS & CROSSHAIR MODAL -->
     <div id="screen-settings" class="modal-backdrop hidden">
       <div class="overlay-panel settings-modal">
-        <h1>AYARLAR</h1>
-        <p class="subtitle">Hassasiyet, ses ve görüş açısı</p>
-        <div class="slider-group">
-          <label><span>Fare Hassasiyeti</span><strong id="set-sens-val">1.00x</strong></label>
-          <input id="set-sens" type="range" min="0.2" max="3.0" step="0.05" value="1.0" />
-        </div>
-        <div class="slider-group">
-          <label><span>Ses Seviyesi</span><strong id="set-vol-val">%45</strong></label>
-          <input id="set-vol" type="range" min="0" max="100" step="1" value="45" />
-        </div>
-        <div class="slider-group">
-          <label><span>Görüş Açısı (FOV)</span><strong id="set-fov-val">75°</strong></label>
-          <input id="set-fov" type="range" min="65" max="100" step="1" value="75" />
+        <h1>AYARLAR & NİŞANGÂH</h1>
+        <p class="subtitle">Özel nişangâh, fare hassasiyeti ve ses (otomatik kaydedilir)</p>
+        <div class="settings-cols">
+          <div class="settings-col">
+            <div class="settings-sec-title">🎯 NİŞANGÂH (CROSSHAIR)</div>
+            <div id="ch-preview-box" aria-label="Canlı nişangâh önizlemesi">
+              <div id="ch-preview-rig" class="ch-preview-rig">
+                <span class="ch-arm ch-top"></span><span class="ch-arm ch-bottom"></span>
+                <span class="ch-arm ch-left"></span><span class="ch-arm ch-right"></span>
+                <span class="ch-dot"></span>
+              </div>
+            </div>
+            <div class="ch-color-row">
+              <div class="ch-swatches">
+                <button type="button" class="ch-swatch" data-color="#ffffff" style="background:#ffffff" title="Beyaz"></button>
+                <button type="button" class="ch-swatch" data-color="#00ff66" style="background:#00ff66" title="Yeşil"></button>
+                <button type="button" class="ch-swatch" data-color="#00e5ff" style="background:#00e5ff" title="Turkuaz"></button>
+                <button type="button" class="ch-swatch" data-color="#ffe600" style="background:#ffe600" title="Sarı"></button>
+                <button type="button" class="ch-swatch" data-color="#ff3b3b" style="background:#ff3b3b" title="Kırmızı"></button>
+                <button type="button" class="ch-swatch" data-color="#ff4dd2" style="background:#ff4dd2" title="Pembe"></button>
+              </div>
+              <input id="set-ch-color" type="color" value="#ffffff" title="Özel Renk" />
+              <strong id="set-ch-color-val">#FFFFFF</strong>
+            </div>
+            <div class="slider-group">
+              <label><span>Kalınlık</span><strong id="set-ch-thick-val">2px</strong></label>
+              <input id="set-ch-thick" type="range" min="1" max="6" step="1" value="2" />
+            </div>
+            <div class="slider-group">
+              <label><span>Çizgi Uzunluğu</span><strong id="set-ch-len-val">7px</strong></label>
+              <input id="set-ch-len" type="range" min="3" max="18" step="1" value="7" />
+            </div>
+            <div class="slider-group">
+              <label><span>Orta Boşluk</span><strong id="set-ch-gap-val">4px</strong></label>
+              <input id="set-ch-gap" type="range" min="0" max="16" step="1" value="4" />
+            </div>
+            <div class="ch-toggles">
+              <label><input id="set-ch-dot" type="checkbox" checked /><span>Merkez Nokta</span></label>
+              <label><input id="set-ch-outline" type="checkbox" checked /><span>Dış Çizgi</span></label>
+            </div>
+          </div>
+          <div class="settings-col">
+            <div class="settings-sec-title">🖱️ HASSASİYET & GENEL</div>
+            <div class="slider-group">
+              <label><span>Fare Hassasiyeti</span><strong id="set-sens-val">1.00x</strong></label>
+              <div class="sens-row">
+                <input id="set-sens" type="range" min="0.1" max="4.0" step="0.05" value="1.0" />
+                <input id="set-sens-num" type="number" min="0.1" max="4.0" step="0.05" value="1.00" />
+              </div>
+            </div>
+            <div class="slider-group">
+              <label><span>Ses Seviyesi</span><strong id="set-vol-val">%45</strong></label>
+              <input id="set-vol" type="range" min="0" max="100" step="1" value="45" />
+            </div>
+            <div class="slider-group">
+              <label><span>Görüş Açısı (FOV)</span><strong id="set-fov-val">75°</strong></label>
+              <input id="set-fov" type="range" min="65" max="100" step="1" value="75" />
+            </div>
+            <div class="settings-sec-title" style="margin-top:8px">⚡ HAZIR NİŞANGÂHLAR</div>
+            <div class="ch-presets">
+              <button type="button" class="btn-slate btn-sm" data-ch-preset="classic">Klasik</button>
+              <button type="button" class="btn-slate btn-sm" data-ch-preset="cspro">CS Pro</button>
+              <button type="button" class="btn-slate btn-sm" data-ch-preset="dot">Nokta</button>
+            </div>
+          </div>
         </div>
         <div class="btn-row" style="margin-top:14px">
-          <button id="btn-settings-reset" class="btn-slate" type="button">Sıfırla</button>
+          <button id="btn-settings-reset" class="btn-slate" type="button">Varsayılana Sıfırla</button>
           <button id="btn-settings-close" class="btn-gold" type="button">Kaydet & Kapat</button>
         </div>
       </div>

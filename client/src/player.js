@@ -380,7 +380,7 @@ export function createPlayer(camera, domElement, arena, ui) {
     setPlayable: (v) => { playable = Boolean(v); if (!playable) { keys.clear(); unmountCannon(); cannonFlight = false; cannonFlightTimer = 0; } },
     mountCannon, unmountCannon, launchFromCannon,
     launchPad: (vx, vy, vz) => { cannonFlight = true; cannonFlightTimer = 4.2; state.velocity.x = vx; state.velocity.y = vy; state.velocity.z = vz; state.onGround = false; jumpBufferTimer = 0; addShake(0.22, 0.14); },
-    setSensitivity: (m) => { mouseSensitivity = MOUSE_SENSITIVITY * Math.max(0.2, Math.min(3.0, Number(m) || 1.0)); },
+    setSensitivity: (m) => { mouseSensitivity = MOUSE_SENSITIVITY * Math.max(0.1, Math.min(4.0, Number(m) || 1.0)); },
     setScopeSensMul: (m) => { scopeSensMul = Math.max(0.15, Math.min(1.0, Number(m) || 1.0)); },
     setArena: (a) => { if (a) world = a; }, setFrozen: (v) => { frozen = Boolean(v); if (frozen) { state.velocity.x = 0; state.velocity.z = 0; jumpBufferTimer = 0; } }, isFrozen: () => frozen, setMaxShield: (v) => { maxShield = v >= 100 ? 100 : 50; },
     setBaseFov: (deg) => { baseFov = Math.max(65, Math.min(100, Number(deg) || BASE_FOV)); camera.fov = baseFov; camera.updateProjectionMatrix(); }, getBaseFov: () => baseFov,

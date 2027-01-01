@@ -43,7 +43,7 @@ export function createUI(callbacks) {
   const btnReady = $('btn-ready'), btnStart = $('btn-start-match'), btnRematch = $('btn-rematch');
 
   let frameCount = 0, lastFpsSample = performance.now();
-  let lastHpText = '', lastLowHp = false, lastShieldText = '', lastStText = '', lastExhausted = false, lastSpread = -1, lastSlot = -2, lastMeterMode = '', lastMeterLbl = '', lastMeterPct = -1;
+  let lastHpText = '', lastLowHp = false, lastShieldText = '', lastStText = '', lastExhausted = false, lastSpread = -1, chBaseGap = 4, lastDynSpread = 0, lastSlot = -2, lastMeterMode = '', lastMeterLbl = '', lastMeterPct = -1;
   let lastFps = -1, lastProtKey = '', lastPromptKey = '', lastSpearSec = -1, lastSmokeSec = -1, lastPaviseSec = -1, lastCrown = false, lastMatchSig = '';
   let sbCache = { players: null, mode: '', selfId: '' };
   let activeScreen = 'entry';
@@ -364,7 +364,18 @@ export function createUI(callbacks) {
     setScoreboardVisible: (v) => { if (activeScreen === 'playing') { scoreboardEl.classList.toggle('hidden', !v); if (v) renderScoreboard(); } },
     setSpectatorBanner: (v) => { const a = Boolean(v); spectatorBannerEl.classList.toggle('visible', a); hudEl?.classList.toggle('spectating', a); if (a) dmgVignetteEl?.classList.remove('hit', 'low-hp'); },
     setRoundBanner: (t, ms = 2000) => { if (roundTimer) clearTimeout(roundTimer); if (!t) { roundBannerEl.classList.remove('visible'); return; } roundBannerEl.textContent = t; roundBannerEl.classList.add('visible'); roundTimer = window.setTimeout(() => roundBannerEl.classList.remove('visible'), ms); },
-    setCrosshairSpread: (px, fromWeapon = false) => { if (selectedGame === 'cs' && !fromWeapon) return; if (px !== lastSpread) { crosshairEl.style.setProperty('--spread', `${px}px`); lastSpread = px; } },
+    setCrosshairStyle: ({ color = '#ffffff', thick = 2, len = 7, gap = 4, dot = true, outline = true } = {}) => {
+      chBaseGap = gap;
+      crosshairEl.style.setProperty('--ch-color', color); crosshairEl.style.setProperty('--ch-thick', `${thick}px`); crosshairEl.style.setProperty('--ch-len', `${len}px`);
+      crosshairEl.classList.toggle('no-dot', !dot); crosshairEl.classList.toggle('no-outline', !outline);
+      lastSpread = chBaseGap + lastDynSpread; crosshairEl.style.setProperty('--spread', `${lastSpread}px`);
+    },
+    setCrosshairSpread: (px, fromWeapon = false) => {
+      if (selectedGame === 'cs' && !fromWeapon) return;
+      lastDynSpread = Math.max(0, px - 4);
+      const total = chBaseGap + lastDynSpread;
+      if (total !== lastSpread) { crosshairEl.style.setProperty('--spread', `${total}px`); lastSpread = total; }
+    },
     setActiveWeapon: (idx) => { if (idx === lastSlot) return; lastSlot = idx; weaponSlots.forEach((el, i) => el.classList.toggle('active', i === idx)); },
     setAllowedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('disabled', !slots.includes(i))); },
     setOwnedWeapons: (slots) => { weaponSlots.forEach((el, i) => el.classList.toggle('unowned', !slots.includes(i))); },
