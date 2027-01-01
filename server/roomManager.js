@@ -1,5 +1,6 @@
 import { HATS, SKINS, TEAM_SKINS, defaultSkinForTeam, pickLobbyEpithet } from './tactics.js';
 import { serializeCsState } from './csMatch.js';
+import { normalizeCsMap } from './csMaps.js';
 import {
   FFA_COLORS,
   MODES,
@@ -57,7 +58,7 @@ function makePlayer(socketId, name, room, team, isHost) {
     kills: 0, deaths: 0, streak: 0, headshots: 0, bestKillDist: 0, taunts: 0, captures: 0, javelinKills: 0,
     hat: 'none', skin: defaultSkinForTeam(mode.isTeam ? team : 'ffa'), epithet: pickLobbyEpithet(room.players.size),
     ping: 0,
-    x: 0, y: 0, z: 0, yaw: 0, pitch: -0.04,
+    x: 0, y: 0, z: 0, yaw: 0, pitch: -0.04, crouching: false, walking: false, onGround: true,
     hp: 100, shield: 0, spawnProtectUntil: 0, alive: true,
     weaponSlot: -1, ownedSlots: new Set(), swinging: false, parrying: false,
     parryUntil: 0, parryStartedAt: 0, parryCooldownUntil: 0, stunUntil: 0, respawnAt: 0,
@@ -78,7 +79,7 @@ export function getAllRooms() {
   return rooms.values();
 }
 
-export function createRoom(socketId, nickname, requestedCode, requestedGameType = 'medieval') {
+export function createRoom(socketId, nickname, requestedCode, requestedGameType = 'medieval', requestedCsMap = 'dust2') {
   leaveRoom(socketId);
   const wantTest = String(requestedCode || '').trim().toUpperCase() === 'TEST';
   let code;
@@ -92,7 +93,7 @@ export function createRoom(socketId, nickname, requestedCode, requestedGameType 
     code,
     hostId: socketId,
     status: 'lobby',
-    settings: { gameType, mode: 'TDM_2V2', crumblingBridge: false, friendlyFire: false, weaponMode: 'ALL' },
+    settings: { gameType, csMap: normalizeCsMap(requestedCsMap), mode: 'TDM_2V2', crumblingBridge: false, friendlyFire: false, weaponMode: 'ALL' },
     players: new Map(),
     scores: { blue: 0, red: 0 },
     round: 1,
@@ -170,6 +171,9 @@ export function updateSettings(room, socketId, patch) {
   }
   if (patch?.gameType === 'cs' || patch?.gameType === 'medieval') {
     room.settings.gameType = patch.gameType;
+  }
+  if (patch?.csMap) {
+    room.settings.csMap = normalizeCsMap(patch.csMap);
   }
   if (typeof patch?.crumblingBridge === 'boolean') {
     room.settings.crumblingBridge = patch.crumblingBridge;
@@ -334,7 +338,7 @@ export function serializeSnapshot(room, now) {
     const entry = {
       id: p.id, name: p.name, team: p.team, color: p.color,
       x: r3(p.x), y: r3(p.y), z: r3(p.z), yaw: r3(p.yaw),
-      hp: p.hp, shield: p.shield || 0,
+      hp: p.hp, shield: p.shield || 0, crouching: Boolean(p.crouching), walking: Boolean(p.walking), onGround: p.onGround !== false,
       protected: now < (p.spawnProtectUntil || 0),
       alive: p.alive, weaponSlot: p.weaponSlot, swinging: p.swinging,
       hat: p.hat || 'none', skin: p.skin || defaultSkinForTeam(p.team),

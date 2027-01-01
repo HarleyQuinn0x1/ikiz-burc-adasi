@@ -1,5 +1,6 @@
 import { TEAM_COLORS } from './gameModes.js';
 import { getCsSpawnPoint } from './csMode.js';
+import { isInCsBuyZone } from './csMaps.js';
 
 export const MONEY_START = 800;
 export const MONEY_CAP = 12000;
@@ -39,12 +40,12 @@ export const isCsCompetitive = (room) =>
 export const isCsPlayerFrozen = (room) =>
   Boolean(isCsCompetitive(room) && ['SIDE_SELECT', 'FREEZE_TIME', 'HALFTIME_SWAP'].includes(room.cs.phase));
 
-export const isPlayerInCsSpawn = (p) => (p.team === 'blue' ? p.z <= -33.0 : p.z >= 33.0);
+export const isPlayerInCsSpawn = (p, room) => isInCsBuyZone(room?.settings?.csMap, p.team, p);
 
 export function canPlayerBuy(room, p, now) {
   if (!isCsCompetitive(room) || !p || !p.alive) return false;
   if (room.cs.phase === 'FREEZE_TIME') return true;
-  if (room.cs.phase === 'LIVE' && now - (room.cs.liveStartedAt || 0) <= LIVE_BUY_WINDOW_MS && isPlayerInCsSpawn(p)) return true;
+  if (room.cs.phase === 'LIVE' && now - (room.cs.liveStartedAt || 0) <= LIVE_BUY_WINDOW_MS && isPlayerInCsSpawn(p, room)) return true;
   return false;
 }
 
@@ -80,6 +81,7 @@ export function serializeCsState(room, now) {
     timeLeftMs,
     buyWindowLeftMs,
     knifeWinnerTeam: cs.knifeWinnerTeam,
+    csMap: room.settings.csMap || 'dust2',
   };
   if (cs.phase === 'SIDE_SELECT') out.sideVotes = { ...cs.sideVotes };
   return out;
@@ -91,7 +93,7 @@ function placePlayersAtSpawns(room, resetAllInv, keepSurvivors) {
   const invMap = {};
   for (const p of room.players.values()) {
     const idx = p.team === 'blue' ? blueIdx++ : redIdx++;
-    const sp = getCsSpawnPoint(room.settings.mode, p.team, idx);
+    const sp = getCsSpawnPoint(room.settings.mode, p.team, idx, room.settings.csMap);
     p.x = sp.x; p.y = sp.y; p.z = sp.z; p.yaw = sp.yaw; p.pitch = -0.04;
     p.onGround = true; p.alive = true; p.hp = 100; p.spawnProtectUntil = 0;
     p.swinging = false; p.parrying = false; p.stunUntil = 0; p.respawnAt = 0;

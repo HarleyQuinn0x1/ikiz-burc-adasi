@@ -1,6 +1,8 @@
 const PLAYER_RADIUS = 0.4;
 const PLAYER_HEIGHT = 1.8;
 export const EYE_HEIGHT = 1.62;
+export const CROUCH_HEIGHT = 1.22;
+export const CROUCH_EYE_HEIGHT = 1.06;
 const GRAVITY = 24.0;
 const STEP_HEIGHT = 0.45;
 const MAX_SNAP_DOWN = 0.35;
@@ -43,8 +45,8 @@ function overlapsHorizontally(x, z, r, box) {
   );
 }
 
-function hasHeadroom(x, z, r, y, colliders) {
-  const top = y + PLAYER_HEIGHT - EPS;
+function hasHeadroom(x, z, r, y, colliders, height = PLAYER_HEIGHT) {
+  const top = y + height - EPS;
   const bottom = y + EPS;
   for (let i = 0; i < colliders.length; i++) {
     const b = colliders[i];
@@ -53,9 +55,14 @@ function hasHeadroom(x, z, r, y, colliders) {
   return true;
 }
 
+export function canStandUp(state, world) {
+  return hasHeadroom(state.position.x, state.position.z, PLAYER_RADIUS, state.position.y, world.colliders, PLAYER_HEIGHT);
+}
+
 function resolveHorizontalAxis(state, axis, delta, world) {
   if (delta === 0) return;
   const pos = state.position, vel = state.velocity, r = PLAYER_RADIUS;
+  const pH = state.crouching ? CROUCH_HEIGHT : PLAYER_HEIGHT;
   const { colliders, ramps } = world;
   pos[axis] += delta;
   let stepUpY = pos.y;
@@ -63,8 +70,8 @@ function resolveHorizontalAxis(state, axis, delta, world) {
   for (let i = 0; i < colliders.length; i++) {
     const b = colliders[i];
     if (!overlapsHorizontally(pos.x, pos.z, r, b)) continue;
-    if (b.maxY <= pos.y + EPS || b.minY >= pos.y + PLAYER_HEIGHT - EPS) continue;
-    if (b.maxY <= pos.y + STEP_HEIGHT && hasHeadroom(pos.x, pos.z, r, b.maxY, colliders)) {
+    if (b.maxY <= pos.y + EPS || b.minY >= pos.y + pH - EPS) continue;
+    if (b.maxY <= pos.y + STEP_HEIGHT && hasHeadroom(pos.x, pos.z, r, b.maxY, colliders, pH)) {
       if (b.maxY > stepUpY) stepUpY = b.maxY;
       continue;
     }
@@ -81,7 +88,7 @@ function resolveHorizontalAxis(state, axis, delta, world) {
     const ramp = ramps[i];
     if (!overlapsHorizontally(pos.x, pos.z, r, ramp)) continue;
     const rampY = getRampHeightForPlayer(ramp, pos.x, pos.z, r);
-    if (pos.y + STEP_HEIGHT < rampY && pos.y + PLAYER_HEIGHT > ramp.yLow + EPS) {
+    if (pos.y + STEP_HEIGHT < rampY && pos.y + pH > ramp.yLow + EPS) {
       if (axis === 'x') {
         pos.x = delta > 0 ? ramp.minX - r : ramp.maxX + r;
         vel.x = 0;
@@ -101,6 +108,7 @@ function resolveHorizontalAxis(state, axis, delta, world) {
  */
 export function moveAndCollide(state, deltaX, deltaZ, dt, world) {
   const pos = state.position, vel = state.velocity, r = PLAYER_RADIUS;
+  const pH = state.crouching ? CROUCH_HEIGHT : PLAYER_HEIGHT;
   const { colliders, ramps } = world;
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(deltaX), Math.abs(deltaZ)) / (r * 0.5)));
   const dx = deltaX / steps, dz = deltaZ / steps, subDt = dt / steps;
@@ -112,16 +120,16 @@ export function moveAndCollide(state, deltaX, deltaZ, dt, world) {
     resolveHorizontalAxis(state, 'z', dz, world);
 
     vel.y = Math.max(vel.y - GRAVITY * subDt, -MAX_FALL_SPEED);
-    const prevTop = pos.y + PLAYER_HEIGHT;
+    const prevTop = pos.y + pH;
     pos.y += vel.y * subDt;
 
     if (vel.y > 0) {
-      const newTop = pos.y + PLAYER_HEIGHT;
+      const newTop = pos.y + pH;
       for (let i = 0; i < colliders.length; i++) {
         const b = colliders[i];
         if (!overlapsHorizontally(pos.x, pos.z, r, b)) continue;
         if (b.minY >= prevTop - 0.1 && b.minY < newTop) {
-          pos.y = b.minY - PLAYER_HEIGHT;
+          pos.y = b.minY - pH;
           vel.y = 0;
           break;
         }
@@ -129,27 +137,29 @@ export function moveAndCollide(state, deltaX, deltaZ, dt, world) {
     }
 
     const maxSupportY = Math.max(prevY, pos.y) + STEP_HEIGHT + EPS;
-    let supportY = -Infinity;
+    let supportY = -Infinity, supportMat = 'stone';
     for (let i = 0; i < colliders.length; i++) {
       const b = colliders[i];
       if (!overlapsHorizontally(pos.x, pos.z, r, b)) continue;
-      if (b.maxY <= maxSupportY && b.maxY > supportY) supportY = b.maxY;
+      if (b.maxY <= maxSupportY && b.maxY > supportY) { supportY = b.maxY; supportMat = b.material || 'stone'; }
     }
     for (let i = 0; i < ramps.length; i++) {
       const ramp = ramps[i];
       if (!overlapsHorizontally(pos.x, pos.z, r, ramp)) continue;
       const rampY = getRampHeightForPlayer(ramp, pos.x, pos.z, r);
-      if (rampY <= maxSupportY && rampY > supportY) supportY = rampY;
+      if (rampY <= maxSupportY && rampY > supportY) { supportY = rampY; supportMat = 'stone'; }
     }
 
     if (supportY > -Infinity && vel.y <= 0 && pos.y <= supportY + EPS) {
       pos.y = supportY;
       vel.y = 0;
       state.onGround = true;
+      state.groundMaterial = supportMat;
     } else if (wasOnGround && vel.y <= 0 && supportY > -Infinity && pos.y - supportY <= MAX_SNAP_DOWN) {
       pos.y = supportY;
       vel.y = 0;
       state.onGround = true;
+      state.groundMaterial = supportMat;
     } else {
       state.onGround = false;
     }
@@ -245,8 +255,13 @@ export function raycastSegmentWorld(p0, p1, world, dummies = EMPTY_ARR) {
   let best = null, bestT = 1;
   const { colliders, ramps } = world;
 
+  const sMinX = p0.x < p1.x ? p0.x : p1.x, sMaxX = p0.x > p1.x ? p0.x : p1.x;
+  const sMinY = p0.y < p1.y ? p0.y : p1.y, sMaxY = p0.y > p1.y ? p0.y : p1.y;
+  const sMinZ = p0.z < p1.z ? p0.z : p1.z, sMaxZ = p0.z > p1.z ? p0.z : p1.z;
+
   for (let i = 0; i < colliders.length; i++) {
     const b = colliders[i];
+    if (b.maxX < sMinX || b.minX > sMaxX || b.maxY < sMinY || b.minY > sMaxY || b.maxZ < sMinZ || b.minZ > sMaxZ) continue;
     const hit = raycastSegmentAABB(p0, p1, b, bestT);
     if (hit && (!best || hit.t < bestT)) {
       bestT = hit.t;
@@ -262,8 +277,9 @@ export function raycastSegmentWorld(p0, p1, world, dummies = EMPTY_ARR) {
   for (let i = 0; i < dummies.length; i++) {
     const d = dummies[i];
     if (!d.alive) continue;
+    const dH = d.crouching ? 1.36 : 2.02;
     _dummyBox.minX = d.position.x - 0.54; _dummyBox.maxX = d.position.x + 0.54;
-    _dummyBox.minY = d.position.y; _dummyBox.maxY = d.position.y + 2.02;
+    _dummyBox.minY = d.position.y; _dummyBox.maxY = d.position.y + dH;
     _dummyBox.minZ = d.position.z - 0.54; _dummyBox.maxZ = d.position.z + 0.54;
     const hit = raycastSegmentAABB(p0, p1, _dummyBox, bestT);
     if (hit && (!best || hit.t <= bestT + 1e-6)) {
@@ -288,8 +304,9 @@ export function checkMeleeHit(origin, forward, range, halfAngleRad, world, dummi
     const d = dummies[i];
     if (!d.alive) continue;
     const dx = d.position.x, dy = d.position.y, dz = d.position.z;
+    const dH = d.crouching ? 1.4 : 2.05;
     _dummyBox.minX = dx - 0.6; _dummyBox.maxX = dx + 0.6;
-    _dummyBox.minY = dy; _dummyBox.maxY = dy + 2.05;
+    _dummyBox.minY = dy; _dummyBox.maxY = dy + dH;
     _dummyBox.minZ = dz - 0.6; _dummyBox.maxZ = dz + 0.6;
 
     let hitPt = null, dist = 0;
@@ -298,9 +315,9 @@ export function checkMeleeHit(origin, forward, range, halfAngleRad, world, dummi
       hitPt = direct.point;
       dist = direct.t * segLen;
     } else {
-      if (origin.y < dy - 0.5 || origin.y > dy + 2.3) continue;
+      if (origin.y < dy - 0.5 || origin.y > dy + dH + 0.25) continue;
       const hDist = Math.hypot(dx - origin.x, dz - origin.z);
-      const aimY = clamp(origin.y + forward.y * hDist, dy + 0.35, dy + 1.72);
+      const aimY = clamp(origin.y + forward.y * hDist, dy + 0.35, dy + (d.crouching ? 1.15 : 1.72));
       const vx = dx - origin.x, vy = aimY - origin.y, vz = dz - origin.z;
       dist = Math.hypot(vx, vy, vz);
       const dot = dist > 1e-4 ? (vx * forward.x + vy * forward.y + vz * forward.z) / dist : 1;
@@ -310,7 +327,7 @@ export function checkMeleeHit(origin, forward, range, halfAngleRad, world, dummi
       hitPt = { x: dx, y: aimY, z: dz };
     }
 
-    _candPt.x = dx; _candPt.y = dy + 1.25; _candPt.z = dz;
+    _candPt.x = dx; _candPt.y = dy + (d.crouching ? 0.85 : 1.25); _candPt.z = dz;
     const wObs = raycastSegmentWorld(origin, _candPt, world, EMPTY_ARR);
     if (wObs && wObs.t < 0.85) continue;
     if (!bestDummy || dist < bestDummy.distance) {

@@ -1,6 +1,6 @@
 const STORAGE_KEY = '101wars_prefs_v2';
 const DEFAULTS = {
-  sensitivity: 1.0, volume: 0.45, fov: 75,
+  sensitivity: 1.0, volume: 0.45, fov: 75, quality: 'high',
   chColor: '#ffffff', chThick: 2, chLen: 7, chGap: 4, chDot: true, chOutline: true,
   hat: 'none', skinBlue: 'j_asayis', skinRed: 'k_kamuflaj', skinFfa: 'j_asayis',
 };
@@ -36,15 +36,19 @@ const clamp = (v, min, max, fb) => {
 function sanitize(p) {
   const hex = typeof p?.chColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.chColor) ? p.chColor.toLowerCase() : DEFAULTS.chColor;
   const chLenRaw = Math.round(clamp(p?.chLen, 0, 18, DEFAULTS.chLen));
+  const chLen = chLenRaw === 0 ? 0 : Math.max(3, chLenRaw);
+  const chDot = chLen === 0 ? true : (p?.chDot !== undefined ? Boolean(p.chDot) : DEFAULTS.chDot);
+  const quality = p?.quality === 'low' || p?.quality === 'medium' ? p.quality : 'high';
   return {
     sensitivity: Math.round(clamp(p?.sensitivity, 0.1, 4.0, DEFAULTS.sensitivity) * 100) / 100,
     volume: clamp(p?.volume, 0, 1, DEFAULTS.volume),
     fov: Math.round(clamp(p?.fov, 65, 100, DEFAULTS.fov)),
+    quality,
     chColor: hex,
     chThick: Math.round(clamp(p?.chThick, 1, 6, DEFAULTS.chThick)),
-    chLen: chLenRaw === 0 ? 0 : Math.max(3, chLenRaw),
+    chLen,
     chGap: Math.round(clamp(p?.chGap, 0, 16, DEFAULTS.chGap)),
-    chDot: p?.chDot !== undefined ? Boolean(p.chDot) : DEFAULTS.chDot,
+    chDot,
     chOutline: p?.chOutline !== undefined ? Boolean(p.chOutline) : DEFAULTS.chOutline,
     hat: typeof p?.hat === 'string' ? p.hat : DEFAULTS.hat,
     skinBlue: typeof p?.skinBlue === 'string' ? p.skinBlue : DEFAULTS.skinBlue,
@@ -54,7 +58,7 @@ function sanitize(p) {
 }
 
 /** Persistent Settings, Custom Crosshair & team-specific military uniform/headgear controller. */
-export function createSettings(player, audio, ui, onCosmeticsChange) {
+export function createSettings(player, audio, ui, onCosmeticsChange, onQualityChange) {
   let prefs = { ...DEFAULTS };
   let activeTeam = 'blue';
   try {
@@ -66,7 +70,7 @@ export function createSettings(player, audio, ui, onCosmeticsChange) {
   const modal = $('screen-settings');
   const sensInput = $('set-sens'), sensNum = $('set-sens-num'), sensVal = $('set-sens-val');
   const volInput = $('set-vol'), volVal = $('set-vol-val');
-  const fovInput = $('set-fov'), fovVal = $('set-fov-val');
+  const fovInput = $('set-fov'), fovVal = $('set-fov-val'), qualitySel = $('set-quality');
   const hatSel = $('setting-hat'), skinSel = $('setting-skin');
   const chPreview = $('ch-preview-rig'), chColorInput = $('set-ch-color'), chColorVal = $('set-ch-color-val');
   const chThickInput = $('set-ch-thick'), chThickVal = $('set-ch-thick-val');
@@ -120,6 +124,8 @@ export function createSettings(player, audio, ui, onCosmeticsChange) {
     if (volVal) volVal.textContent = `%${Math.round(prefs.volume * 100)}`;
     if (fovInput) fovInput.value = String(prefs.fov);
     if (fovVal) fovVal.textContent = `${prefs.fov}°`;
+    if (qualitySel) qualitySel.value = prefs.quality;
+    onQualityChange?.(prefs.quality);
     if (chColorInput) chColorInput.value = prefs.chColor;
     if (chColorVal) chColorVal.textContent = prefs.chColor.toUpperCase();
     for (const sw of swatches) sw.classList.toggle('active', (sw.dataset.color || '').toLowerCase() === prefs.chColor);
@@ -142,6 +148,7 @@ export function createSettings(player, audio, ui, onCosmeticsChange) {
   sensNum?.addEventListener('change', () => { prefs.sensitivity = parseFloat(sensNum.value) || 1.0; apply(); sensNum.value = prefs.sensitivity.toFixed(2); save(); });
   volInput?.addEventListener('input', () => { prefs.volume = (parseFloat(volInput.value) || 0) / 100; apply(); save(); });
   fovInput?.addEventListener('input', () => { prefs.fov = parseInt(fovInput.value, 10) || 75; apply(); save(); });
+  qualitySel?.addEventListener('change', () => { prefs.quality = qualitySel.value; apply(); save(); });
 
   for (const sw of swatches) sw.addEventListener('click', () => { prefs.chColor = sw.dataset.color || '#ffffff'; apply(); save(); });
   chColorInput?.addEventListener('input', () => { prefs.chColor = chColorInput.value || '#ffffff'; apply(); save(); });

@@ -6,6 +6,8 @@ import { createPlayer } from './player.js';
 import { createUI } from './ui.js';
 import { createAudio } from './audio.js';
 import { createCsAudio } from './csAudio.js';
+import { createFootsteps } from './footsteps.js';
+import { getCsEnvMap } from './csTextures.js';
 import { createWeapons } from './weapons.js';
 import { createCsWeapons } from './csWeapons.js';
 import { createCsGrenades } from './csGrenades.js';
@@ -58,59 +60,80 @@ const isBotTest = new URLSearchParams(window.location.search).get('botTest') ===
 const audio = createAudio();
 const csAudio = createCsAudio();
 let activeGame = 'medieval';
-let player, weapons, csWeapons, csGrenades, csShopUI, network, ui, logs, cannons, props, showcase, maps, gadgets, settings;
+let qualityPixelCap = 1.25;
+let player, weapons, csWeapons, csGrenades, csShopUI, network, ui, logs, cannons, props, showcase, maps, gadgets, settings, footsteps;
 let pauseOpen = false;
 
-function switchGame(gameType) {
+function applyQuality(q) {
+  if (q === 'low') { qualityPixelCap = 0.85; renderer.shadowMap.enabled = false; sunLight.castShadow = false; }
+  else if (q === 'medium') { qualityPixelCap = 1.0; renderer.shadowMap.enabled = true; sunLight.castShadow = true; }
+  else { qualityPixelCap = 1.25; renderer.shadowMap.enabled = true; sunLight.castShadow = true; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityPixelCap));
+  renderer.shadowMap.needsUpdate = true;
+}
+
+function switchGame(gameType, csMap = 'dust2') {
   activeGame = gameType === 'cs' ? 'cs' : 'medieval';
   const isCs = activeGame === 'cs';
   arena.group.visible = !isCs;
   props.group.visible = !isCs;
   logs?.setVisible?.(!isCs);
   csArena.group.visible = isCs;
+  if (isCs) csArena.setMap?.(csMap);
   player?.setArena?.(isCs ? csArena : arena);
   ui?.setGameType?.(activeGame);
   if (isCs) {
     maps?.setCrumblingBridge?.(false); maps?.setMajorBat?.(null);
-    sunLight.shadow.camera.left = -62; sunLight.shadow.camera.right = 62; sunLight.shadow.camera.top = 62; sunLight.shadow.camera.bottom = -62;
+    scene.environment = getCsEnvMap(renderer);
+    const lt = csArena.getLighting?.() || {};
+    const sp = lt.sunPos || [42, 46, 26];
+    if (Array.isArray(sp)) sunLight.position.set(sp[0], sp[1], sp[2]); else sunLight.position.set(sp.x, sp.y, sp.z);
+    const sb = lt.shadowBound ?? 62;
+    sunLight.shadow.camera.left = -sb; sunLight.shadow.camera.right = sb; sunLight.shadow.camera.top = sb; sunLight.shadow.camera.bottom = -sb;
     sunLight.shadow.camera.near = 8; sunLight.shadow.camera.far = 175; sunLight.shadow.camera.updateProjectionMatrix();
-    scene.background.setHex(0x7cb8d8); scene.fog.color.setHex(0xbcd0d8); scene.fog.density = 0.0036;
-    hemiLight.color.setHex(0xd8ecff); hemiLight.groundColor.setHex(0x7a7668); hemiLight.intensity = 1.18;
-    sunLight.color.setHex(0xfff1d4); sunLight.intensity = 2.45;
+    scene.background.setHex(lt.bg ?? 0x6da9cf); scene.fog.color.setHex(lt.fogColor ?? 0xc6d8e4); scene.fog.density = lt.fogDensity ?? 0.0028;
+    hemiLight.color.setHex(lt.hemiSky ?? 0xa8d4ff); hemiLight.groundColor.setHex(lt.hemiGround ?? 0x887860); hemiLight.intensity = lt.hemiInt ?? 1.08;
+    sunLight.color.setHex(lt.sunColor ?? 0xffe9c4); sunLight.intensity = lt.sunInt ?? 2.65;
+    renderer.toneMappingExposure = lt.exposure ?? 1.08;
+    renderer.shadowMap.needsUpdate = true;
   } else {
+    scene.environment = null;
+    player?.setWeaponMobility?.(1.0, false);
+    sunLight.position.set(36, 54, 28);
     sunLight.shadow.camera.left = -46; sunLight.shadow.camera.right = 46; sunLight.shadow.camera.top = 46; sunLight.shadow.camera.bottom = -46;
     sunLight.shadow.camera.near = 5; sunLight.shadow.camera.far = 140; sunLight.shadow.camera.updateProjectionMatrix();
     scene.background.setHex(0x4fc3f7); scene.fog.color.setHex(0x7dd8ff); scene.fog.density = 0.0052;
     hemiLight.color.setHex(0xb2eaff); hemiLight.groundColor.setHex(0x4ca650); hemiLight.intensity = 1.2;
     sunLight.color.setHex(0xfff0cc); sunLight.intensity = 2.5;
+    renderer.toneMappingExposure = 1.05;
   }
 }
 
 ui = createUI({
   isBotTest,
-  onSelectGame: (g) => switchGame(g),
+  onSelectGame: (g, m) => switchGame(g, m || ui.getSelectedCsMap()),
   onCreateRoom: async (nick) => {
-    audio.unlock(); csAudio.unlock();
-    const res = await network.createRoom(nick, undefined, ui.getSelectedGame());
+    audio.unlock(); csAudio.unlock(); footsteps?.unlock?.();
+    const res = await network.createRoom(nick, undefined, ui.getSelectedGame(), ui.getSelectedCsMap());
     if (!res?.ok) ui.setEntryError(res?.error || 'Oda oluşturulamadı.');
     else settings?.applyCosmeticsToServer?.();
   },
   onBotCreateTest: async (nick) => {
-    audio.unlock(); csAudio.unlock();
-    const res = await network.createRoom(nick, 'TEST', ui.getSelectedGame());
+    audio.unlock(); csAudio.unlock(); footsteps?.unlock?.();
+    const res = await network.createRoom(nick, 'TEST', ui.getSelectedGame(), ui.getSelectedCsMap());
     if (!res?.ok) { ui.setEntryError(res?.error || 'TEST odası oluşturulamadı.'); return; }
     await network.updateSettings({ mode: 'DUEL_1V1', friendlyFire: false, weaponMode: 'ALL' });
     settings?.applyCosmeticsToServer?.();
   },
   onJoinRoom: async (code, nick) => {
-    audio.unlock(); csAudio.unlock();
+    audio.unlock(); csAudio.unlock(); footsteps?.unlock?.();
     const res = await network.joinRoom(code, nick);
     if (!res?.ok) ui.setEntryError(res?.error || 'Odaya katılınamadı.');
     else settings?.applyCosmeticsToServer?.();
   },
-  onSoloStart: (crumblingBridge = false, gameType = 'medieval') => {
-    audio.unlock(); csAudio.unlock(); pauseOpen = false;
-    switchGame(gameType);
+  onSoloStart: (crumblingBridge = false, gameType = 'medieval', csMap = 'dust2') => {
+    audio.unlock(); csAudio.unlock(); footsteps?.unlock?.(); pauseOpen = false;
+    switchGame(gameType, csMap);
     const isCs = activeGame === 'cs';
     logs?.resetAll?.(); cannons?.resetAll?.(); gadgets?.resetAll?.(); csGrenades?.resetAll?.(); props?.resetSolo?.();
     showcase?.hideLobbyPreview?.(); showcase?.hideTop4?.();
@@ -134,8 +157,8 @@ ui = createUI({
   onUpdateSettings: async (patch) => { const res = await network.updateSettings(patch); if (!res?.ok) ui.setLobbyError(res?.error || ''); },
   onSwitchTeam: async (team) => { const res = await network.switchTeam(team); if (!res?.ok) ui.setLobbyError(res?.error || ''); },
   onToggleReady: () => network.toggleReady(),
-  onStartMatch: async () => { audio.unlock(); csAudio.unlock(); const res = await network.startMatch(); if (!res?.ok) ui.setLobbyError(res?.error || 'Maç başlatılamadı.'); },
-  onResumeClick: () => { audio.unlock(); csAudio.unlock(); if (isBotTest) { pauseOpen = false; ui.setPauseVisible(false); return; } player.requestLock(); },
+  onStartMatch: async () => { audio.unlock(); csAudio.unlock(); footsteps?.unlock?.(); const res = await network.startMatch(); if (!res?.ok) ui.setLobbyError(res?.error || 'Maç başlatılamadı.'); },
+  onResumeClick: () => { audio.unlock(); csAudio.unlock(); footsteps?.unlock?.(); if (isBotTest) { pauseOpen = false; ui.setPauseVisible(false); return; } player.requestLock(); },
   onReturnMenu: async () => {
     pauseOpen = false;
     if (network.isInMatch()) await network.leaveRoom();
@@ -148,10 +171,12 @@ ui = createUI({
   onRematch: async () => { audio.unlock(); csAudio.unlock(); await network.rematch(); },
   onReturnLobby: () => network.returnToLobby(),
 });
-ui.setCsAudioVolHook?.((v) => csAudio.setVolume(v));
+ui.setCsAudioVolHook?.((v) => { csAudio.setVolume(v); footsteps?.setVolume?.(v); });
 
+footsteps = createFootsteps(camera);
 player = createPlayer(camera, renderer.domElement, arena, ui);
 player.setBotTestMode(isBotTest);
+player.setFootstepHandler((ev) => footsteps.playLocal(ev.material, ev.landing));
 props = createProps(scene);
 maps = createMaps(scene, arena, hemiLight, sunLight, audio);
 gadgets = createGadgets(scene, audio);
@@ -159,11 +184,11 @@ showcase = createShowcase(scene, camera, audio, ui, player);
 weapons = createWeapons(scene, camera, arena, player, ui, audio, gadgets, showcase);
 csGrenades = createCsGrenades(scene, csAudio, ui, player);
 csWeapons = createCsWeapons(scene, camera, csArena, player, ui, audio, csAudio, csGrenades, showcase);
-csShopUI = createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork: () => network, isBotTest });
+csShopUI = createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork: () => network, isBotTest, csArena });
 maps.setSpawnSparks?.(weapons.spawnSparks);
 gadgets.setSpawnSparks?.(weapons.spawnSparks);
 weapons.setCombatEnabled(false); weapons.resetInventory?.(false);
-settings = createSettings(player, audio, ui, (hat, skin) => { network?.setCosmetics?.(hat, skin); showcase?.updateLobbyCosmetics?.(hat, skin); });
+settings = createSettings(player, audio, ui, (hat, skin) => { network?.setCosmetics?.(hat, skin); showcase?.updateLobbyCosmetics?.(hat, skin); }, applyQuality);
 
 player.setLocalDeathHandler?.((cause) => {
   if (activeGame === 'cs') { csWeapons.syncInventory({ ownedSlots: [0], csNades: { he: 0, flash: 0, smoke: 0 }, weaponSlot: 0, refillAmmo: true }); csGrenades.resetAll(); csShopUI?.enterSoloCs?.(); return false; }
@@ -185,6 +210,7 @@ player.setCannonLandHandler?.(() => { audio.playCannonLand?.(); weapons.spawnSpa
 
 network = createNetwork(scene, camera, arena, player, weapons, ui, audio, props, showcase, maps, gadgets);
 network.setSettingsRef?.(settings);
+network.setFootstepsRef?.(footsteps);
 network.setCsModules?.({ csArena, csWeapons, csGrenades, csAudio, csShopUI, onSwitchGame: switchGame });
 weapons.setNetworkBridge(network);
 csWeapons.setNetworkBridge(network);
@@ -232,7 +258,7 @@ window.addEventListener('keyup', (e) => { if (e.code === 'Tab') ui.setScoreboard
 window.addEventListener('resize', () => {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h; camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityPixelCap));
   renderer.setSize(w, h);
 });
 

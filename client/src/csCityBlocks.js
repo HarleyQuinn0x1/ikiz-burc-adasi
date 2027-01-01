@@ -42,23 +42,6 @@ export function buildIslandBase(addBox, addCyl, addCone, mats) {
   for (const x of [-40, -30, -20, -13, 10, 18, 28, 38]) {
     addBox(x, x + 3.2, 0.03, 0.045, 7.32, 7.68, mats.lane, { collide: false, castShadow: false, receiveShadow: false });
   }
-
-  // Distant low-poly sea stacks around the island horizon
-  const stacks = [
-    [-92, -46, 9, 22], [96, -38, 11, 26], [-86, 54, 8, 18], [94, 52, 10, 21],
-    [-26, -102, 12, 24], [38, -98, 9, 19], [-32, 104, 10, 20], [42, 100, 12, 25],
-  ];
-  for (const [sx, sz, r, h] of stacks) {
-    addCyl(sx, -5.2 + h * 0.5, sz, r * 0.54, r, h, 7, mats.cliff, { castShadow: false, receiveShadow: false });
-    addCone(sx, -5.2 + h + 1.1, sz, r * 0.58, 2.6, 7, mats.foliage, { castShadow: false, receiveShadow: false });
-  }
-  // High sky clouds
-  for (const [cx, cy, cz, sx, sz] of [
-    [-55, 34, -48, 18, 9], [52, 36, -32, 20, 9], [-44, 38, 38, 16, 8],
-    [48, 35, 44, 19, 9], [0, 41, -78, 22, 10], [8, 39, 76, 18, 9],
-  ]) {
-    addBox(cx - sx * 0.5, cx + sx * 0.5, cy, cy + 1.8, cz - sz * 0.5, cz + sz * 0.5, mats.cloud, { collide: false, castShadow: false, receiveShadow: false });
-  }
 }
 
 export function buildRuinedBuilding(addBox, addRamp, mats, cfg) {
@@ -171,16 +154,7 @@ export function buildCityDecor(addBox, addCyl, addCone, addCrate, addLetter, mat
     addCone(x, 4.0 * k, z, 1.0 * k, 2.0 * k, 7, mats.foliage, { castShadow: false });
   };
 
-  // Wrecked cars & armored trucks along streets (clear of spawns & doorways)
-  addWreck(-3.6, 17.5, true, mats.wreckBody);
-  addWreck(3.6, 27.5, true, mats.wreckDark);
-  addWreck(0, -32.0, false, mats.milCrate);
-  addWreck(-24.0, 7.6, false, mats.wreckBody);
-  addWreck(26.0, 7.6, false, mats.rust);
-  addWreck(-41.5, -14.0, true, mats.wreckDark);
-  addWreck(41.5, -10.0, true, mats.wreckBody);
-
-  // Jersey barriers & tactical street cover
+  // Street cover props (detailed wrecked cars, containers & sandbags added by csCityDetail.js)
   addBarrier(3.6, 13.5, false);
   addBarrier(-3.6, 29.0, false);
   addBarrier(-12.5, -14.5, true);

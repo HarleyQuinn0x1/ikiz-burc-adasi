@@ -43,7 +43,7 @@ const fmtTime = (ms) => {
 };
 
 /** Controls CS Buy Menu (`B`), 15s Side Select overlay, Top Competitive HUD & green `$Para` display. */
-export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isBotTest }) {
+export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isBotTest, csArena }) {
   const $ = (id) => document.getElementById(id);
   const topHudEl = $('cs-top-hud'), topJEl = $('cs-top-j'), topKEl = $('cs-top-k');
   const topRoundEl = $('cs-top-round'), topPhaseEl = $('cs-top-phase'), topTimerEl = $('cs-top-timer');
@@ -176,7 +176,11 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
   function updateSideSelectUI() {
     const active = csModeActive && csState?.phase === 'SIDE_SELECT' && ui.getActiveScreen() === 'playing';
     if (!active) {
+      const wasActive = lastSideSig && lastSideSig !== 'off';
       if (lastSideSig !== 'off') { lastSideSig = 'off'; sideEl?.classList.add('hidden'); sideEl?.classList.remove('active'); }
+      if (wasActive && !isBotTest && ui.getActiveScreen() === 'playing' && !player.isLocked?.() && !buyOpen) {
+        player.requestLock?.();
+      }
       return;
     }
     const isWinner = myTeam && csState.knifeWinnerTeam === myTeam;
@@ -223,7 +227,9 @@ export function createCsShopUI({ player, csWeapons, csAudio, ui, getNetwork, isB
     if (me) {
       if (typeof me.money === 'number') money = me.money;
       helmet = Boolean(me.helmet);
-      const inSpawn = myTeam === 'blue' ? player.state.position.z <= -33.0 : player.state.position.z >= 33.0;
+      const inSpawn = csArena?.isInBuyZone
+        ? csArena.isInBuyZone(myTeam, player.state.position)
+        : (myTeam === 'blue' ? player.state.position.z <= -33.0 : player.state.position.z >= 33.0);
       canBuyNow = Boolean(me.alive) && (cs.phase === 'FREEZE_TIME' || (cs.phase === 'LIVE' && (cs.buyWindowLeftMs || 0) > 0 && inSpawn));
     }
     const frozen = ['SIDE_SELECT', 'FREEZE_TIME', 'HALFTIME_SWAP'].includes(cs.phase);

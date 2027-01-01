@@ -93,8 +93,10 @@ function shuffle(arr) {
 }
 
 export function spawnRoomPickups(room) {
-  const allowed = getWeaponMode(room.settings.weaponMode).slots;
-  const spots = shuffle(LOOT_SPOTS).slice(0, LOOT_COUNT);
+  const allowed = getWeaponMode(room.settings.weaponMode).slots.filter((s) => s !== 0);
+  if (!allowed.length) { room.pickups = []; return room.pickups; }
+  const count = allowed.length === 1 ? Math.min(6, LOOT_SPOTS.length) : LOOT_COUNT;
+  const spots = shuffle(LOOT_SPOTS).slice(0, count);
   const slotPool = [];
   for (const s of allowed) slotPool.push(s, s);
   while (slotPool.length < spots.length) {
@@ -161,8 +163,8 @@ export function isWeaponAllowed(weaponModeKey, weaponName) {
   return getWeaponMode(weaponModeKey).names.includes(weaponName);
 }
 
-export function getSpawnPoint(modeKey, team, slotIndex = 0, gameType = 'medieval') {
-  if (gameType === 'cs') return getCsSpawnPoint(modeKey, team, slotIndex);
+export function getSpawnPoint(modeKey, team, slotIndex = 0, gameType = 'medieval', csMap = 'dust2') {
+  if (gameType === 'cs') return getCsSpawnPoint(modeKey, team, slotIndex, csMap);
   const mode = getMode(modeKey);
   if (!mode.isTeam) {
     const sp = FFA_SPAWNS[slotIndex % FFA_SPAWNS.length];
@@ -183,7 +185,7 @@ export function resetPlayersForRound(room) {
 
   for (const p of room.players.values()) {
     const idx = isTeam ? (p.team === 'blue' ? blueIdx++ : redIdx++) : ffaIdx++;
-    const sp = getSpawnPoint(room.settings.mode, p.team, idx, room.settings.gameType);
+    const sp = getSpawnPoint(room.settings.mode, p.team, idx, room.settings.gameType, room.settings.csMap);
     p.x = sp.x; p.y = sp.y; p.z = sp.z; p.yaw = sp.yaw; p.pitch = -0.04;
     p.onGround = true; p.hp = 100; p.shield = 0; p.alive = true;
     p.spawnProtectUntil = now + SPAWN_PROTECT_MS;
@@ -346,7 +348,7 @@ export function evaluateMatchProgress(room, now, io, serializeRoomFn = null) {
   let idx = 0;
   for (const p of room.players.values()) {
     if (!p.alive && p.respawnAt > 0 && now >= p.respawnAt) {
-      const sp = getSpawnPoint(room.settings.mode, p.team, idx, room.settings.gameType);
+      const sp = getSpawnPoint(room.settings.mode, p.team, idx, room.settings.gameType, room.settings.csMap);
       p.x = sp.x; p.y = sp.y; p.z = sp.z; p.yaw = sp.yaw; p.pitch = -0.04;
       p.hp = 100; p.shield = 0; p.alive = true; p.respawnAt = 0; p.stunUntil = 0; p.parryUntil = 0;
       p.spawnProtectUntil = now + SPAWN_PROTECT_MS;

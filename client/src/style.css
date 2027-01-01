@@ -383,9 +383,25 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 #hud.in-showcase #cs-ammo-card, #hud.in-showcase #cs-weapon-bar, #hud.in-freezecam #cs-ammo-card, #hud.in-freezecam #cs-weapon-bar { display: none !important; }
 .weapon-slot.cs-slot.empty { opacity: 0.35; }
 #hud.scoped #crosshair { opacity: 0 !important; }
+#hud.cs-mode .stamina-card { display: none; }
+#hud.cs-mode #cs-money-pill { bottom: 122px; }
 #cs-scope {
-  position: fixed; inset: 0; pointer-events: none; z-index: 24;
-  background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0%, rgba(0,0,0,0) min(41vh, 41vw), rgba(0,0,0,0.98) min(42vh, 42vw), #000 100%);
+  position: fixed; inset: 0; pointer-events: none; z-index: 24; overflow: hidden;
+  --scope-x: 0px; --scope-y: 0px; --scope-blur: 0px;
+}
+.cs-scope-rig {
+  position: absolute; inset: -72px;
+  transform: translate3d(var(--scope-x), var(--scope-y), 0);
+  will-change: transform;
+}
+.cs-scope-aperture {
+  position: absolute; inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0%, rgba(0,0,0,0) min(41vh, 41vw), rgba(0,0,0,0.98) min(42.2vh, 42.2vw), #000 100%);
+  filter: blur(calc(var(--scope-blur) * 0.45));
+}
+.cs-scope-reticle {
+  position: absolute; inset: 0;
+  filter: blur(var(--scope-blur));
 }
 .cs-scope-h { position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: rgba(10, 12, 16, 0.96); }
 .cs-scope-v { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: rgba(10, 12, 16, 0.96); }

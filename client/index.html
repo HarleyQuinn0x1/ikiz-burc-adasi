@@ -76,12 +76,17 @@
 
       <div id="cs-flash-overlay" aria-hidden="true"></div>
       <div id="cs-scope" class="hidden" aria-hidden="true">
-        <div class="cs-scope-h"></div>
-        <div class="cs-scope-v"></div>
-        <div class="cs-scope-tick cs-t-l1"></div><div class="cs-scope-tick cs-t-l2"></div>
-        <div class="cs-scope-tick cs-t-r1"></div><div class="cs-scope-tick cs-t-r2"></div>
-        <div class="cs-scope-tick cs-t-u1"></div><div class="cs-scope-tick cs-t-d1"></div>
-        <div class="cs-scope-dot"></div>
+        <div class="cs-scope-rig">
+          <div class="cs-scope-aperture"></div>
+          <div class="cs-scope-reticle">
+            <div class="cs-scope-h"></div>
+            <div class="cs-scope-v"></div>
+            <div class="cs-scope-tick cs-t-l1"></div><div class="cs-scope-tick cs-t-l2"></div>
+            <div class="cs-scope-tick cs-t-r1"></div><div class="cs-scope-tick cs-t-r2"></div>
+            <div class="cs-scope-tick cs-t-u1"></div><div class="cs-scope-tick cs-t-d1"></div>
+            <div class="cs-scope-dot"></div>
+          </div>
+        </div>
       </div>
 
       <div id="gadget-bar">
@@ -138,7 +143,7 @@
         <p class="subtitle">Jandarma Asayiş vs TSK Kara Kuvvetleri</p>
         <div class="game-switcher">
           <button id="game-tab-medieval" class="game-tab active" type="button">⚔️ 101 Wars</button>
-          <button id="game-tab-cs" class="game-tab" type="button">🔫 101 CS (Yıkık Şehir Adası)</button>
+          <button id="game-tab-cs" class="game-tab" type="button">🔫 101 CS</button>
         </div>
         <div id="conn-badge" class="conn-badge offline">Sunucuya bağlanılıyor...</div>
 
@@ -152,6 +157,11 @@
             <select id="solo-bridge">
               <option value="false">Çöken Köprü: Kapalı</option>
               <option value="true">Çöken Köprü: Açık (Fall Guys!)</option>
+            </select>
+            <select id="solo-cs-map" class="hidden">
+              <option value="dust2">Dust 2 (1:1)</option>
+              <option value="crossfire">Half-Life Crossfire (1:1)</option>
+              <option value="city">Yıkık Şehir Adası</option>
             </select>
             <button id="btn-open-settings-entry" class="btn-slate btn-sm" type="button">🎯 Ayarlar & Nişangâh</button>
           </div>
@@ -187,7 +197,7 @@
             <span>Oyun</span>
             <select id="setting-game">
               <option value="medieval">101 Wars</option>
-              <option value="cs">101 CS (Yıkık Şehir Adası)</option>
+              <option value="cs">101 CS</option>
             </select>
           </label>
           <label>
@@ -209,6 +219,14 @@
             <select id="setting-bridge">
               <option value="false">Kapalı</option>
               <option value="true">Açık (Fall Guys!)</option>
+            </select>
+          </label>
+          <label style="display:none">
+            <span>CS Haritası</span>
+            <select id="setting-cs-map">
+              <option value="dust2">Dust 2</option>
+              <option value="crossfire">Crossfire</option>
+              <option value="city">Yıkık Şehir</option>
             </select>
           </label>
           <label>
@@ -280,7 +298,8 @@
         <div class="controls-grid">
           <div class="control-item"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Hareket</span></div>
           <div class="control-item"><kbd>SPACE</kbd><span>Zıpla</span></div>
-          <div class="control-item"><kbd>SHIFT</kbd><span>Koş</span></div>
+          <div class="control-item"><kbd>SHIFT</kbd><span>Yürü (Sessiz)</span></div>
+          <div class="control-item"><kbd>CTRL</kbd><span>Eğil</span></div>
           <div class="control-item"><kbd>1-4</kbd><span>Silah</span></div>
           <div class="control-item"><kbd>E</kbd><span>Top / Tomruk</span></div>
           <div class="control-item"><kbd>Q</kbd><span>Sis Çömleği</span></div>
@@ -413,6 +432,14 @@
             <div class="slider-group">
               <label><span>Görüş Açısı (FOV)</span><strong id="set-fov-val">75°</strong></label>
               <input id="set-fov" type="range" min="65" max="100" step="1" value="75" />
+            </div>
+            <div class="slider-group">
+              <label><span>Grafik Kalitesi</span></label>
+              <select id="set-quality">
+                <option value="high">Yüksek (Detaylı + Gölge)</option>
+                <option value="medium">Orta (Dengeli FPS)</option>
+                <option value="low">Performans (Maks. FPS)</option>
+              </select>
             </div>
             <div class="settings-sec-title" style="margin-top:8px">⚡ HAZIR NİŞANGÂHLAR</div>
             <div class="ch-presets">

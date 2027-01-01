@@ -107,7 +107,7 @@ export function createArena() {
     addBox(-30, 30, -4.52, -4.4, -41.5, 41.5, mats.foam, { collide: false, castShadow: false, receiveShadow: false });
     for (const s of [-1, 1]) {
       addBox(-24, 24, -5.0, -0.35, 9 * s, 36 * s, mats.cliff, { castShadow: false });
-      addBox(-24, 24, -0.35, 0, 9 * s, 36 * s, mats.grass, { castShadow: false });
+      addBox(-24, 24, -0.35, 0, 9 * s, 36 * s, mats.grass, { castShadow: false, material: 'grass' });
       addBox(-25.8, 25.8, -4.45, -3.45, 36 * s, 38.4 * s, mats.sand, { collide: false, castShadow: false });
       addBox(-25.8, -24, -4.45, -3.3, 9 * s, 36 * s, mats.sand, { collide: false, castShadow: false });
       addBox(24, 25.8, -4.45, -3.3, 9 * s, 36 * s, mats.sand, { collide: false, castShadow: false });
@@ -268,7 +268,8 @@ export function createArena() {
   }
   function spawnSoloPickups() {
     const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const spots = shuffle(LOOT_SPOTS.slice()), slots = shuffle([0, 0, 1, 1, 2, 2, 3, 3, Math.floor(Math.random() * 4), Math.floor(Math.random() * 4)]);
+    const pool = [1, 2, 3];
+    const spots = shuffle(LOOT_SPOTS.slice()), slots = shuffle([1, 1, 1, 2, 2, 2, 3, 3, 3, pool[Math.floor(Math.random() * 3)]]);
     setPickups(slots.map((slot, i) => ({ id: i, slot, x: spots[i][0], y: spots[i][1], z: spots[i][2], active: true })));
   }
   const spawnSoloHearts = () => setHearts(HEART_SPOTS.map(([x, y, z], i) => ({ id: `ht_${i}`, x, y, z, active: true })));

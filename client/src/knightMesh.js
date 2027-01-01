@@ -127,57 +127,58 @@ export function buildKnightMesh(parentScene, _hexColor, team, cosmetics = {}) {
   const bodyMat = isJAsayis ? shared.jNavy : isJCol ? shared.dBase : isKHarici ? shared.hJacket : shared.tOlive;
   const legMat = isJAsayis ? shared.jNavy : isJCol ? shared.dBase : isKHarici ? shared.hPants : shared.tOlive;
 
+  const upperGroup = new THREE.Group(); root.add(upperGroup);
   const leftLeg = new THREE.Group(); leftLeg.position.set(-0.16, 0.72, 0); root.add(leftLeg); part(leftLeg, G.leg, legMat, 0, -0.36, 0);
   const rightLeg = new THREE.Group(); rightLeg.position.set(0.16, 0.72, 0); root.add(rightLeg); part(rightLeg, G.leg, legMat, 0, -0.36, 0);
-  part(root, G.torso, bodyMat, 0, 1.06, 0);
+  part(upperGroup, G.torso, bodyMat, 0, 1.06, 0);
 
-  const leftArmPivot = new THREE.Group(); leftArmPivot.position.set(-0.42, 1.28, 0); root.add(leftArmPivot);
+  const leftArmPivot = new THREE.Group(); leftArmPivot.position.set(-0.42, 1.28, 0); upperGroup.add(leftArmPivot);
   part(leftArmPivot, G.armL, bodyMat, 0, -0.2, -0.02);
-  const armPivot = new THREE.Group(); armPivot.position.set(0.42, 1.28, 0); root.add(armPivot);
+  const armPivot = new THREE.Group(); armPivot.position.set(0.42, 1.28, 0); upperGroup.add(armPivot);
   part(armPivot, G.armR, bodyMat, 0, -0.22, -0.08, 0.45, 0, 0);
 
   // Head
-  part(root, G.head, bodyMat, 0, 1.62, 0);
-  dPart(root, G.visor, shared.visor, 0, 1.63, -0.19);
+  part(upperGroup, G.head, bodyMat, 0, 1.62, 0);
+  dPart(upperGroup, G.visor, shared.visor, 0, 1.63, -0.19);
   let defaultTopper = null;
 
   if (isJAsayis) {
-    dPart(root, G.vest, shared.jVest, 0, 1.08, 0); dPart(root, G.collar, shared.crimson, 0, 1.38, 0);
-    dPart(root, G.badge, shared.steel, -0.16, 1.18, -0.22);
+    dPart(upperGroup, G.vest, shared.jVest, 0, 1.08, 0); dPart(upperGroup, G.collar, shared.crimson, 0, 1.38, 0);
+    dPart(upperGroup, G.badge, shared.steel, -0.16, 1.18, -0.22);
     dPart(leftArmPivot, G.pad, shared.jBlue, 0, 0.07, -0.02); dPart(armPivot, G.pad, shared.jBlue, 0, 0.07, -0.02);
     dPart(leftArmPivot, G.band, shared.crimson, 0, -0.16, -0.02); dPart(armPivot, G.band, shared.crimson, 0, -0.12, -0.04, 0.45, 0, 0);
     part(leftArmPivot, G.shield, shared.jBlue, -0.1, -0.26, -0.12);
-    defaultTopper = dPart(root, G.beret, shared.jBlue, 0.03, 1.84, 0, 0, 0, -0.14);
+    defaultTopper = dPart(upperGroup, G.beret, shared.jBlue, 0.03, 1.84, 0, 0, 0, -0.14);
   } else if (isJCol) {
-    dPart(root, G.vest, shared.dCoyote, 0, 1.08, 0); dPart(root, G.collar, shared.crimson, 0, 1.38, 0);
-    dPart(root, G.camoA, shared.dLight, -0.15, 1.18, -0.02); dPart(root, G.camoA, shared.dBrown, 0.16, 0.92, 0.02);
+    dPart(upperGroup, G.vest, shared.dCoyote, 0, 1.08, 0); dPart(upperGroup, G.collar, shared.crimson, 0, 1.38, 0);
+    dPart(upperGroup, G.camoA, shared.dLight, -0.15, 1.18, -0.02); dPart(upperGroup, G.camoA, shared.dBrown, 0.16, 0.92, 0.02);
     dPart(leftLeg, G.camoB, shared.dLight, -0.02, -0.22, 0); dPart(leftLeg, G.camoC, shared.dBrown, 0.02, -0.5, 0);
     dPart(rightLeg, G.camoB, shared.dBrown, 0.02, -0.26, 0); dPart(rightLeg, G.camoC, shared.dLight, -0.02, -0.52, 0);
     dPart(leftArmPivot, G.camoC, shared.dBrown, 0, -0.32, -0.02); dPart(armPivot, G.camoC, shared.dLight, 0, -0.34, -0.12, 0.45, 0, 0);
     dPart(leftArmPivot, G.band, shared.jBlue, 0, -0.06, -0.02);
     part(leftArmPivot, G.shield, shared.dCoyote, -0.1, -0.26, -0.12);
   } else if (isKHarici) {
-    dPart(root, G.shirtV, shared.hShirt, 0, 1.24, -0.17);
-    dPart(root, G.tie, shared.hTie, 0, 1.22, -0.195);
-    dPart(root, G.lapel, shared.hJacket, -0.14, 1.22, -0.18, 0, 0, -0.2);
-    dPart(root, G.lapel, shared.hJacket, 0.14, 1.22, -0.18, 0, 0, 0.2);
-    dPart(root, G.belt, shared.hTie, 0, 0.88, 0); dPart(root, G.buckle, shared.gold, 0, 0.88, -0.2);
-    dPart(root, G.ribbon, shared.hRibbonR, -0.16, 1.2, -0.19); dPart(root, G.ribbon, shared.hRibbonB, -0.16, 1.13, -0.19);
+    dPart(upperGroup, G.shirtV, shared.hShirt, 0, 1.24, -0.17);
+    dPart(upperGroup, G.tie, shared.hTie, 0, 1.22, -0.195);
+    dPart(upperGroup, G.lapel, shared.hJacket, -0.14, 1.22, -0.18, 0, 0, -0.2);
+    dPart(upperGroup, G.lapel, shared.hJacket, 0.14, 1.22, -0.18, 0, 0, 0.2);
+    dPart(upperGroup, G.belt, shared.hTie, 0, 0.88, 0); dPart(upperGroup, G.buckle, shared.gold, 0, 0.88, -0.2);
+    dPart(upperGroup, G.ribbon, shared.hRibbonR, -0.16, 1.2, -0.19); dPart(upperGroup, G.ribbon, shared.hRibbonB, -0.16, 1.13, -0.19);
     dPart(leftArmPivot, G.pad, shared.gold, 0, 0.06, -0.02); dPart(armPivot, G.pad, shared.gold, 0, 0.06, -0.02);
     part(leftArmPivot, G.shield, shared.hPants, -0.1, -0.26, -0.12);
   } else if (isKKamuflaj) {
-    dPart(root, G.vest, shared.tVest, 0, 1.08, 0);
-    dPart(root, G.camoA, shared.tDark, -0.14, 1.16, -0.02); dPart(root, G.camoA, shared.tTan, 0.16, 0.92, 0.02); dPart(root, G.camoA, shared.tBrown, 0.12, 1.24, 0.01);
+    dPart(upperGroup, G.vest, shared.tVest, 0, 1.08, 0);
+    dPart(upperGroup, G.camoA, shared.tDark, -0.14, 1.16, -0.02); dPart(upperGroup, G.camoA, shared.tTan, 0.16, 0.92, 0.02); dPart(upperGroup, G.camoA, shared.tBrown, 0.12, 1.24, 0.01);
     dPart(leftLeg, G.camoB, shared.tDark, -0.02, -0.24, 0); dPart(leftLeg, G.camoC, shared.tTan, 0.02, -0.52, 0);
     dPart(rightLeg, G.camoB, shared.tBrown, 0.02, -0.28, 0); dPart(rightLeg, G.camoC, shared.tDark, -0.02, -0.54, 0);
     dPart(leftArmPivot, G.camoC, shared.tBrown, 0, -0.32, -0.02); dPart(armPivot, G.camoC, shared.tDark, 0, -0.34, -0.12, 0.45, 0, 0);
     dPart(leftArmPivot, G.band, shared.crimson, 0, -0.06, -0.02);
     part(leftArmPivot, G.shield, shared.tDark, -0.1, -0.26, -0.12);
-    defaultTopper = dPart(root, G.beret, shared.tBand, 0, 1.84, 0);
+    defaultTopper = dPart(upperGroup, G.beret, shared.tBand, 0, 1.84, 0);
   }
 
   // 6 Military Headgear options (non-shadow-casting micro-details)
-  const hatRoot = new THREE.Group(); hatRoot.position.set(0, 1.81, 0); root.add(hatRoot);
+  const hatRoot = new THREE.Group(); hatRoot.position.set(0, 1.81, 0); upperGroup.add(hatRoot);
   const hSubay = new THREE.Group(); hatRoot.add(hSubay);
   dPart(hSubay, G.kepBand, shared.capBlack, 0, 0.03, 0);
   dPart(hSubay, G.kepCrown, isJAsayis ? shared.jNavy : shared.hJacket, 0, 0.12, 0.01, -0.06, 0, 0);
@@ -212,7 +213,7 @@ export function buildKnightMesh(parentScene, _hexColor, team, cosmetics = {}) {
   };
 
   // FFA Bounty Golden Crown
-  const crownGroup = new THREE.Group(); crownGroup.position.set(0, 2.22, 0); crownGroup.visible = false; root.add(crownGroup);
+  const crownGroup = new THREE.Group(); crownGroup.position.set(0, 2.22, 0); crownGroup.visible = false; upperGroup.add(crownGroup);
   dPart(crownGroup, G.crownBand, shared.crownGold, 0, 0, 0);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
@@ -280,9 +281,9 @@ export function buildKnightMesh(parentScene, _hexColor, team, cosmetics = {}) {
     for (let i = 0; i < csWeapons.length; i++) csWeapons[i].visible = isCs && i === csIdx;
   }
 
-  const stunRing = dPart(root, G.stun, shared.stunGold, 0, 2.08, 0); stunRing.visible = false;
-  const burnFlame = new THREE.Mesh(G.burnCone, shared.flameMat); burnFlame.position.set(0, 1.35, 0); burnFlame.visible = false; root.add(burnFlame);
-  const backFlag = new THREE.Group(); backFlag.position.set(0, 1.25, 0.28); backFlag.visible = false; root.add(backFlag);
+  const stunRing = dPart(upperGroup, G.stun, shared.stunGold, 0, 2.08, 0); stunRing.visible = false;
+  const burnFlame = new THREE.Mesh(G.burnCone, shared.flameMat); burnFlame.position.set(0, 1.35, 0); burnFlame.visible = false; upperGroup.add(burnFlame);
+  const backFlag = new THREE.Group(); backFlag.position.set(0, 1.25, 0.28); backFlag.visible = false; upperGroup.add(backFlag);
   dPart(backFlag, G.flagPole, shared.gold, 0, 0.85, 0);
   const backFlagCloth = dPart(backFlag, G.flagCloth, shared.flagBlue, 0, 1.5, 0.42);
   const hornMesh = dPart(armPivot, G.horn, shared.gold, 0, -0.38, -0.32, Math.PI * 0.35, 0, 0); hornMesh.visible = false;
@@ -290,10 +291,18 @@ export function buildKnightMesh(parentScene, _hexColor, team, cosmetics = {}) {
   const hitBox = new THREE.Mesh(G.hitBox, hitBoxMat); hitBox.position.set(0, 0.96, 0);
   hitBox.castShadow = false; hitBox.receiveShadow = false; hitBox.visible = false; root.add(hitBox);
 
+  function setCrouching(t = 0) {
+    const c = Math.max(0, Math.min(1, t));
+    upperGroup.position.y = -0.44 * c;
+    leftLeg.scale.y = 1 - 0.36 * c; rightLeg.scale.y = 1 - 0.36 * c;
+    leftLeg.position.y = 0.72 - 0.26 * c; rightLeg.position.y = 0.72 - 0.26 * c;
+    hitBox.scale.y = 1 - 0.32 * c; hitBox.position.y = 0.96 - 0.30 * c;
+  }
+
   return {
-    root, leftLeg, rightLeg, leftArmPivot, armPivot, hitBox, hitBoxMat,
+    root, upperGroup, leftLeg, rightLeg, leftArmPivot, armPivot, hitBox, hitBoxMat,
     stunRing, burnFlame, backFlag, backFlagCloth, hornMesh, crownGroup,
-    heldWeapons, setHeldWeapon, applyCosmetics,
+    heldWeapons, setHeldWeapon, applyCosmetics, setCrouching,
     setBackFlag: (ft) => {
       backFlag.visible = ft === 'blue' || ft === 'red';
       if (backFlag.visible) backFlagCloth.material = ft === 'blue' ? shared.flagBlue : shared.flagRed;

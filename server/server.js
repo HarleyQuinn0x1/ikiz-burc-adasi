@@ -26,7 +26,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-31-v22';
+const MAP_VERSION = '2026-12-31-v24';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 
@@ -59,7 +59,7 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
   io.on('connection', (socket) => {
     socket.emit('server:version', { version: MAP_VERSION });
     socket.on('room:create', (payload, ack) => {
-      const room = createRoom(socket.id, payload?.nickname, payload?.code, payload?.gameType);
+      const room = createRoom(socket.id, payload?.nickname, payload?.code, payload?.gameType, payload?.csMap);
       socket.join(room.code);
       ack?.({ ok: true, room: serializeRoom(room) });
       broadcastRoom(room);
@@ -170,6 +170,9 @@ export function createGameServer(port = Number(process.env.PORT) || 3001) {
       }
       p.swinging = Boolean(state?.swinging);
       p.parrying = Boolean(state?.parrying);
+      p.crouching = Boolean(state?.crouching);
+      p.walking = Boolean(state?.walking);
+      if (typeof state?.onGround === 'boolean') p.onGround = state.onGround;
       if (p.y < KILL_Y) {
         handlePitFall(room, p, Date.now(), io);
       }

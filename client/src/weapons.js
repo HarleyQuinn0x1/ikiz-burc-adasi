@@ -148,7 +148,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
       if (!crossbowLoaded || attackCooldown > 0) return;
       crossbowLoaded = false; crossbowReloadTimer = CROSSBOW_RELOAD_TIME; reloadTickStage = 0;
       attackCooldown = 0.25; swingAnimDuration = 0.22; swingAnimTimer = 0.22;
-      launchProj('crossbow', 78, 50, 1, false);
+      launchProj('crossbow', 78, 75, 1, false);
       audio?.playCrossbowFire(); player.addShake?.(0.24, 0.15);
     }
   }
@@ -218,7 +218,7 @@ export function createWeapons(scene, camera, arena, player, ui, audio, gadgets, 
           ballistics.spawnSparks(hit.point, 7, false); m.isSpear ? audio?.playSpearHit?.() : audio?.playMetalClang(0.8);
         }
       } else {
-        const hs = !m.isBat && hit.point.y >= hit.dummy.position.y + 1.38, dmg = m.isBat ? 15 : hs ? Math.round(m.damage * 1.45) : m.damage;
+        const hs = !m.isBat && hit.point.y >= hit.dummy.position.y + (hit.dummy.crouching ? 0.92 : 1.38), dmg = m.isBat ? 15 : hs ? Math.round(m.damage * 1.45) : m.damage;
         const fLen = Math.hypot(ray.forward.x, ray.forward.z) || 1, kb = { x: (ray.forward.x / fLen) * m.kbH, y: m.kbY, z: (ray.forward.z / fLen) * m.kbH };
         const killed = arena.damageDummy(hit.dummy, dmg, kb);
         if (m.isBat) {

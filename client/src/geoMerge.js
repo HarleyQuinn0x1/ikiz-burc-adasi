@@ -28,6 +28,8 @@ export function mergeStaticGroup(staticGroup, targetParent) {
     const mesh = new THREE.Mesh(merged, b.mat);
     mesh.castShadow = b.castShadow;
     mesh.receiveShadow = b.receiveShadow;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
     targetParent.add(mesh);
     mergedMeshes.push(mesh);
   }

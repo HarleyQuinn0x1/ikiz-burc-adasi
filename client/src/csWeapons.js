@@ -11,6 +11,7 @@ const GUN_SPECS = {
 };
 const NADE_NAMES = { 5: 'El Bombası', 6: 'Flashbang', 7: 'Smoke' };
 const NADE_KEYS = { 5: 'he', 6: 'flash', 7: 'smoke' };
+const SLOT_MOBILITY = { 0: [1.0, false], 1: [0.96, false], 2: [0.92, false], 3: [0.86, false], 4: [0.58, true], 5: [1.0, false], 6: [1.0, false], 7: [1.0, false] };
 
 /** 8-slot CS weapons controller: Knife, Pistol, SMG, AK-47 Rifle, AWP (Redmatch 2 scope) & bouncing grenades. */
 export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAudio, csGrenades, showcase) {
@@ -53,6 +54,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
   let ownedSlots = new Set([0]), scoped = false, fireCd = 0, boltTimer = 0, reloadTimer = 0;
   let recoil = 0, muzzleTimer = 0, sway = 0, firingHeld = false, knifeAnim = 0;
   let equipAnim = 0, inspectTimer = 0;
+  let scopeBobPhase = 0, scopeBlur = 0, scopeOffX = 0, scopeOffY = 0;
   const INSPECT_DUR = 1.9;
   const triggerInspect = () => {
     if (!enabled || blocked || scoped || reloadTimer > 0 || knifeAnim > 0) return;
@@ -71,12 +73,21 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     if (projVec.z >= -1 && projVec.z <= 1) ui.spawnDamageNumber((projVec.x * 0.5 + 0.5) * window.innerWidth, (-projVec.y * 0.5 + 0.5) * window.innerHeight, dmg, crit ? 'crit' : 'normal');
   };
 
+  function syncMobility() {
+    if (!enabled) { player.setWeaponMobility?.(1.0, false); return; }
+    if (activeSlot === 4 && scoped) { player.setWeaponMobility?.(0.36, true); return; }
+    const [mul, fw] = SLOT_MOBILITY[activeSlot] || [1.0, false];
+    player.setWeaponMobility?.(mul, fw);
+  }
+
   function setScoped(on) {
     const next = Boolean(on && enabled && !blocked && activeSlot === 4 && reloadTimer <= 0 && fireCd <= 0.15);
     if (next === scoped) return;
     scoped = next;
+    scopeBobPhase = 0; scopeBlur = 0; scopeOffX = 0; scopeOffY = 0;
     player.setFovOffset?.(scoped ? (22 - (player.getBaseFov?.() || 75)) : 0);
     player.setScopeSensMul?.(scoped ? 0.42 : 1.0);
+    syncMobility();
     ui?.setCsScope?.(scoped);
     csAudio?.playScopeToggle?.(scoped);
     applyVis();
@@ -85,6 +96,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
   function applyVis() {
     vmRoot.visible = enabled && !scoped;
     for (let i = 0; i < 8; i++) viewmodels[i].visible = enabled && !scoped && i === activeSlot;
+    syncMobility();
     syncHud();
   }
 
@@ -151,7 +163,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     const hit = checkMeleeHit(origin, forward, 3.7, 0.78, csArena, targets);
     if (!hit) return;
     if (hit.type !== 'dummy') { spawnCsSparks(hit.point, 5, hit.type === 'wood'); return; }
-    const headshot = hit.point.y >= hit.dummy.position.y + 1.38;
+    const headshot = hit.point.y >= hit.dummy.position.y + (hit.dummy.crouching ? 0.92 : 1.38);
     spawnCsSparks(hit.point, headshot ? 10 : 6, false);
     if (hit.dummy.isRemote) {
       net.sendCsKnife({ targetId: hit.dummy.id, heavy, headshot, point: hit.point, dir: forward });
@@ -168,10 +180,15 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     const spec = GUN_SPECS[slot];
     if (!spec) return 0;
     const hSpd = Math.hypot(player.state.velocity.x, player.state.velocity.z);
-    const moveRatio = Math.max(0, Math.min(1.45, (hSpd - 0.6) / 6.6));
+    const crouchMul = player.state.crouching ? 0.65 : 1.0;
     const airPenalty = player.state.onGround ? 0 : spec.airSpread;
+    if (slot === 4 && isScoped) {
+      const scopeMove = hSpd > 0.25 ? Math.min(1.5, (hSpd - 0.22) / 2.2) * 0.088 : 0;
+      return (spec.spread + scopeMove + airPenalty + recoil * spec.recoilSpread) * crouchMul;
+    }
+    const moveRatio = Math.max(0, Math.min(1.45, (hSpd - 0.6) / 6.6));
     const base = (slot === 4 && !isScoped) ? spec.noscopeSpread : spec.spread;
-    return base + moveRatio * spec.moveSpread + airPenalty + recoil * spec.recoilSpread;
+    return (base + moveRatio * spec.moveSpread + airPenalty + recoil * spec.recoilSpread) * crouchMul;
   }
 
   function fireGun() {
@@ -206,7 +223,7 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
 
     let targetId = null, headshot = false;
     if (hit?.type === 'dummy') {
-      headshot = hit.point.y >= hit.dummy.position.y + 1.38;
+      headshot = hit.point.y >= hit.dummy.position.y + (hit.dummy.crouching ? 0.92 : 1.38);
       spawnCsSparks(hit.point, headshot ? 10 : 6, false);
       if (hit.dummy.isRemote) targetId = hit.dummy.id;
       else {
@@ -278,8 +295,26 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     ui?.setCrosshairSpread?.(chPx, true);
 
     const spd = Math.hypot(player.state.velocity.x, player.state.velocity.z);
-    sway += dt * (spd > 0.5 ? 8.5 : 1.7);
     const ms = player.getWeaponSway?.() || { x: 0, y: 0, landDip: 0 };
+    if (scoped) {
+      const onG = Boolean(player.state.onGround);
+      const moveK = onG ? Math.max(0, Math.min(1.35, (spd - 0.22) / 2.2)) : 0;
+      const targetBlur = !onG ? 7.5 : moveK > 0.01 ? moveK * 5.2 : 0;
+      scopeBlur += (targetBlur - scopeBlur) * Math.min(1, dt * (targetBlur < scopeBlur ? 18 : 14));
+      if (scopeBlur < 0.08 && targetBlur === 0) scopeBlur = 0;
+      if (onG && spd > 0.25) scopeBobPhase += dt * (4.8 + spd * 1.15);
+      else if (moveK === 0) scopeBobPhase = 0;
+      const targetY = (onG ? Math.sin(scopeBobPhase * 2) * 12.5 * moveK : 14) + ms.landDip * 140;
+      const targetX = onG ? Math.cos(scopeBobPhase) * 5.5 * moveK : 0;
+      scopeOffX += (targetX - scopeOffX) * Math.min(1, dt * 14);
+      scopeOffY += (targetY - scopeOffY) * Math.min(1, dt * 14);
+      if (Math.abs(scopeOffX) < 0.15 && targetX === 0) scopeOffX = 0;
+      if (Math.abs(scopeOffY) < 0.15 && targetY === 0) scopeOffY = 0;
+      ui?.updateCsScopeMotion?.(scopeOffX, scopeOffY, scopeBlur);
+    } else {
+      scopeBlur = 0; scopeOffX = 0; scopeOffY = 0;
+    }
+    sway += dt * (spd > 0.5 ? 8.5 : 1.7);
     const sx = Math.sin(sway) * (spd > 0.5 ? 0.013 : 0.003) + ms.x;
     const sy = Math.cos(sway * 2) * (spd > 0.5 ? 0.009 : 0.002) + ms.y - ms.landDip;
     const eqT = equipAnim / 0.2, eqDip = eqT * eqT * eqT * -0.22;
@@ -333,7 +368,11 @@ export function createCsWeapons(scene, camera, csArena, player, ui, audio, csAud
     setEnabled: (v) => {
       enabled = Boolean(v);
       blocked = false; fireCd = 0; knifeAnim = 0; firingHeld = false; inspectTimer = 0;
-      if (!enabled) { setScoped(false); ui?.setCrosshairSpread?.(4, true); }
+      if (!enabled) {
+        scoped = false; scopeBobPhase = 0; scopeBlur = 0; scopeOffX = 0; scopeOffY = 0;
+        player.setFovOffset?.(0); player.setScopeSensMul?.(1.0); player.setWeaponMobility?.(1.0, false);
+        ui?.setCsScope?.(false); ui?.setCrosshairSpread?.(4, true);
+      }
       applyVis();
     },
     setCombatBlocked: (v) => { blocked = Boolean(v); if (blocked) { setScoped(false); firingHeld = false; } },

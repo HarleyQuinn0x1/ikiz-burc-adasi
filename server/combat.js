@@ -106,7 +106,8 @@ export function handleMeleeAttack(room, attacker, payload, now, io) {
     io.to(room.code).emit('combat:parry', { attackerId: attacker.id, defenderId: victim.id, point: clashPoint });
     return { ok: true, parried: true };
   }
-  const headshot = !isBat && Boolean(payload?.point && payload.point.y >= victim.y + 1.38);
+  const headOff = victim.crouching ? 0.92 : 1.38;
+  const headshot = !isBat && Boolean(payload?.point && payload.point.y >= victim.y + headOff);
   const base = isBat ? 15 : weapon === 'spear' ? 30 : 35;
   const damage = isBat ? 15 : headshot ? Math.round(base * 1.45) : base;
   const dir = payload?.dir || {}, dx = victim.x - attacker.x, dz = victim.z - attacker.z, dLen = Math.hypot(dx, dz) || 1;
@@ -167,9 +168,10 @@ export function handleProjectileHit(room, attacker, payload, now, io) {
     io.to(room.code).emit('combat:deflect', { attackerId: attacker.id, defenderId: victim.id, weapon, perfect, point: pt, origin: pt, vel: reflectVel, flaming: Boolean(payload?.flaming) });
     return { ok: true, deflected: true, perfect };
   }
-  const headshot = Boolean(payload?.point && payload.point.y >= victim.y + 1.38);
+  const headOff = victim.crouching ? 0.92 : 1.38;
+  const headshot = Boolean(payload?.point && payload.point.y >= victim.y + headOff);
   let damage;
-  if (weapon === 'crossbow') damage = headshot ? 74 : 50;
+  if (weapon === 'crossbow') damage = headshot ? 110 : 75;
   else if (weapon === 'javelin') damage = 90;
   else { const base = Math.round(20 + 35 * charge); damage = headshot ? Math.round(base * 1.6) : base; }
   const dir = payload?.dir || {}, dLen = Math.hypot(dir.x || 0, dir.z || 0) || 1;

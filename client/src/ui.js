@@ -36,8 +36,8 @@ export function createUI(callbacks) {
   const screenEntry = $('screen-entry'), screenLobby = $('screen-lobby'), overlayEl = $('overlay'), screenMatchOver = $('screen-match-over');
   const connBadge = $('conn-badge'), nickInput = $('nick-input'), roomCodeInput = $('room-code-input'), entryError = $('entry-error');
   const lobbyCodeEl = $('lobby-code'), lobbyError = $('lobby-error');
-  const settingGame = $('setting-game'), settingMode = $('setting-mode'), settingBridge = $('setting-bridge'), settingFF = $('setting-ff'), settingWeapon = $('setting-weapon');
-  const soloBridgeSel = $('solo-bridge'), tabMed = $('game-tab-medieval'), tabCs = $('game-tab-cs'), csHud = createCsHud();
+  const settingGame = $('setting-game'), settingMode = $('setting-mode'), settingBridge = $('setting-bridge'), settingCsMap = $('setting-cs-map'), settingFF = $('setting-ff'), settingWeapon = $('setting-weapon');
+  const soloBridgeSel = $('solo-bridge'), soloCsMapSel = $('solo-cs-map'), tabMed = $('game-tab-medieval'), tabCs = $('game-tab-cs'), csHud = createCsHud();
   let selectedGame = 'medieval', csVolCb = null;
   const lobbyTeamsEl = $('lobby-teams'), lobbyFfaEl = $('lobby-ffa'), rosterBlue = $('roster-blue'), rosterRed = $('roster-red');
   const btnReady = $('btn-ready'), btnStart = $('btn-start-match'), btnRematch = $('btn-rematch');
@@ -86,20 +86,24 @@ export function createUI(callbacks) {
   const setGameType = (t) => {
     selectedGame = t === 'cs' ? 'cs' : 'medieval'; const isCs = selectedGame === 'cs';
     tabMed?.classList.toggle('active', !isCs); tabCs?.classList.toggle('active', isCs); hudEl?.classList.toggle('cs-mode', isCs);
-    if (soloBridgeSel) soloBridgeSel.style.visibility = isCs ? 'hidden' : 'visible';
+    if (soloBridgeSel) soloBridgeSel.classList.toggle('hidden', isCs);
+    if (soloCsMapSel) soloCsMapSel.classList.toggle('hidden', !isCs);
     if (settingBridge?.parentElement) settingBridge.parentElement.style.display = isCs ? 'none' : '';
+    if (settingCsMap?.parentElement) settingCsMap.parentElement.style.display = isCs ? '' : 'none';
     if (settingGame) settingGame.value = selectedGame;
     const opts = settingWeapon?.options;
     if (opts?.length >= 3) { opts[1].text = isCs ? 'Sadece AWP' : 'Sadece Yakın Dövüş'; opts[2].text = isCs ? 'Sadece Tabanca' : 'Sadece Ok-Arbalet'; }
   };
   tabMed?.addEventListener('click', () => { setGameType('medieval'); callbacks.onSelectGame?.('medieval'); });
-  tabCs?.addEventListener('click', () => { setGameType('cs'); callbacks.onSelectGame?.('cs'); });
-  $('btn-solo').addEventListener('click', () => { setScreen('playing'); matchHudEl.classList.add('hidden'); callbacks.onSoloStart?.(soloBridgeSel?.value === 'true', selectedGame); });
+  tabCs?.addEventListener('click', () => { setGameType('cs'); callbacks.onSelectGame?.('cs', soloCsMapSel?.value || 'dust2'); });
+  soloCsMapSel?.addEventListener('change', () => { if (selectedGame === 'cs') callbacks.onSelectGame?.('cs', soloCsMapSel.value); });
+  $('btn-solo').addEventListener('click', () => { setScreen('playing'); matchHudEl.classList.add('hidden'); callbacks.onSoloStart?.(soloBridgeSel?.value === 'true', selectedGame, soloCsMapSel?.value || 'dust2'); });
   $('btn-copy-code').addEventListener('click', () => navigator.clipboard?.writeText(lobbyCodeEl.textContent).catch(() => {}));
   $('btn-leave-room').addEventListener('click', () => { callbacks.onLeaveRoom?.(); setScreen('entry'); });
   settingGame?.addEventListener('change', () => { setGameType(settingGame.value); callbacks.onUpdateSettings?.({ gameType: settingGame.value }); });
   settingMode.addEventListener('change', () => callbacks.onUpdateSettings?.({ mode: settingMode.value }));
   settingBridge?.addEventListener('change', () => callbacks.onUpdateSettings?.({ crumblingBridge: settingBridge.value === 'true' }));
+  settingCsMap?.addEventListener('change', () => callbacks.onUpdateSettings?.({ csMap: settingCsMap.value }));
   settingFF.addEventListener('change', () => callbacks.onUpdateSettings?.({ friendlyFire: settingFF.value === 'true' }));
   settingWeapon.addEventListener('change', () => callbacks.onUpdateSettings?.({ weaponMode: settingWeapon.value }));
   $('btn-join-blue').addEventListener('click', () => callbacks.onSwitchTeam?.('blue')); $('btn-join-red').addEventListener('click', () => callbacks.onSwitchTeam?.('red'));
@@ -145,8 +149,8 @@ export function createUI(callbacks) {
   }
 
   function triggerShieldGain(amount) {
-    if (shieldCardEl) { shieldCardEl.classList.remove('gained'); void shieldCardEl.offsetWidth; shieldCardEl.classList.add('gained'); if (shieldCardTimer) clearTimeout(shieldCardTimer); shieldCardTimer = window.setTimeout(() => shieldCardEl.classList.remove('gained'), 420); }
-    if (hpDeltaPopEl) { hpDeltaPopEl.textContent = `+${Math.round(amount)}`; hpDeltaPopEl.className = 'heal'; if (hpDeltaTimer) clearTimeout(hpDeltaTimer); hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950); }
+    if (shieldCardEl) { shieldCardEl.classList.remove('gained'); void shieldCardEl.offsetWidth; shieldCardEl.classList.add('gained'); clearTimeout(shieldCardTimer); shieldCardTimer = window.setTimeout(() => shieldCardEl.classList.remove('gained'), 420); }
+    if (hpDeltaPopEl) { hpDeltaPopEl.textContent = `+${Math.round(amount)}`; hpDeltaPopEl.className = 'heal'; clearTimeout(hpDeltaTimer); hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950); }
   }
 
   function setSpawnProtect(active, sec = 0) {
@@ -176,48 +180,32 @@ export function createUI(callbacks) {
   }
 
   function triggerSelfDamage(amount, newHp) {
-    if (dmgVignetteEl) {
-      dmgVignetteEl.classList.add('hit');
-      if (dmgHitTimer) clearTimeout(dmgHitTimer);
-      dmgHitTimer = window.setTimeout(() => dmgVignetteEl.classList.remove('hit'), 260);
-      dmgVignetteEl.classList.toggle('low-hp', newHp > 0 && newHp <= 35);
-    }
-    if (healthCardEl) {
-      healthCardEl.classList.remove('damaged', 'healed');
-      void healthCardEl.offsetWidth;
-      healthCardEl.classList.add('damaged');
-      if (hpCardTimer) clearTimeout(hpCardTimer);
-      hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('damaged'), 280);
-    }
-    if (hpDeltaPopEl) {
-      hpDeltaPopEl.textContent = `-${Math.round(amount)}`;
-      hpDeltaPopEl.className = 'dmg';
-      if (hpDeltaTimer) clearTimeout(hpDeltaTimer);
-      hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 900);
-    }
+    if (dmgVignetteEl) { dmgVignetteEl.classList.add('hit'); clearTimeout(dmgHitTimer); dmgHitTimer = window.setTimeout(() => dmgVignetteEl.classList.remove('hit'), 260); dmgVignetteEl.classList.toggle('low-hp', newHp > 0 && newHp <= 35); }
+    if (healthCardEl) { healthCardEl.classList.remove('damaged', 'healed'); void healthCardEl.offsetWidth; healthCardEl.classList.add('damaged'); clearTimeout(hpCardTimer); hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('damaged'), 280); }
+    if (hpDeltaPopEl) { hpDeltaPopEl.textContent = `-${Math.round(amount)}`; hpDeltaPopEl.className = 'dmg'; clearTimeout(hpDeltaTimer); hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 900); }
   }
-
   function triggerSelfHeal(amount, newHp) {
     if (dmgVignetteEl) dmgVignetteEl.classList.toggle('low-hp', newHp > 0 && newHp <= 35);
-    if (healthCardEl) {
-      healthCardEl.classList.remove('damaged', 'healed');
-      void healthCardEl.offsetWidth;
-      healthCardEl.classList.add('healed');
-      if (hpCardTimer) clearTimeout(hpCardTimer);
-      hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('healed'), 420);
-    }
-    if (hpDeltaPopEl) {
-      hpDeltaPopEl.textContent = `+${Math.round(amount)}`;
-      hpDeltaPopEl.className = 'heal';
-      if (hpDeltaTimer) clearTimeout(hpDeltaTimer);
-      hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950);
-    }
+    if (healthCardEl) { healthCardEl.classList.remove('damaged', 'healed'); void healthCardEl.offsetWidth; healthCardEl.classList.add('healed'); clearTimeout(hpCardTimer); hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('healed'), 420); }
+    if (hpDeltaPopEl) { hpDeltaPopEl.textContent = `+${Math.round(amount)}`; hpDeltaPopEl.className = 'heal'; clearTimeout(hpDeltaTimer); hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950); }
   }
 
+  const isCsModalOpen = () => {
+    const b = $('cs-buy-menu'), s = $('cs-side-select');
+    return Boolean((b && !b.classList.contains('hidden')) || (s && !s.classList.contains('hidden')));
+  };
+  function clearMatchOverlays() {
+    hudEl?.classList.remove('spectating', 'in-freezecam', 'scoped');
+    spectatorBannerEl.classList.remove('visible');
+    freezeCamEl?.classList.add('hidden');
+    csHud.reset();
+  }
   function setPointerLocked(locked) {
     if (activeScreen !== 'playing') return;
-    overlayEl.classList.toggle('hidden', isBotTest ? true : locked);
-    crosshairEl.classList.toggle('visible', isBotTest ? true : locked);
+    if (isBotTest) { overlayEl.classList.add('hidden'); crosshairEl.classList.add('visible'); return; }
+    if (!locked && isCsModalOpen()) { overlayEl.classList.add('hidden'); crosshairEl.classList.remove('visible'); return; }
+    overlayEl.classList.toggle('hidden', locked);
+    crosshairEl.classList.toggle('visible', locked);
   }
 
   function setPauseVisible(visible) {
@@ -237,6 +225,7 @@ export function createUI(callbacks) {
     settingMode.value = room.settings.mode; settingFF.value = String(Boolean(room.settings.friendlyFire));
     settingWeapon.value = room.settings.weaponMode;
     if (settingBridge) { settingBridge.value = String(Boolean(room.settings.crumblingBridge)); settingBridge.disabled = !isHost; }
+    if (settingCsMap) { settingCsMap.value = room.settings.csMap || 'dust2'; settingCsMap.disabled = !isHost; }
     if (settingGame) { settingGame.value = room.settings.gameType || 'medieval'; settingGame.disabled = !isHost; }
     setGameType(room.settings.gameType || 'medieval');
     settingMode.disabled = !isHost; settingFF.disabled = !isHost; settingWeapon.disabled = !isHost;
@@ -253,6 +242,8 @@ export function createUI(callbacks) {
 
   function enterMatchUI(room) {
     killFeedEl.innerHTML = ''; setScreen('playing');
+    hudEl?.classList.remove('spectating', 'in-freezecam', 'scoped', 'in-showcase', 'in-menu');
+    csHud.reset();
     document.activeElement?.blur?.();
     if (isBotTest) { overlayEl.classList.add('hidden'); crosshairEl.classList.add('visible'); }
     else {
@@ -352,10 +343,12 @@ export function createUI(callbacks) {
   return {
     updateFPS, updateVitals, updateShield, triggerShieldGain, setSpawnProtect, setCannonPrompt,
     updateCtfHUD, setSpearCooldown, setDuelMode, setCrownBadge, updateGadgets, showFreezeCam, hideFreezeCam,
-    setGameType, getSelectedGame: () => selectedGame, setCsAudioVolHook: (fn) => { csVolCb = fn; }, setAudioVolume: (v) => csVolCb?.(v),
+    setGameType, getSelectedGame: () => selectedGame, getSelectedCsMap: () => soloCsMapSel?.value || 'dust2', setCsAudioVolHook: (fn) => { csVolCb = fn; }, setAudioVolume: (v) => csVolCb?.(v),
     setCsScope: (on) => csHud.setScope(on, activeScreen === 'playing'),
+    updateCsScopeMotion: (x, y, blur) => csHud.updateScopeMotion(x, y, blur),
     triggerCsFlash: (s) => csHud.triggerFlash(s),
     updateCsHud: (st) => csHud.update(st),
+    clearMatchOverlays,
     setPointerLocked, setPauseVisible, setConnectionStatus,
     getActiveScreen: () => activeScreen, showEntry: () => setScreen('entry'),
     showLobby, enterMatchUI, updateMatchHUD, updateScoreboard, addKillFeed, showMatchOver,

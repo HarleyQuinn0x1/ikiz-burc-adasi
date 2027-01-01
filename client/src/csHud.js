@@ -7,11 +7,29 @@ export function createCsHud() {
   const csSlots = Array.from(document.querySelectorAll('#cs-weapon-bar .cs-slot'));
   const csSlotLabels = csSlots.map((el) => el.querySelector('span'));
   const BASE_LABELS = ['Bıçak', 'Tabanca', 'SMG', 'Tüfek', 'AWP'];
-  let flashFadeTimer = null, lastSig = '';
+  let flashFadeTimer = null, lastSig = '', lastSx = '', lastSy = '', lastSb = '';
+
+  function resetScopeMotion() {
+    if (!csScopeEl) return;
+    if (lastSx !== '0.0px') { lastSx = '0.0px'; csScopeEl.style.setProperty('--scope-x', lastSx); }
+    if (lastSy !== '0.0px') { lastSy = '0.0px'; csScopeEl.style.setProperty('--scope-y', lastSy); }
+    if (lastSb !== '0.0px') { lastSb = '0.0px'; csScopeEl.style.setProperty('--scope-blur', lastSb); }
+  }
+
+  function updateScopeMotion(xPx = 0, yPx = 0, blurPx = 0) {
+    if (!csScopeEl) return;
+    const sx = `${(Math.round(xPx * 2) / 2).toFixed(1)}px`;
+    const sy = `${(Math.round(yPx * 2) / 2).toFixed(1)}px`;
+    const sb = `${(Math.round(Math.max(0, blurPx) * 5) / 5).toFixed(1)}px`;
+    if (sx !== lastSx) { lastSx = sx; csScopeEl.style.setProperty('--scope-x', sx); }
+    if (sy !== lastSy) { lastSy = sy; csScopeEl.style.setProperty('--scope-y', sy); }
+    if (sb !== lastSb) { lastSb = sb; csScopeEl.style.setProperty('--scope-blur', sb); }
+  }
 
   function reset() {
     csScopeEl?.classList.add('hidden');
     hudEl?.classList.remove('scoped');
+    resetScopeMotion();
     if (csFlashEl) csFlashEl.style.opacity = '0';
   }
 
@@ -19,6 +37,7 @@ export function createCsHud() {
     const a = Boolean(on) && isPlaying;
     csScopeEl?.classList.toggle('hidden', !a);
     hudEl?.classList.toggle('scoped', a);
+    if (!a) resetScopeMotion();
   }
 
   function triggerFlash(s) {
@@ -56,5 +75,5 @@ export function createCsHud() {
     }
   }
 
-  return { reset, setScope, triggerFlash, update };
+  return { reset, setScope, updateScopeMotion, triggerFlash, update };
 }

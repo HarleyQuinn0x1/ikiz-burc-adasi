@@ -1,27 +1,8 @@
-export const CS_BLUE_SPAWNS = [
-  { x: -5, y: 0, z: -44, yaw: Math.PI },
-  { x: 0, y: 0, z: -44, yaw: Math.PI },
-  { x: 5, y: 0, z: -44, yaw: Math.PI },
-];
+import { CITY_BLUE_SPAWNS, CITY_RED_SPAWNS, CITY_FFA_SPAWNS, getCsMapSpawn } from './csMaps.js';
 
-export const CS_RED_SPAWNS = [
-  { x: -5, y: 1.4, z: 44, yaw: 0 },
-  { x: 0, y: 1.4, z: 44, yaw: 0 },
-  { x: 5, y: 1.4, z: 44, yaw: 0 },
-];
-
-export const CS_FFA_SPAWNS = [
-  { x: 0, y: 0, z: -44, yaw: Math.PI },
-  { x: 0, y: 1.4, z: 44, yaw: 0 },
-  { x: -24, y: 0, z: -36, yaw: -Math.PI * 0.5 },
-  { x: 24, y: 0, z: -36, yaw: Math.PI * 0.5 },
-  { x: -25, y: 0, z: -8, yaw: -Math.PI * 0.5 },
-  { x: 25, y: 0, z: -8, yaw: Math.PI * 0.5 },
-  { x: -26, y: 0, z: 20, yaw: -Math.PI * 0.3 },
-  { x: 26, y: 0, z: 20, yaw: Math.PI * 0.3 },
-  { x: -13, y: 0, z: 8, yaw: -Math.PI * 0.25 },
-  { x: 13, y: 0, z: 8, yaw: Math.PI * 0.25 },
-];
+export const CS_BLUE_SPAWNS = CITY_BLUE_SPAWNS;
+export const CS_RED_SPAWNS = CITY_RED_SPAWNS;
+export const CS_FFA_SPAWNS = CITY_FFA_SPAWNS;
 
 export const CS_WEAPON_SPECS = {
   knife: { minIntervalMs: 180, bodyDmg: 42, heavyDmg: 68, headDmg: 95, kbH: 2.8, kbY: 0.4 },
@@ -37,10 +18,8 @@ const CS_FFA_SLOTS = {
   RANGED_ONLY: [0, 1, 5, 6, 7],
 };
 
-export function getCsSpawnPoint(modeKey, team, slotIndex = 0) {
-  if (modeKey === 'FFA') return { ...CS_FFA_SPAWNS[slotIndex % CS_FFA_SPAWNS.length] };
-  const arr = team === 'blue' ? CS_BLUE_SPAWNS : CS_RED_SPAWNS;
-  return { ...arr[slotIndex % arr.length] };
+export function getCsSpawnPoint(modeKey, team, slotIndex = 0, mapId = 'dust2') {
+  return getCsMapSpawn(mapId, modeKey, team, slotIndex);
 }
 
 export function resetCsPlayerLoadout(player, weaponModeKey = 'ALL') {
@@ -100,7 +79,7 @@ export function handleCsShoot(room, attacker, payload, socket, now, io, applyDam
   const damage = applyHelmet(victim, headshot ? spec.headDmg : spec.bodyDmg, headshot);
   const dir = payload?.dir || {}, dLen = Math.hypot(dir.x || 0, dir.z || 0) || 1;
   const kb = { x: ((dir.x || 0) / dLen) * spec.kbH, y: spec.kbY, z: ((dir.z || 0) / dLen) * spec.kbH };
-  const pt = payload?.point || { x: victim.x, y: victim.y + (headshot ? 1.55 : 1.05), z: victim.z };
+  const pt = payload?.point || { x: victim.x, y: victim.y + (victim.crouching ? (headshot ? 1.05 : 0.72) : (headshot ? 1.55 : 1.05)), z: victim.z };
   applyDamageFn(room, attacker, victim, damage, weapon, kb, pt, now, io, { headshot });
   return { ok: true, hit: true, damage, headshot };
 }

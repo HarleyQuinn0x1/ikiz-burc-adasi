@@ -1,21 +1,26 @@
-import { EYE_HEIGHT, moveAndCollide } from './physics.js';
+import { EYE_HEIGHT, CROUCH_EYE_HEIGHT, canStandUp, moveAndCollide } from './physics.js';
 
-const WALK_SPEED = 7.2, SPRINT_SPEED = 11.4, SPECTATOR_SPEED = 13.0;
-const GROUND_ACCEL = 65.0, AIR_ACCEL = 18.0, JUMP_VELOCITY = 8.4;
+const RUN_SPEED = 7.4, WALK_SPEED = 4.1, CROUCH_SPEED = 3.0, SPECTATOR_SPEED = 13.0;
+const GROUND_ACCEL = 16.0, GROUND_DECEL = 14.0, AIR_ACCEL = 5.5, JUMP_VELOCITY = 8.0;
 const COYOTE_TIME = 0.08, JUMP_BUFFER = 0.08;
-const STAMINA_DRAIN = 26.0, STAMINA_REGEN = 22.0, STAMINA_REGEN_DELAY = 0.65, EXHAUST_RECOVERY = 15.0;
+const STAMINA_REGEN = 22.0, STAMINA_REGEN_DELAY = 0.65, EXHAUST_RECOVERY = 15.0;
 const MOUSE_SENSITIVITY = 0.0022, MAX_PITCH = Math.PI / 2 - 0.02;
 const BASE_FOV = 75, DEFAULT_PITCH = -0.04, MAX_MOUSE_GLITCH = 1800, MAX_MOUSE_STEP = 900;
+const CTRL_BLOCKED = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyF', 'KeyB']);
 const _swayOut = { x: 0, y: 0, landDip: 0 };
 
 export function createPlayer(camera, domElement, arena, ui) {
   let world = arena;
-  const state = { position: { x: world.spawnPoint.x, y: world.spawnPoint.y, z: world.spawnPoint.z }, velocity: { x: 0, y: 0, z: 0 }, onGround: false };
+  const state = {
+    position: { x: world.spawnPoint.x, y: world.spawnPoint.y, z: world.spawnPoint.z },
+    velocity: { x: 0, y: 0, z: 0 }, onGround: false, crouching: false, groundMaterial: 'stone',
+  };
   let yaw = world.spawnPoint.yaw, pitch = DEFAULT_PITCH, mouseSensitivity = MOUSE_SENSITIVITY, scopeSensMul = 1.0, baseFov = BASE_FOV;
   const maxHealth = 100, maxStamina = 100;
-  let maxShield = 50, frozen = false;
-  let health = maxHealth, shield = 0, spawnProtectTimer = 0, stamina = maxStamina, exhausted = false, staminaRegenTimer = 0;
-  let speedMultiplier = 1.0, flagCarryMul = 1.0, fovOffset = 0, stunTimer = 0;
+  let maxShield = 50, frozen = false, health = maxHealth, shield = 0, spawnProtectTimer = 0;
+  let stamina = maxStamina, exhausted = false, staminaRegenTimer = 0;
+  let speedMultiplier = 1.0, flagCarryMul = 1.0, weaponSpeedMul = 1.0, weaponForceWalk = false, fovOffset = 0, stunTimer = 0;
+  let currentEyeHeight = EYE_HEIGHT, isSilentWalk = false, stepDistAccum = 0, onFootstepCb = null;
   let shakeIntensity = 0, shakeTime = 0, shakeDuration = 0, shakeSeed = 0;
   let coyoteTimer = 0, jumpBufferTimer = 0, bobPhase = 0, currentFov = BASE_FOV;
   let swayX = 0, swayY = 0, landDip = 0, prevOnGround = true;
@@ -52,27 +57,25 @@ export function createPlayer(camera, domElement, arena, ui) {
       camera.position.set(mountedCannon.x - sx * 1.9, mountedCannon.y + 1.65, mountedCannon.z - sz * 1.9);
       return;
     }
-    const eyeY = spectator ? state.position.y : state.position.y + EYE_HEIGHT + bobOffset;
+    const eyeY = spectator ? state.position.y : state.position.y + currentEyeHeight + bobOffset;
     camera.position.set(state.position.x, eyeY, state.position.z);
   }
 
+  function resetPose() { state.crouching = false; currentEyeHeight = EYE_HEIGHT; stepDistAccum = 0; isSilentWalk = false; }
+
   function mountCannon(cannon) {
     if (!cannon) return;
-    savedYaw = yaw; savedPitch = pitch;
-    mountedCannon = cannon;
-    yaw = cannon.baseYaw; pitch = 0.22;
-    keys.clear(); jumpBufferTimer = 0;
-    state.velocity.x = 0; state.velocity.z = 0;
-    syncCamera(0);
+    savedYaw = yaw; savedPitch = pitch; mountedCannon = cannon;
+    yaw = cannon.baseYaw; pitch = 0.22; keys.clear(); jumpBufferTimer = 0; resetPose();
+    state.velocity.x = 0; state.velocity.z = 0; syncCamera(0);
   }
-
   function unmountCannon() {
     if (!mountedCannon) return;
     mountedCannon = null; yaw = savedYaw; pitch = savedPitch; syncCamera(0);
   }
   function launchFromCannon(origin, vel, launchYaw, launchPitch) {
     mountedCannon = null; cannonFlight = true; cannonFlightTimer = 4.5;
-    keys.clear(); jumpBufferTimer = 0; coyoteTimer = 0;
+    keys.clear(); jumpBufferTimer = 0; coyoteTimer = 0; resetPose();
     state.position.x = origin.x; state.position.y = origin.y; state.position.z = origin.z;
     state.velocity.x = vel.x; state.velocity.y = vel.y; state.velocity.z = vel.z;
     state.onGround = false; yaw = launchYaw; pitch = Math.max(-0.2, Math.min(0.38, launchPitch));
@@ -89,7 +92,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   function getAimRay() {
     const cosP = Math.cos(pitch);
     return {
-      origin: { x: state.position.x, y: state.position.y + EYE_HEIGHT, z: state.position.z },
+      origin: { x: state.position.x, y: state.position.y + currentEyeHeight, z: state.position.z },
       forward: { x: -Math.sin(yaw) * cosP, y: Math.sin(pitch), z: -Math.cos(yaw) * cosP },
     };
   }
@@ -107,16 +110,13 @@ export function createPlayer(camera, domElement, arena, ui) {
   const onPointerLockChange = () => {
     isLocked = document.pointerLockElement === domElement;
     if (isLocked) document.activeElement?.blur?.();
-    keys.clear(); jumpBufferTimer = 0;
-    ui.setPointerLocked(isLocked);
+    keys.clear(); jumpBufferTimer = 0; ui.setPointerLocked(isLocked);
   };
   const onPointerLockError = () => {
     isLocked = false; keys.clear(); jumpBufferTimer = 0;
     if (playable && !botTestMode) ui.setPointerLocked(false);
   };
-  const onCanvasClick = () => {
-    if (playable && !isLocked && !botTestMode) requestLock();
-  };
+  const onCanvasClick = () => { if (playable && !isLocked && !botTestMode) requestLock(); };
   const onWindowBlur = () => { keys.clear(); jumpBufferTimer = 0; };
   const onMouseMove = (e) => {
     if (!isLocked || Math.abs(e.movementX) > MAX_MOUSE_GLITCH || Math.abs(e.movementY) > MAX_MOUSE_GLITCH) return;
@@ -131,6 +131,8 @@ export function createPlayer(camera, domElement, arena, ui) {
   const onKeyDown = (e) => {
     if (!isActiveInput()) return;
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jumpBufferTimer = JUMP_BUFFER; }
+    else if (e.code === 'ControlLeft' || e.code === 'ControlRight') e.preventDefault();
+    else if (e.ctrlKey && CTRL_BLOCKED.has(e.code)) e.preventDefault();
     else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     keys.add(e.code);
   };
@@ -147,7 +149,7 @@ export function createPlayer(camera, domElement, arena, ui) {
   }
 
   function setPositionAndYaw(x, y, z, nextYaw = 0) {
-    cannonFlight = false; cannonFlightTimer = 0;
+    cannonFlight = false; cannonFlightTimer = 0; resetPose();
     state.position.x = x; state.position.y = y; state.position.z = z;
     state.velocity.x = 0; state.velocity.y = 0; state.velocity.z = 0;
     state.onGround = false; yaw = nextYaw; pitch = DEFAULT_PITCH;
@@ -161,47 +163,34 @@ export function createPlayer(camera, domElement, arena, ui) {
     setPositionAndYaw(world.spawnPoint.x, world.spawnPoint.y, world.spawnPoint.z, world.spawnPoint.yaw);
     if (fromPit) ui.showRespawnNotice();
   }
-
   function takeDamage(amount) {
     if (onlineMode || spawnProtectTimer > 0) return;
-    const absorbed = Math.min(shield, amount);
-    shield -= absorbed;
+    const absorbed = Math.min(shield, amount); shield -= absorbed;
     health = Math.max(0, health - (amount - absorbed));
-    ui.updateShield?.(shield, maxShield);
-    ui.triggerSelfDamage?.(amount, health);
-    if (health <= 0) { if (!onLocalDeathCb?.('combat')) { respawn(false); ui.showCombatBanner?.('Yeniden Doğdunuz!', false); } }
+    ui.updateShield?.(shield, maxShield); ui.triggerSelfDamage?.(amount, health);
+    if (health <= 0 && !onLocalDeathCb?.('combat')) { respawn(false); ui.showCombatBanner?.('Yeniden Doğdunuz!', false); }
   }
-
   function addShield(amount) {
     const gained = Math.min(maxShield - shield, Math.max(0, amount));
     if (gained <= 0) return 0;
-    shield += gained;
-    ui.updateShield?.(shield, maxShield);
-    ui.triggerShieldGain?.(gained);
-    return gained;
+    shield += gained; ui.updateShield?.(shield, maxShield); ui.triggerShieldGain?.(gained); return gained;
   }
-
   function setShield(v) { shield = Math.max(0, Math.min(maxShield, v || 0)); ui.updateShield?.(shield, maxShield); }
   function setSpawnProtect(sec) { spawnProtectTimer = Math.max(0, sec || 0); ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer); }
-
   function heal(amount) {
     const gained = Math.min(maxHealth - health, Math.max(0, amount));
     if (gained <= 0) return 0;
-    health += gained;
-    ui.triggerSelfHeal?.(gained, health);
-    return gained;
+    health += gained; ui.triggerSelfHeal?.(gained, health); return gained;
   }
-
   function setSpectator(enabled) {
     spectator = Boolean(enabled);
     if (spectator) {
-      unmountCannon(); cannonFlight = false; cannonFlightTimer = 0;
+      unmountCannon(); cannonFlight = false; cannonFlightTimer = 0; resetPose();
       state.position.x = 0; state.position.y = 12; state.position.z = 0;
       state.velocity.x = 0; state.velocity.y = 0; state.velocity.z = 0;
       pitch = -0.55; syncCamera(0);
     }
   }
-
   function consumeStamina(amount) {
     if (stamina < amount) return false;
     stamina = Math.max(0, stamina - amount); staminaRegenTimer = STAMINA_REGEN_DELAY;
@@ -212,24 +201,15 @@ export function createPlayer(camera, domElement, arena, ui) {
     stamina = Math.min(maxStamina, stamina + Math.max(0, amount));
     if (exhausted && stamina >= EXHAUST_RECOVERY) exhausted = false;
   }
-  function updateStamina(dt, wantsSprint, isMoving) {
-    if (wantsSprint && isMoving && !exhausted && stamina > 0 && speedMultiplier >= 1.0 && stunTimer <= 0) {
-      stamina = Math.max(0, stamina - STAMINA_DRAIN * dt);
-      staminaRegenTimer = STAMINA_REGEN_DELAY;
-      if (stamina <= 0) { exhausted = true; return false; }
-      return true;
-    }
+
+  function update(dt) {
+    if (stunTimer > 0) stunTimer = Math.max(0, stunTimer - dt);
+    if (shakeTime > 0) { shakeTime = Math.max(0, shakeTime - dt); if (shakeTime === 0) shakeIntensity = 0; }
     if (staminaRegenTimer > 0) staminaRegenTimer = Math.max(0, staminaRegenTimer - dt);
     else if (stamina < maxStamina) {
       stamina = Math.min(maxStamina, stamina + STAMINA_REGEN * dt);
       if (exhausted && stamina >= EXHAUST_RECOVERY) exhausted = false;
     }
-    return false;
-  }
-
-  function update(dt) {
-    if (stunTimer > 0) stunTimer = Math.max(0, stunTimer - dt);
-    if (shakeTime > 0) { shakeTime = Math.max(0, shakeTime - dt); if (shakeTime === 0) shakeIntensity = 0; }
 
     let moveForward = 0, moveRight = 0;
     const active = isActiveInput();
@@ -239,10 +219,8 @@ export function createPlayer(camera, domElement, arena, ui) {
         if (keys.has('ArrowRight')) yaw -= 2.2 * dt;
         if (keys.has('ArrowUp')) pitch = Math.min(MAX_PITCH, pitch + 1.4 * dt);
         if (keys.has('ArrowDown')) pitch = Math.max(-MAX_PITCH, pitch - 1.4 * dt);
-        if (keys.has('KeyW')) moveForward += 1;
-        if (keys.has('KeyS')) moveForward -= 1;
-        if (keys.has('KeyD')) moveRight += 1;
-        if (keys.has('KeyA')) moveRight -= 1;
+        if (keys.has('KeyW')) moveForward += 1; if (keys.has('KeyS')) moveForward -= 1;
+        if (keys.has('KeyD')) moveRight += 1; if (keys.has('KeyA')) moveRight -= 1;
       } else {
         if (keys.has('KeyW') || keys.has('ArrowUp')) moveForward += 1;
         if (keys.has('KeyS') || keys.has('ArrowDown')) moveForward -= 1;
@@ -254,117 +232,123 @@ export function createPlayer(camera, domElement, arena, ui) {
     const isMoving = !frozen && inputLen > 0;
     if (isMoving) { moveForward /= inputLen; moveRight /= inputLen; } else { moveForward = 0; moveRight = 0; }
 
-    // Free-fly Spectator camera in Duel modes after death
     if (spectator) {
       const cosP = Math.cos(pitch), sinP = Math.sin(pitch), sinY = Math.sin(yaw), cosY = Math.cos(yaw);
-      let mx = (-sinY * cosP) * moveForward + cosY * moveRight;
-      let my = sinP * moveForward;
-      let mz = (-cosY * cosP) * moveForward - sinY * moveRight;
+      let mx = (-sinY * cosP) * moveForward + cosY * moveRight, my = sinP * moveForward, mz = (-cosY * cosP) * moveForward - sinY * moveRight;
       if (active && keys.has('Space')) my += 1;
       if (active && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) my -= 1;
       const mLen = Math.hypot(mx, my, mz);
       if (mLen > 0) {
         const spd = SPECTATOR_SPEED * dt;
-        state.position.x = Math.max(-32, Math.min(32, state.position.x + (mx / mLen) * spd));
-        state.position.y = Math.max(2, Math.min(26, state.position.y + (my / mLen) * spd));
-        state.position.z = Math.max(-42, Math.min(42, state.position.z + (mz / mLen) * spd));
+        state.position.x = Math.max(-52, Math.min(52, state.position.x + (mx / mLen) * spd));
+        state.position.y = Math.max(2, Math.min(30, state.position.y + (my / mLen) * spd));
+        state.position.z = Math.max(-56, Math.min(56, state.position.z + (mz / mLen) * spd));
       }
-      syncCamera(0);
-      ui.updateVitals(0, maxHealth, 0, maxStamina, false);
-      ui.updateShield?.(0, maxShield);
+      syncCamera(0); ui.updateVitals(0, maxHealth, 0, maxStamina, false); ui.updateShield?.(0, maxShield);
       return;
     }
 
-    // Dedicated Cannon Aim View: keep player stationary and clamp aim to cannon arc
     if (mountedCannon) {
       if (active && botTestMode) {
-        if (keys.has('ArrowLeft')) yaw += 1.6 * dt;
-        if (keys.has('ArrowRight')) yaw -= 1.6 * dt;
-        if (keys.has('ArrowUp')) pitch += 1.0 * dt;
-        if (keys.has('ArrowDown')) pitch -= 1.0 * dt;
+        if (keys.has('ArrowLeft')) yaw += 1.6 * dt; if (keys.has('ArrowRight')) yaw -= 1.6 * dt;
+        if (keys.has('ArrowUp')) pitch += 1.0 * dt; if (keys.has('ArrowDown')) pitch -= 1.0 * dt;
         clampCannonAngles();
       }
       state.velocity.x = 0; state.velocity.z = 0;
       moveAndCollide(state, 0, 0, dt, world);
-      if (spawnProtectTimer > 0) {
-        spawnProtectTimer = Math.max(0, spawnProtectTimer - dt);
-        ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer);
-      }
-      syncCamera(0);
-      ui.updateVitals(health, maxHealth, stamina, maxStamina, exhausted);
-      ui.updateShield?.(shield, maxShield);
-      ui.setCrosshairSpread(2);
+      if (spawnProtectTimer > 0) { spawnProtectTimer = Math.max(0, spawnProtectTimer - dt); ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer); }
+      syncCamera(0); ui.updateVitals(health, maxHealth, stamina, maxStamina, exhausted); ui.updateShield?.(shield, maxShield); ui.setCrosshairSpread(2);
       return;
     }
 
+    const wantsCrouch = active && (keys.has('ControlLeft') || keys.has('ControlRight'));
+    if (wantsCrouch) state.crouching = true;
+    else if (state.crouching && canStandUp(state, world)) state.crouching = false;
+    isSilentWalk = !state.crouching && active && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+
     const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
     const wishX = frozen ? 0 : (-sinY * moveForward + cosY * moveRight), wishZ = frozen ? 0 : (-cosY * moveForward - sinY * moveRight);
-    let isSprinting = false;
     if (frozen) { state.velocity.x = 0; state.velocity.z = 0; jumpBufferTimer = 0; }
     else if (cannonFlight) {
       cannonFlightTimer = Math.max(0, cannonFlightTimer - dt);
-      const steer = 7.0 * dt;
-      state.velocity.x += wishX * steer; state.velocity.z += wishZ * steer;
-      jumpBufferTimer = 0;
+      state.velocity.x += wishX * 7.0 * dt; state.velocity.z += wishZ * 7.0 * dt; jumpBufferTimer = 0;
     } else {
-      isSprinting = updateStamina(dt, active && (keys.has('ShiftLeft') || keys.has('ShiftRight')), isMoving);
       const stunFactor = stunTimer > 0 ? 0.35 : 1.0;
-      const targetSpeed = (isSprinting ? SPRINT_SPEED : WALK_SPEED) * speedMultiplier * flagCarryMul * stunFactor;
-      const blend = Math.min(1, (state.onGround ? GROUND_ACCEL : AIR_ACCEL) * dt);
-      state.velocity.x += (wishX * targetSpeed - state.velocity.x) * blend;
-      state.velocity.z += (wishZ * targetSpeed - state.velocity.z) * blend;
-      if (!isMoving && state.onGround && Math.hypot(state.velocity.x, state.velocity.z) < 0.02) { state.velocity.x = 0; state.velocity.z = 0; }
+      let baseSpd = RUN_SPEED * weaponSpeedMul;
+      if (state.crouching) baseSpd = Math.min(CROUCH_SPEED, RUN_SPEED * weaponSpeedMul);
+      else if (isSilentWalk) baseSpd = Math.min(WALK_SPEED, RUN_SPEED * weaponSpeedMul);
+      const targetSpeed = baseSpd * speedMultiplier * flagCarryMul * stunFactor;
+      if (state.onGround) {
+        const blend = Math.min(1, (isMoving ? GROUND_ACCEL : GROUND_DECEL) * dt);
+        state.velocity.x += (wishX * targetSpeed - state.velocity.x) * blend;
+        state.velocity.z += (wishZ * targetSpeed - state.velocity.z) * blend;
+        if (!isMoving && Math.hypot(state.velocity.x, state.velocity.z) < 0.04) { state.velocity.x = 0; state.velocity.z = 0; }
+      } else if (isMoving) {
+        const blend = Math.min(1, AIR_ACCEL * dt);
+        state.velocity.x += (wishX * targetSpeed - state.velocity.x) * blend;
+        state.velocity.z += (wishZ * targetSpeed - state.velocity.z) * blend;
+      }
       coyoteTimer = state.onGround ? COYOTE_TIME : Math.max(0, coyoteTimer - dt);
       if (jumpBufferTimer > 0) {
         jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
-        if (coyoteTimer > 0 && stunTimer <= 0) { state.velocity.y = JUMP_VELOCITY; state.onGround = false; coyoteTimer = 0; jumpBufferTimer = 0; }
+        if (coyoteTimer > 0 && stunTimer <= 0) {
+          state.velocity.y = state.crouching ? JUMP_VELOCITY * 0.88 : JUMP_VELOCITY;
+          state.onGround = false; coyoteTimer = 0; jumpBufferTimer = 0;
+        }
       }
     }
+
+    const preVelY = state.velocity.y;
     const result = moveAndCollide(state, state.velocity.x * dt, state.velocity.z * dt, dt, world);
-    if (!prevOnGround && state.onGround) landDip = Math.min(0.11, landDip + 0.068);
+    const landed = !prevOnGround && state.onGround;
+    if (landed) {
+      landDip = Math.min(0.11, landDip + 0.068);
+      if (preVelY < -4.4) { onFootstepCb?.({ material: state.groundMaterial || 'stone', landing: true }); stepDistAccum = 0; }
+    }
     prevOnGround = state.onGround;
     const sDec = Math.min(1, dt * 24); swayX *= 1 - sDec; swayY *= 1 - sDec; landDip *= 1 - Math.min(1, dt * 16);
     if (cannonFlight && (state.onGround || cannonFlightTimer <= 0)) {
-      const landed = state.onGround; cannonFlight = false; cannonFlightTimer = 0;
-      if (landed) { addShake(0.24, 0.14); onCannonLandCb?.(); }
+      const cLand = state.onGround; cannonFlight = false; cannonFlightTimer = 0;
+      if (cLand) { addShake(0.24, 0.14); onCannonLandCb?.(); }
     }
-    if (result.fellInPit) {
-      if (onlineMode) onPitFallCb?.();
-      else { onLocalDeathCb?.(); respawn(true); }
-    }
+    if (result.fellInPit) { if (onlineMode) onPitFallCb?.(); else { onLocalDeathCb?.(); respawn(true); } }
 
+    const targetEye = state.crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT;
+    currentEyeHeight += (targetEye - currentEyeHeight) * Math.min(1, dt * 16);
     const horizSpeed = Math.hypot(state.velocity.x, state.velocity.z);
+    if (state.onGround && horizSpeed > 2.2 && !isSilentWalk && !state.crouching && !frozen) {
+      stepDistAccum += horizSpeed * dt;
+      if (stepDistAccum >= 2.15) { stepDistAccum -= 2.15; onFootstepCb?.({ material: state.groundMaterial || 'stone', landing: false }); }
+    } else if (horizSpeed <= 1.0) stepDistAccum = Math.min(stepDistAccum, 1.4);
+
     let bobOffset = 0;
     if (state.onGround && horizSpeed > 0.5) {
-      bobPhase += dt * (isSprinting ? 13.5 : 9.2);
-      bobOffset = Math.sin(bobPhase) * (isSprinting ? 0.055 : 0.032);
+      const freq = state.crouching ? 6.2 : (isSilentWalk || weaponForceWalk) ? 7.2 : 10.5;
+      const amp = state.crouching ? 0.006 : (isSilentWalk || weaponForceWalk) ? 0.008 : 0.024;
+      bobPhase += dt * freq; bobOffset = Math.sin(bobPhase) * amp;
     } else bobPhase = 0;
 
-    const targetFov = (cannonFlight ? baseFov + 12 : isSprinting ? baseFov + 6 : baseFov) + fovOffset;
+    const targetFov = (cannonFlight ? baseFov + 12 : baseFov) + fovOffset;
     if (Math.abs(targetFov - currentFov) > 0.02) {
       currentFov += (targetFov - currentFov) * Math.min(1, dt * (fovOffset < -10 || Math.abs(targetFov - currentFov) > 20 ? 30 : 12));
       camera.fov = currentFov; camera.updateProjectionMatrix();
     }
-    if (spawnProtectTimer > 0) {
-      spawnProtectTimer = Math.max(0, spawnProtectTimer - dt);
-      ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer);
-    }
+    if (spawnProtectTimer > 0) { spawnProtectTimer = Math.max(0, spawnProtectTimer - dt); ui.setSpawnProtect?.(spawnProtectTimer > 0, spawnProtectTimer); }
     syncCamera(bobOffset);
     ui.updateVitals(health, maxHealth, stamina, maxStamina, exhausted);
     ui.updateShield?.(shield, maxShield);
-    ui.setCrosshairSpread(isSprinting ? 10 : isMoving ? 6 : 4);
+    ui.setCrosshairSpread(state.crouching ? 3 : horizSpeed > 4.6 ? 8 : isMoving ? 5 : 4);
   }
 
   function dispose() {
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('pointerlockchange', onPointerLockChange);
-      document.removeEventListener('pointerlockerror', onPointerLockError);
-      domElement.removeEventListener?.('click', onCanvasClick);
-      window.removeEventListener('blur', onWindowBlur);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    }
+    if (typeof document === 'undefined') return;
+    document.removeEventListener('pointerlockchange', onPointerLockChange);
+    document.removeEventListener('pointerlockerror', onPointerLockError);
+    domElement.removeEventListener?.('click', onCanvasClick);
+    window.removeEventListener('blur', onWindowBlur);
+    window.removeEventListener('mousemove', onMouseMove);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
   }
 
   syncCamera(0);
@@ -377,12 +361,16 @@ export function createPlayer(camera, domElement, arena, ui) {
     isLocked: () => isLocked, isActiveInput, isBotTestMode: () => botTestMode,
     getWeaponSway: () => { _swayOut.x = swayX; _swayOut.y = swayY; _swayOut.landDip = landDip; return _swayOut; },
     setBotTestMode: (v) => { botTestMode = Boolean(v); },
-    setPlayable: (v) => { playable = Boolean(v); if (!playable) { keys.clear(); unmountCannon(); cannonFlight = false; cannonFlightTimer = 0; } },
+    setPlayable: (v) => { playable = Boolean(v); if (!playable) { keys.clear(); unmountCannon(); cannonFlight = false; cannonFlightTimer = 0; resetPose(); } },
     mountCannon, unmountCannon, launchFromCannon,
     launchPad: (vx, vy, vz) => { cannonFlight = true; cannonFlightTimer = 4.2; state.velocity.x = vx; state.velocity.y = vy; state.velocity.z = vz; state.onGround = false; jumpBufferTimer = 0; addShake(0.22, 0.14); },
     setSensitivity: (m) => { mouseSensitivity = MOUSE_SENSITIVITY * Math.max(0.1, Math.min(4.0, Number(m) || 1.0)); },
     setScopeSensMul: (m) => { scopeSensMul = Math.max(0.15, Math.min(1.0, Number(m) || 1.0)); },
-    setArena: (a) => { if (a) world = a; }, setFrozen: (v) => { frozen = Boolean(v); if (frozen) { state.velocity.x = 0; state.velocity.z = 0; jumpBufferTimer = 0; } }, isFrozen: () => frozen, setMaxShield: (v) => { maxShield = v >= 100 ? 100 : 50; },
+    setWeaponMobility: (mul = 1.0, forceWalk = false) => { weaponSpeedMul = Math.max(0.25, Math.min(1.0, mul)); weaponForceWalk = Boolean(forceWalk); },
+    setFootstepHandler: (cb) => { onFootstepCb = cb || null; },
+    setArena: (a) => { if (a) world = a; },
+    setFrozen: (v) => { frozen = Boolean(v); if (frozen) { state.velocity.x = 0; state.velocity.z = 0; jumpBufferTimer = 0; } }, isFrozen: () => frozen,
+    setMaxShield: (v) => { maxShield = v >= 100 ? 100 : 50; },
     setBaseFov: (deg) => { baseFov = Math.max(65, Math.min(100, Number(deg) || BASE_FOV)); camera.fov = baseFov; camera.updateProjectionMatrix(); }, getBaseFov: () => baseFov,
     isMountedCannon: () => Boolean(mountedCannon), getMountedCannon: () => mountedCannon,
     setCannonLandHandler: (cb) => { onCannonLandCb = cb || null; },
@@ -394,6 +382,6 @@ export function createPlayer(camera, domElement, arena, ui) {
     setSpeedMultiplier: (m) => { speedMultiplier = m; },
     setFlagCarrying: (v) => { flagCarryMul = v ? 0.85 : 1.0; }, isFlagCarrying: () => flagCarryMul < 1,
     consumeStamina, addStamina, setFovOffset: (deg) => { fovOffset = deg; },
-    getTransform: () => ({ x: state.position.x, y: state.position.y, z: state.position.z, yaw, pitch, onGround: state.onGround }),
+    getTransform: () => ({ x: state.position.x, y: state.position.y, z: state.position.z, yaw, pitch, onGround: state.onGround, crouching: state.crouching, walking: isSilentWalk }),
   };
 }
