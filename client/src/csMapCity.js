@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getTextures, tiledTex } from './textures.js';
 import { getCsTextures, tiledPair, buildCsSkyDome } from './csTextures.js';
 import { mergeStaticGroup } from './geoMerge.js';
+import { swapStaticWithGlb } from './gltfLoader.js';
 import { buildIslandBase, buildRuinedBuilding, buildCityDecor } from './csCityBlocks.js';
 import { buildBuildingFacadeTrim, buildDetailedStreets } from './csCityDetail.js';
 
@@ -192,7 +193,10 @@ export function buildCityMap() {
 
   buildDetailedStreets(addBox, addCyl, addCone, mats);
   buildCityDecor(addBox, addCyl, addCone, addCrate, addLetter, mats);
-  mergeStaticGroup(staticGrp, group);
+  const fallbackGrp = new THREE.Group();
+  mergeStaticGroup(staticGrp, fallbackGrp);
+  group.add(fallbackGrp);
+  swapStaticWithGlb(group, fallbackGrp, '/maps/city.glb');
 
   return { group, colliders, ramps, dummySpecs, spawnPoint, killY, previewAnchor, lighting };
 }

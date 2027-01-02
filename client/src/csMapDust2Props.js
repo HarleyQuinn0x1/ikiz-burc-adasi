@@ -273,10 +273,10 @@ export function addDust2Props(ctx) {
   addStairTreads(10.1, 11.2, 4.6, 6.0, 2.4, 3.2, 'z', -1, 7);
   addStairTreads(4.6, 5.5, 6.0, 6.8, 1.35, 2.0, 'z', 1, 5);
   // CS2 upper story balconies with blue shutters matching reference video
-  addWindowFacade(8.4, 10.1, 5.8, 14.2, 1, 1);
+  addWindowFacade(8.4, 10.1, 5.8, 14.3, 1, 1);
   addWindowFacade(8.4, 10.1, 5.8, 11.2, -1, 1);
-  addSideWindow(gx(8.3), -1, 5.8, 11.5, 13.9);
-  addSideWindow(gx(10.2), 1, 5.8, 11.5, 13.9);
+  addSideWindow(gx(8.3), -1, 5.8, 11.5, 14.0);
+  addSideWindow(gx(10.2), 1, 5.8, 11.5, 14.0);
   addWindowFacade(11.4, 14.0, 5.6, 4.6, -1, 1);
   addSideWindow(gx(14.2), 1, 5.4, 4.9, 7.4);
   addWindowFacade(6.4, 9.8, 5.6, 2.3, 1, 1);

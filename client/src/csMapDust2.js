@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getCsTextures, tiledPair, buildCsSkyDome } from './csTextures.js';
 import { mergeStaticGroup } from './geoMerge.js';
 import { addDust2Props } from './csMapDust2Props.js';
+import { swapStaticWithGlb } from './gltfLoader.js';
 
 const CELL = 6.0, X0 = -51.0, Z0 = -48.0;
 const gx = (c) => X0 + c * CELL;
@@ -129,7 +130,6 @@ export function buildDust2Map() {
 
   // ── T SPAWN, T PLAT, T RAMP & OUTSIDE TUNNELS ──
   gFloor(4.5, 10.6, 14.3, 16.4, 3.6, mats.sandTile);
-  gFloor(7.4, 10.6, 16.4, 16.7, 3.6, mats.sandTile);
   gBox(6.9, 7.3, 3.6, 4.42, 14.22, 14.42, mats.trim);
   gBox(8.3, 8.6, 3.6, 4.42, 14.22, 14.42, mats.trim);
   // T Plat (non-overlapping with T Spawn) & T Ramp -> Outside Tunnels
@@ -183,7 +183,9 @@ export function buildDust2Map() {
   gFloor(0.8, 1.9, 3.4, 4.2, 1.6, mats.sand);
   gFloor(1.9, 2.7, 2.8, 4.2, 1.6, mats.sand);
   gFloor(2.5, 4.5, 4.2, 4.6, 1.6, mats.sand);
-  gFloor(2.7, 4.5, 0.6, 4.2, 1.6, mats.sand);
+  gFloor(2.2, 4.5, 0.3, 1.5, 1.6, mats.sand);
+  gFloor(2.7, 4.5, 1.5, 4.2, 1.6, mats.sand);
+  gFloor(4.45, 4.65, 0.3, 4.6, 1.6, mats.sandTile);
   gFloor(2.5, 3.6, 4.6, 5.6, 1.6, mats.sand);
   gFloor(0.8, 2.7, 1.5, 2.8, 2.4, mats.sandTile);
   gFloor(0.8, 2.2, 0.3, 1.5, 2.4, mats.sandTile);
@@ -204,7 +206,7 @@ export function buildDust2Map() {
   gRamp(6.1, 7.1, 2.3, 4.6, 0.0, 1.6, 'x', -1, mats.sand);
   gFloor(7.1, 8.8, 2.3, 4.8, 0.0, mats.sandTile);
   gFloor(8.5, 9.4, 4.5, 5.2, 0.0, mats.sandTile);
-  gFloor(8.8, 12.1, 2.3, 4.5, 0.0, mats.sandTile);
+  gFloor(8.8, 12.1, 2.3, 4.6, 0.0, mats.sandTile);
   gFloor(12.1, 13.6, 3.0, 3.6, 0.0, mats.sandTile);
   gRamp(12.1, 13.6, 3.6, 4.6, 0.0, 1.4, 'x', 1, mats.sandTile);
 
@@ -220,9 +222,12 @@ export function buildDust2Map() {
   gBox(10.1, 11.2, 2.95, 3.20, 2.2, 4.6, mats.sandTile);
   gBox(10.1, 10.35, 0.0, 2.95, 2.15, 2.35, mats.wall);
   gBox(10.95, 11.2, 0.0, 2.95, 2.15, 2.35, mats.wall);
-  gBox(10.1, 10.35, 0.0, 2.95, 4.45, 4.65, mats.wall);
-  gBox(10.95, 11.2, 0.0, 2.95, 4.45, 4.65, mats.wall);
-  gBox(10.06, 10.18, 3.2, 4.05, 2.2, 4.6, mats.trim);
+  gBox(10.1, 11.2, 0.0, 2.95, 4.55, 4.75, mats.wall);
+  gBox(10.1, 11.2, -2.0, 2.35, 4.75, 6.0, mats.wall);
+  // Full-height West wall on A Short Overpass (blocks CT Mid / B-crossing / Suicide view; CT Spawn stays open Y:0..2.95 underneath!)
+  gBox(9.95, 10.18, 2.95, 8.4, 2.3, 4.5, mats.plaster);
+  addCornice(9.95, 10.18, 8.4, 2.3, 4.5);
+  gBox(9.90, 9.96, 2.95, 3.32, 2.3, 4.5, mats.trim, noS);
   // East overpass parapet open at r: 2.2..3.9 for A Platform entry & Short Boost dumpsters
   gBox(11.08, 11.2, 3.2, 4.05, 3.9, 4.6, mats.trim);
   gFloor(10.1, 11.5, 1.5, 2.2, 3.2, mats.sandTile);
@@ -274,11 +279,12 @@ export function buildDust2Map() {
 
   // ── SOLID INTERIOR BUILDINGS & OUTER PERIMETER ──
   const bldg = (c1, c2, y1, y2, r1, r2, mat) => { gBox(c1, c2, y1, y2, r1, r2, mat); addCornice(c1, c2, y2, r1, r2); };
-  bldg(8.3, 10.2, 2.0, 9.6, 11.2, 14.2, mats.plaster); // Central Suicide/Outside Long block
+  bldg(8.3, 10.2, 2.0, 9.6, 11.2, 14.3, mats.plaster); // Central Suicide/Outside Long block
   bldg(4.8, 6.5, 1.6, 9.0, 8.0, 12.2, mats.wall);
   bldg(5.5, 7.3, 1.6, 9.2, 11.1, 14.3, mats.terra);
   bldg(6.5, 7.3, 0.3, 8.6, 6.9, 9.6, mats.plaster);
-  bldg(5.5, 7.3, 0.0, 8.6, 4.6, 6.0, mats.wall);
+  bldg(5.5, 6.5, 0.0, 8.6, 6.9, 8.0, mats.wall);
+  bldg(4.65, 7.3, 0.0, 8.6, 4.6, 6.0, mats.wall);
   bldg(3.6, 4.65, 1.6, 8.4, 4.6, 6.8, mats.terra);
   bldg(2.5, 3.6, 1.6, 8.0, 5.6, 6.8, mats.wall);
   bldg(0.8, 1.3, 1.6, 8.0, 4.6, 6.8, mats.wall);
@@ -305,8 +311,6 @@ export function buildDust2Map() {
   bldg(12.8, 17.0, -2.0, 10.2, 12.4, 16.8, mats.plaster);
   bldg(10.6, 12.8, 2.0, 9.4, 14.3, 16.8, mats.terra);
   bldg(0.8, 4.5, 2.0, 9.2, 16.0, 16.8, mats.wall);
-  bldg(2.2, 2.7, 1.6, 8.4, 0.3, 0.6, mats.wall);
-  gBox(4.5, 6.1, -2.0, 1.6, 1.5, 2.3, mats.wall); // seals edge north of CT Mid ramp
   gBox(12.8, 13.1, 1.4, 9.0, 11.2, 12.4, mats.wall); // seals Long House SE corner
 
   // Callout landmarks, props, balconies, graffiti & cables
@@ -328,7 +332,10 @@ export function buildDust2Map() {
     addCyl(mx, mh + 2.4, mz, 0.16, 1.5, 4.4, 8, mats.whiteTrim, { castShadow: false });
   }
 
-  mergeStaticGroup(staticGrp, group);
+  const fallbackGrp = new THREE.Group();
+  mergeStaticGroup(staticGrp, fallbackGrp);
+  group.add(fallbackGrp);
+  swapStaticWithGlb(group, fallbackGrp, '/maps/dust2.glb');
   group.matrixAutoUpdate = false;
   group.updateMatrix();
 

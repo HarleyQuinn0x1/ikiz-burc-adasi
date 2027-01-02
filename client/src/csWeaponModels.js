@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getTextures } from './textures.js';
+import { getGlbMeshMap, cloneGlbPart } from './gltfLoader.js';
 
 let cachedKnifeGeo = null;
 let cachedKnifeArc = null;
@@ -202,6 +203,20 @@ export function buildCsViewmodels(vmRoot, baseMats) {
   part(muzzleFlash, box(0.28, 0.045, 0.045), baseMats.muzzle, 0, 0, 0, 0, 0, 0.4);
   part(muzzleFlash, box(0.045, 0.28, 0.045), baseMats.muzzle, 0, 0, 0, 0, 0, 0.4);
   muzzleFlash.visible = false;
+
+  getGlbMeshMap('/models/weapons_cs.glb').then((map) => {
+    if (!map) return;
+    const swap = (grp, key, keepSet) => {
+      const src = map[key]; if (!src) return;
+      const clone = cloneGlbPart(src, null, false);
+      for (const ch of [...grp.children]) { if (!keepSet?.has(ch)) grp.remove(ch); }
+      grp.add(clone);
+    };
+    swap(knifeVm, 'cs_knife'); swap(pisVm, 'cs_pistol', new Set([pisSlide]));
+    swap(smgVm, 'cs_smg'); swap(rifleVm, 'cs_rifle');
+    swap(awpVm, 'cs_awp', new Set([awpBolt]));
+    swap(viewmodels[5], 'cs_he'); swap(viewmodels[6], 'cs_flash'); swap(viewmodels[7], 'cs_smoke');
+  });
 
   return { knifeVm, knifeTrail, pisVm, pisSlide, smgVm, rifleVm, awpVm, awpBolt, viewmodels, muzzleFlash };
 }

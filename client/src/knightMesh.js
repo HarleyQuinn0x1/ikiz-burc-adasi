@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getTextures } from './textures.js';
+import { getGlbMeshMap, cloneGlbPart } from './gltfLoader.js';
 
 const mkMat = (c, r = 0.65, m = 0.35, ex = {}) =>
   new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, flatShading: true, ...ex });
@@ -298,6 +299,26 @@ export function buildKnightMesh(parentScene, _hexColor, team, cosmetics = {}) {
     leftLeg.position.y = 0.72 - 0.26 * c; rightLeg.position.y = 0.72 - 0.26 * c;
     hitBox.scale.y = 1 - 0.32 * c; hitBox.position.y = 0.96 - 0.30 * c;
   }
+
+  getGlbMeshMap('/models/character_parts.glb').then((map) => {
+    if (!map) return;
+    const vestMat = isJAsayis ? shared.jVest : isJCol ? shared.dCoyote : isKHarici ? shared.hJacket : shared.tVest;
+    const addG = (parent, key, mat = null, cast = true) => {
+      const c = cloneGlbPart(map[key], mat, cast); if (c) parent.add(c);
+    };
+    const clearMeshes = (grp, keepSet) => { for (const ch of [...grp.children]) { if (ch.isMesh && !keepSet?.has(ch)) grp.remove(ch); } };
+    clearMeshes(upperGroup, new Set([stunRing, burnFlame]));
+    addG(upperGroup, 'char_torso_base', bodyMat, true);
+    if (!isKHarici) addG(upperGroup, 'char_torso_vest', vestMat, false);
+    addG(upperGroup, 'char_head', null, true);
+    clearMeshes(leftArmPivot); addG(leftArmPivot, 'char_arm_l', bodyMat, true);
+    clearMeshes(armPivot, new Set([hornMesh])); addG(armPivot, 'char_arm_r', bodyMat, true);
+    clearMeshes(leftLeg); addG(leftLeg, 'char_leg_l', legMat, true);
+    clearMeshes(rightLeg); addG(rightLeg, 'char_leg_r', legMat, true);
+    clearMeshes(hSubay); addG(hSubay, 'hat_subay_kepi_base', isJAsayis ? shared.jNavy : shared.hJacket, false); addG(hSubay, 'hat_subay_kepi_trim', null, false);
+    clearMeshes(hKamKep); addG(hKamKep, 'hat_kamuflaj_kepi', fcBase, false);
+    clearMeshes(crownGroup); addG(crownGroup, 'hat_crown', shared.crownGold, false);
+  });
 
   return {
     root, upperGroup, leftLeg, rightLeg, leftArmPivot, armPivot, hitBox, hitBoxMat,

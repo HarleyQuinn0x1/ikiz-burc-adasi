@@ -3,6 +3,7 @@ import { moveAndCollide } from './physics.js';
 import { getKnightAssets } from './knightMesh.js';
 import { getTextures, tiledTex } from './textures.js';
 import { mergeStaticGroup } from './geoMerge.js';
+import { swapStaticWithGlb } from './gltfLoader.js';
 
 const WEAPON_NAMES = ['sword', 'spear', 'bow', 'crossbow'];
 const LOOT_SPOTS = [
@@ -181,7 +182,10 @@ export function createArena() {
     for (const [x, z, r, h] of [[-21, -26, 0.9, 0.95], [21, -26, 0.85, 0.85], [-21, 26, 0.88, 0.9], [21, 26, 0.95, 1.05]]) { addCyl(x, h * 0.45, z, r * 0.68, r, h, 6, mats.cliff, { castShadow: false }); addCyl(x + r * 0.35, h * 0.28, z - r * 0.2, r * 0.45, r * 0.62, h * 0.56, 5, mats.moss, { castShadow: false }); }
     for (const [sx, sz, r, h] of [[-52, -26, 4.8, 12], [54, -22, 5.4, 15], [-48, 38, 4.2, 10], [52, 36, 5, 13], [-18, -62, 5.8, 14], [24, -60, 4.4, 11], [-26, 62, 5.2, 13], [20, 64, 4, 9]]) { addCyl(sx, -5.2 + h * 0.5, sz, r * 0.52, r, h, 7, mats.cliff, { castShadow: false, receiveShadow: false }); addCone(sx, -5.2 + h + 0.9, sz, r * 0.55, 2, 7, mats.grassDark, { castShadow: false, receiveShadow: false }); }
     for (const [cx, cy, cz, sx, sz] of [[-32, 30, -38, 9, 5], [30, 33, -28, 10, 5], [-38, 32, 20, 8, 4.5], [36, 29, 30, 9, 4.5], [0, 35, -52, 11, 5.5], [5, 34, 50, 10, 5]]) { addBox(cx - sx * 0.5, cx + sx * 0.5, cy, cy + 1.5, cz - sz * 0.5, cz + sz * 0.5, mats.cloud, { collide: false, castShadow: false, receiveShadow: false }); addBox(cx - sx * 0.3, cx + sx * 0.3, cy + 1.4, cy + 2.6, cz - sz * 0.35, cz + sz * 0.35, mats.cloud, { collide: false, castShadow: false, receiveShadow: false }); }
-    mergeStaticGroup(staticGrp, group);
+    const fallbackGrp = new THREE.Group();
+    mergeStaticGroup(staticGrp, fallbackGrp);
+    group.add(fallbackGrp);
+    swapStaticWithGlb(group, fallbackGrp, '/maps/medieval.glb');
   }
 
   function buildPickupPool() {

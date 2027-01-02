@@ -48,7 +48,7 @@ sunLight.shadow.mapSize.set(1024, 1024);
 sunLight.shadow.camera.left = -46; sunLight.shadow.camera.right = 46;
 sunLight.shadow.camera.top = 46; sunLight.shadow.camera.bottom = -46;
 sunLight.shadow.camera.near = 5; sunLight.shadow.camera.far = 140;
-sunLight.shadow.bias = -0.0006; sunLight.shadow.normalBias = 0.03;
+sunLight.shadow.bias = -0.0008; sunLight.shadow.normalBias = 0.065;
 scene.add(sunLight);
 
 const arena = createArena();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getCsTextures, tiledPair, buildCsSkyDome } from './csTextures.js';
 import { mergeStaticGroup } from './geoMerge.js';
+import { swapStaticWithGlb } from './gltfLoader.js';
 
 /** Half-Life 1 `crossfire` Black Mesa canyon compound (76x88m, underground tunnel, double helipad, bunker & 3F sniper deck). */
 export function buildCrossfireMap() {
@@ -364,6 +365,9 @@ export function buildCrossfireMap() {
   addCone(27.8, 16.0, -34.0, 0.28, 0.55, 6, mats.nukeRed);
   addCrate(24.5, 10.2, -26.5, 1.35, mats.milCrate);
 
-  mergeStaticGroup(staticGrp, group);
+  const fallbackGrp = new THREE.Group();
+  mergeStaticGroup(staticGrp, fallbackGrp);
+  group.add(fallbackGrp);
+  swapStaticWithGlb(group, fallbackGrp, '/maps/crossfire.glb');
   return { group, colliders, ramps, dummySpecs, spawnPoint, killY, previewAnchor, lighting };
 }
