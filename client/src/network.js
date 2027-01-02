@@ -5,7 +5,7 @@ import { updateRemotes } from './remoteSync.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-31-v29';
+const MAP_VERSION = '2026-12-31-v30';
 const _seenIds = new Set();
 
 export function createNetwork(scene, camera, arena, player, weapons, ui, audio, props, showcase, maps, gadgets) {
@@ -36,14 +36,15 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
 
   function upsertRemote(p) {
     let r = remotes.get(p.id);
+    const cs = isCsRoom();
     const nextSkin = p.skin || (p.team === 'red' ? 'k_kamuflaj' : 'j_asayis');
-    if (r && r.skin !== nextSkin) { disposeRemote(r); remotes.delete(p.id); r = null; }
+    if (r && (r.skin !== nextSkin || r.isCs !== cs)) { disposeRemote(r); remotes.delete(p.id); r = null; }
     if (!r) {
-      const mesh = buildKnightMesh(scene, p.color || '#2b6cb0', p.team || 'ffa', { hat: p.hat || 'none', skin: nextSkin });
+      const mesh = buildKnightMesh(scene, p.color || '#2b6cb0', p.team || 'ffa', { hat: p.hat || 'none', skin: nextSkin, isCs: cs });
       const tag = createNameTag(p.name, p.color || '#2b6cb0');
       const { x, y, z, yaw } = p;
       r = {
-        id: p.id, name: p.name, team: p.team, color: p.color, skin: nextSkin, mesh, tag,
+        id: p.id, name: p.name, team: p.team, color: p.color, skin: nextSkin, isCs: cs, mesh, tag,
         renderPos: { x, y, z }, targetPos: { x, y, z }, hitbox: { id: p.id, alive: p.alive !== false, position: null, isRemote: true, crouching: Boolean(p.crouching) },
         renderYaw: yaw || 0, targetYaw: yaw || 0, stride: 0, hp: p.hp ?? 100, trailHp: p.hp ?? 100, shield: p.shield || 0, protected: Boolean(p.protected),
         hitFlash: 0, dmgTimer: 0, lastDmg: 0, alive: p.alive !== false, weaponSlot: p.weaponSlot ?? -1,
@@ -175,7 +176,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
     weapons.setFlagLocked?.(false); weapons.setCombatEnabled(false); csMod?.csWeapons?.setEnabled?.(false); csMod?.csShopUI?.setOnlineCsActive?.(false); player.setSpectator(false);
     ui.setCrownBadge?.(false);
     if (document.pointerLockElement) document.exitPointerLock?.();
-    showcase?.hideLobbyPreview?.(); showcase?.showTop4?.(data.top4 || []); ui.showMatchOver(data, roomState?.hostId === myId());
+    showcase?.hideLobbyPreview?.(); showcase?.showTop4?.(data.top4 || [], isCsRoom()); ui.showMatchOver(data, roomState?.hostId === myId());
   });
   socket.on('player:respawn', (d) => {
     if (d.playerId === myId()) {
@@ -267,7 +268,7 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
   });
   socket.on('combat:kill', (data) => {
     const rv = remotes.get(data.victimId);
-    if (rv) showcase?.spawnRagdoll?.({ x: rv.renderPos.x, y: rv.renderPos.y, z: rv.renderPos.z, yaw: rv.renderYaw, color: rv.color, team: rv.team, hat: rv.hat, skin: rv.skin, knockback: data.knockback, headshot: Boolean(data.headshot) });
+    if (rv) showcase?.spawnRagdoll?.({ x: rv.renderPos.x, y: rv.renderPos.y, z: rv.renderPos.z, yaw: rv.renderYaw, color: rv.color, team: rv.team, hat: rv.hat, skin: rv.skin, knockback: data.knockback, headshot: Boolean(data.headshot), isCs: isCsRoom() });
     if (data.victimId === myId()) {
       weapons.resetInventory(false); weapons.setCombatEnabled(false); csMod?.csWeapons?.setEnabled?.(false); player.setFlagCarrying?.(false); weapons.setFlagLocked?.(false);
       if (data.killerId && data.killerId !== myId()) {

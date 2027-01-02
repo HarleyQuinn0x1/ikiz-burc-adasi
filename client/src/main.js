@@ -90,6 +90,7 @@ function switchGame(gameType, csMap = 'dust2') {
   csArena.group.visible = isCs;
   if (isCs) csArena.setMap?.(csMap);
   player?.setArena?.(isCs ? csArena : arena);
+  player?.setGameMode?.(activeGame);
   ui?.setGameType?.(activeGame);
   scene.environment = null;
   setGlbQuality(currentQuality, isCs ? getCsEnvMap(renderer) : null);

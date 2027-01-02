@@ -124,21 +124,23 @@ export function updateRemotes(remotes, dt, fxTime, ctx) {
 
     if (r.tag) updateTag(r, maxSh, activeWorld, camera, player, gadgets, csMod, viewW, viewH, frameIdx);
 
-    // 3D Spatial remote footsteps & landing thuds (silent when walking or crouching)
-    const isTeammate = r.team === selfTeam && r.team !== 'ffa';
-    if (!r.onGround) r.airPeakY = Math.max(r.airPeakY ?? r.renderPos.y, r.renderPos.y);
-    if (!r.prevOnGround && r.onGround) {
-      if ((r.airPeakY - r.renderPos.y) > 0.45) {
-        footsteps?.playSpatial?.(r.renderPos, stepSurf, { isLand: true, muffled: r.occluded, isTeammate });
+    // 3D Spatial remote footsteps & landing thuds (CS mode only; silent in 101 Wars)
+    if (isCs) {
+      const isTeammate = r.team === selfTeam && r.team !== 'ffa';
+      if (!r.onGround) r.airPeakY = Math.max(r.airPeakY ?? r.renderPos.y, r.renderPos.y);
+      if (!r.prevOnGround && r.onGround) {
+        if ((r.airPeakY - r.renderPos.y) > 0.45) {
+          footsteps?.playSpatial?.(r.renderPos, stepSurf, { isLand: true, muffled: r.occluded, isTeammate });
+        }
+        r.airPeakY = r.renderPos.y;
       }
-      r.airPeakY = r.renderPos.y;
-    }
-    r.prevOnGround = r.onGround;
-    if (r.onGround && !r.walking && !r.crouching && movedH > 0.004 && movedH < 3.0) {
-      r.stepAccum += movedH;
-      if (r.stepAccum >= 2.15) {
-        r.stepAccum -= 2.15;
-        footsteps?.playSpatial?.(r.renderPos, stepSurf, { isLand: false, muffled: r.occluded, isTeammate });
+      r.prevOnGround = r.onGround;
+      if (r.onGround && !r.walking && !r.crouching && movedH > 0.004 && movedH < 3.0) {
+        r.stepAccum += movedH;
+        if (r.stepAccum >= 2.15) {
+          r.stepAccum -= 2.15;
+          footsteps?.playSpatial?.(r.renderPos, stepSurf, { isLand: false, muffled: r.occluded, isTeammate });
+        }
       }
     }
   }

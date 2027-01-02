@@ -26,7 +26,7 @@ import {
 } from './roomManager.js';
 
 const TICK_RATE_MS = 50; // 20 Hz server tick rate
-const MAP_VERSION = '2026-12-31-v29';
+const MAP_VERSION = '2026-12-31-v30';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../client/dist');
 

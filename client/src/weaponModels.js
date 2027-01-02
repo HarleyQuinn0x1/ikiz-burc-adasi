@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { getKnightAssets } from './knightMesh.js';
 import { getTextures } from './textures.js';
-import { getGlbMeshMap, cloneGlbPart } from './gltfLoader.js';
 
 let cachedSaberExtra = null;
 let cachedSpearHead = null;
@@ -212,21 +211,6 @@ export function buildMedievalViewmodels(vmRoot, baseMats) {
   part(batVm, cyl(0.062, 0.042, 0.44, 12), pm.edge, 0, 0.54, 0);
   part(batVm, cyl(0.065, 0.063, 0.045, 12), pm.brass, 0, 0.42, 0);
   part(batVm, cyl(0.065, 0.063, 0.06, 12), pm.brass, 0, 0.78, 0);
-
-  getGlbMeshMap('/models/weapons_medieval.glb').then((map) => {
-    if (!map) return;
-    const swap = (grp, key, keepSet) => {
-      const src = map[key]; if (!src) return;
-      const clone = cloneGlbPart(src, null, false);
-      for (const ch of [...grp.children]) { if (!keepSet?.has(ch)) grp.remove(ch); }
-      grp.add(clone);
-    };
-    swap(saberPivot, 'med_saber');
-    swap(spearVm, 'med_spear', new Set([spearTrail]));
-    swap(bowVm, 'med_bow', new Set([bowStrTop, bowStrBot, nockedArrow]));
-    swap(xbowVm, 'med_xbow', new Set([xbowBoltMesh, xbowCrank, xbowStrL, xbowStrR]));
-    swap(batVm, 'med_bat');
-  });
 
   return {
     swordVm, swordTrail, spearVm, spearTrail, bowVm, bowStrTop, bowStrBot, nockedArrow, nockedFlame,

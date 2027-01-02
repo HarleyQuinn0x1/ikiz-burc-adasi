@@ -90,6 +90,9 @@ export function createUI(callbacks) {
     if (soloCsMapSel) soloCsMapSel.classList.toggle('hidden', !isCs);
     if (settingBridge?.parentElement) settingBridge.parentElement.style.display = isCs ? 'none' : '';
     if (settingCsMap?.parentElement) settingCsMap.parentElement.style.display = isCs ? '' : 'none';
+    const shLbl = $('ctrl-shift-label'), crItem = $('ctrl-crouch-item');
+    if (shLbl) shLbl.textContent = isCs ? 'Yürü (Sessiz)' : 'Koş';
+    if (crItem) crItem.style.display = isCs ? '' : 'none';
     if (settingGame) settingGame.value = selectedGame;
     const opts = settingWeapon?.options;
     if (opts?.length >= 3) { opts[1].text = isCs ? 'Sadece AWP' : 'Sadece Yakın Dövüş'; opts[2].text = isCs ? 'Sadece Tabanca' : 'Sadece Ok-Arbalet'; }

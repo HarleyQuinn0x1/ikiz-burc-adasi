@@ -61,14 +61,16 @@ export function createShowcase(scene, camera, audio, ui, player) {
 
   function showLobbyPreview({ team = 'blue', color = '#2b6cb0', hat = 'none', skin = '', isCs = false, anchor = null } = {}) {
     const resolvedSkin = skin || (team === 'red' ? 'k_kamuflaj' : 'j_asayis');
-    previewIsCs = Boolean(isCs);
+    const nextIsCs = Boolean(isCs);
+    const modeChanged = previewIsCs !== nextIsCs;
+    previewIsCs = nextIsCs;
     previewAnchor = anchor || (previewIsCs ? { x: 0, y: 1.4, z: 41.5 } : { x: 0, y: 0, z: 7.6 });
     plinth.position.set(previewAnchor.x, previewAnchor.y + 0.08, previewAnchor.z);
     plinthRing.position.set(previewAnchor.x, previewAnchor.y + 0.14, previewAnchor.z);
     previewActive = true; previewGroup.visible = true;
-    if (!previewActor || previewTeam !== team || previewColor !== color || previewSkin !== resolvedSkin) {
+    if (!previewActor || modeChanged || previewTeam !== team || previewColor !== color || previewSkin !== resolvedSkin) {
       disposePreviewActor();
-      previewActor = buildKnightMesh(previewGroup, color, team, { hat, skin: resolvedSkin });
+      previewActor = buildKnightMesh(previewGroup, color, team, { hat, skin: resolvedSkin, isCs: previewIsCs });
       previewTeam = team; previewColor = color; previewSkin = resolvedSkin;
       previewActor.root.position.set(previewAnchor.x, previewAnchor.y + 0.16, previewAnchor.z);
       previewActor.root.rotation.y = previewYaw;
@@ -91,10 +93,10 @@ export function createShowcase(scene, camera, audio, ui, player) {
     disposePreviewActor();
   }
 
-  function spawnRagdoll({ x = 0, y = 0, z = 0, yaw = 0, color = '#d93838', team = 'ffa', hat = 'none', skin = '', knockback = null, headshot = false }) {
+  function spawnRagdoll({ x = 0, y = 0, z = 0, yaw = 0, color = '#d93838', team = 'ffa', hat = 'none', skin = '', knockback = null, headshot = false, isCs = false }) {
     const slot = ragdollPool.find((r) => !r.active) || ragdollPool[0];
     if (slot.mesh) { scene.remove(slot.mesh.root); slot.mesh.hitBoxMat.dispose(); slot.mesh = null; }
-    slot.mesh = buildKnightMesh(scene, color, team, { hat, skin: skin || (team === 'red' ? 'k_kamuflaj' : 'j_asayis') });
+    slot.mesh = buildKnightMesh(scene, color, team, { hat, skin: skin || (team === 'red' ? 'k_kamuflaj' : 'j_asayis'), isCs: Boolean(isCs) });
     slot.mesh.root.position.set(x, y + 0.3, z);
     slot.mesh.root.rotation.set(0, yaw, 0);
     slot.active = true; slot.t = 0; slot.dur = 3.2;
@@ -152,7 +154,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
     actors = [];
   }
 
-  function showTop4(list = []) {
+  function showTop4(list = [], isCs = false) {
     hideLobbyPreview(); stopFreezeCam(false); clearShowcaseActors();
     const items = Array.isArray(list) ? list.slice(0, 4) : [];
     if (!items.length) return;
@@ -160,7 +162,7 @@ export function createShowcase(scene, camera, audio, ui, player) {
     const count = items.length;
     const offsets = count === 1 ? [0] : count === 2 ? [-1.05, 1.05] : count === 3 ? [-1.6, 0, 1.6] : SHOWCASE_XS;
     items.forEach((p, idx) => {
-      const mesh = buildKnightMesh(podiumGroup, p.color || '#2b6cb0', p.team || 'ffa', { hat: p.hat || 'none', skin: p.skin || (p.team === 'red' ? 'k_kamuflaj' : 'j_asayis') });
+      const mesh = buildKnightMesh(podiumGroup, p.color || '#2b6cb0', p.team || 'ffa', { hat: p.hat || 'none', skin: p.skin || (p.team === 'red' ? 'k_kamuflaj' : 'j_asayis'), isCs: Boolean(isCs) });
       const x = offsets[idx] ?? 0, baseZ = idx === 0 ? 7.9 : 7.3;
       mesh.root.position.set(x, 0.02, baseZ); mesh.root.rotation.y = Math.PI;
       const wSlot = idx % 4;
