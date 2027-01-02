@@ -9,7 +9,7 @@ const BUILDERS = { dust2: buildDust2Map, crossfire: buildCrossfireMap, city: bui
 const normalizeMapId = (id) => (MAP_IDS.includes(id) ? id : 'dust2');
 
 const BUY_ZONES = {
-  dust2: (team, p) => (team === 'blue' ? p.x >= -2 && p.x <= 22 && p.z >= -48 && p.z <= -34 : p.x >= -30 && p.x <= 4 && p.z >= 28 && p.z <= 45),
+  dust2: (team, p) => (team === 'blue' ? p.x >= 1.0 && p.x <= 22.0 && p.z >= -35.0 && p.z <= -21.0 : p.x >= -26.0 && p.x <= 14.0 && p.z >= 36.0 && p.z <= 50.0),
   crossfire: (team, p) => (team === 'blue' ? p.z >= 18 : p.z <= -22),
   city: (team, p) => (team === 'blue' ? p.z <= -33.0 : p.z >= 33.0),
 };
@@ -26,8 +26,8 @@ export function createCsArena() {
   group.visible = false;
 
   const colliders = [], ramps = [], dummies = [];
-  const spawnPoint = { x: -15, y: 3.0, z: 37, yaw: 0 };
-  const previewAnchor = { x: -15, y: 3.0, z: 35 };
+  const spawnPoint = { x: -4.2, y: 3.6, z: 42.5, yaw: 0 };
+  const previewAnchor = { x: -4.2, y: 3.6, z: 42.5 };
   let activeKillY = -6.0, activeMapId = 'dust2', activeLighting = DEFAULT_LIGHTING, dummiesVisible = true;
   const cache = new Map();
 

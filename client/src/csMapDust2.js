@@ -1,8 +1,13 @@
 import * as THREE from 'three';
 import { getCsTextures, tiledPair, buildCsSkyDome } from './csTextures.js';
 import { mergeStaticGroup } from './geoMerge.js';
+import { addDust2Props } from './csMapDust2Props.js';
 
-/** Faithful 1:1 de_dust2 (96x106m, x:-48..48, z:-60..46) with solid floors, smooth ramps & Moroccan skyline. */
+const CELL = 6.0, X0 = -51.0, Z0 = -48.0;
+const gx = (c) => X0 + c * CELL;
+const gz = (r) => Z0 + r * CELL;
+
+/** Faithful 1:1 de_dust2 built directly on Total CS:GO 17x17 radar grid (A-Q, 1-16). */
 export function buildDust2Map() {
   const group = new THREE.Group();
   const staticGrp = new THREE.Group();
@@ -21,23 +26,30 @@ export function buildDust2Map() {
     sand: pbr(0xffffff, 0.94, 0.02, tiledPair(ctx.d2Sand.map, ctx.d2Sand.bump, 8, 8), 0.05),
     sandTile: pbr(0xf0dec0, 0.92, 0.02, tiledPair(ctx.d2Sandstone.map, ctx.d2Sandstone.bump, 4, 4), 0.06),
     wall: pbr(0xffffff, 0.90, 0.02, tiledPair(ctx.d2Sandstone.map, ctx.d2Sandstone.bump, 3, 2), 0.09),
-    plaster: pbr(0xf2e1c4, 0.90, 0.02, tiledPair(ctx.plaster.map, ctx.plaster.bump, 3, 2), 0.07),
-    terra: pbr(0xd8a88a, 0.90, 0.02, tiledPair(ctx.terracotta.map, ctx.terracotta.bump, 2, 2), 0.07),
-    trim: pbr(0xcab086, 0.88, 0.02, tiledPair(ctx.d2Sandstone.map, ctx.d2Sandstone.bump, 2, 1), 0.06),
+    plaster: pbr(0xf2e3c8, 0.90, 0.02, tiledPair(ctx.plaster.map, ctx.plaster.bump, 3, 2), 0.07),
+    terra: pbr(0xd6a686, 0.90, 0.02, tiledPair(ctx.terracotta.map, ctx.terracotta.bump, 2, 2), 0.07),
+    trim: pbr(0xcbb086, 0.88, 0.02, tiledPair(ctx.d2Sandstone.map, ctx.d2Sandstone.bump, 2, 1), 0.06),
+    whiteTrim: pbr(0xf4efe4, 0.88, 0.02, null, 0),
     door: pbr(0xffffff, 0.82, 0.10, tiledPair(ctx.d2Timber.map, ctx.d2Timber.bump, 1, 1), 0.12),
     crate: pbr(0xe8d4b4, 0.84, 0.04, tiledPair(ctx.crate.map, ctx.crate.bump, 1, 1), 0.09),
-    milCrate: pbr(0x7c8a66, 0.84, 0.06, tiledPair(ctx.crate.map, ctx.crate.bump, 1, 1), 0.08),
+    milCrate: pbr(0x768562, 0.84, 0.06, tiledPair(ctx.crate.map, ctx.crate.bump, 1, 1), 0.08),
+    brick: pbr(0xa85640, 0.92, 0.02, tiledPair(ctx.d2Sandstone.map, ctx.d2Sandstone.bump, 2, 2), 0.10),
     sandbag: pbr(0xebd8b8, 0.95, 0.02, tiledPair(ctx.sandbags.map, ctx.sandbags.bump, 2, 1), 0.13),
-    iron: pbr(0x3a3734, 0.58, 0.65, null, 0),
-    carBody: pbr(0x8e8068, 0.62, 0.34, null, 0),
-    carAlt: pbr(0x5b6a72, 0.62, 0.34, null, 0),
-    carGlass: pbr(0x283842, 0.18, 0.55, null, 0),
-    tire: pbr(0x1e2022, 0.94, 0.04, null, 0),
-    palmTrunk: pbr(0x78583c, 0.92, 0.02, null, 0),
-    palmLeaf: pbr(0x526e3c, 0.88, 0.02, null, 0),
-    stencil: pbr(0x9e3a32, 0.82, 0.02, null, 0),
+    blueSteel: pbr(0x2a5c8a, 0.60, 0.45, null, 0),
+    blueDark: pbr(0x1e4366, 0.66, 0.48, null, 0),
+    dumpster: pbr(0x3a5842, 0.72, 0.35, null, 0),
+    shutter: pbr(0x5c8599, 0.78, 0.08, null, 0),
+    fence: pbr(0x32383e, 0.68, 0.55, null, 0, { transparent: true, opacity: 0.72 }),
+    iron: pbr(0x383634, 0.58, 0.65, null, 0),
+    carBody: pbr(0x9a8466, 0.62, 0.34, null, 0),
+    carAlt: pbr(0x546874, 0.62, 0.34, null, 0),
+    carGlass: pbr(0x22323c, 0.18, 0.55, null, 0),
+    tire: pbr(0x1c1e20, 0.94, 0.04, null, 0),
+    palmTrunk: pbr(0x76563a, 0.92, 0.02, null, 0),
+    palmLeaf: pbr(0x4e6e3a, 0.88, 0.02, null, 0),
+    stencil: pbr(0x9e322a, 0.82, 0.02, null, 0),
     lampGlow: pbr(0xffe4b0, 0.4, 0, null, 0, { emissive: 0xffd088, emissiveIntensity: 1.1 }),
-    awning: pbr(0xa86448, 0.92, 0.02, null, 0),
+    awning: pbr(0xa85f42, 0.92, 0.02, null, 0),
     distant: pbr(0xcab28e, 0.96, 0.0, null, 0),
     dune: pbr(0xd6bc90, 0.96, 0.0, null, 0),
   };
@@ -62,11 +74,12 @@ export function buildDust2Map() {
     return m;
   };
 
-  const addFloor = (x1, x2, z1, z2, yTop, mat = mats.sand, yBot = -2.0) =>
-    addBox(x1, x2, yBot, yTop, z1, z2, mat, { castShadow: false, receiveShadow: true, material: mat === mats.sand ? 'sand' : 'stone' });
-
-  const addRamp = (x1, x2, z1, z2, yLow, yHigh, axis, direction, mat = mats.sandTile, skirt = true) => {
-    const minX = Math.min(x1, x2), maxX = Math.max(x1, x2), minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
+  const gBox = (c1, c2, y1, y2, r1, r2, mat, o = {}) => addBox(gx(c1), gx(c2), y1, y2, gz(r1), gz(r2), mat, o);
+  const gFloor = (c1, c2, r1, r2, yTop, mat = mats.sand, yBot = -2.0) =>
+    gBox(c1, c2, yBot, yTop, r1, r2, mat, { castShadow: false, receiveShadow: true, material: mat === mats.sand ? 'sand' : 'stone' });
+  const gRamp = (c1, c2, r1, r2, yLow, yHigh, axis, direction, mat = mats.sandTile, skirt = true) => {
+    const minX = Math.min(gx(c1), gx(c2)), maxX = Math.max(gx(c1), gx(c2));
+    const minZ = Math.min(gz(r1), gz(r2)), maxZ = Math.max(gz(r1), gz(r2));
     const run = axis === 'z' ? maxZ - minZ : maxX - minX, rise = yHigh - yLow;
     const len = Math.hypot(run, rise), ang = Math.atan2(rise, run), th = 0.28;
     const w = axis === 'z' ? maxX - minX : len, d = axis === 'z' ? len : maxZ - minZ;
@@ -77,6 +90,9 @@ export function buildDust2Map() {
     ramps.push({ minX, maxX, minZ, maxZ, yLow, yHigh, axis, direction });
     if (skirt) addBox(minX, maxX, -2.0, yLow, minZ, maxZ, mats.wall, { collide: false, castShadow: false, receiveShadow: false });
   };
+
+  const addCornice = (c1, c2, y, r1, r2) =>
+    addBox(gx(c1) - 0.14, gx(c2) + 0.14, y, y + 0.28, gz(r1) - 0.14, gz(r2) + 0.14, mats.trim, { collide: false, castShadow: false });
 
   const addCyl = (x, y, z, rt, rb, h, seg, mat, o = {}) => {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
@@ -91,30 +107,13 @@ export function buildDust2Map() {
   };
 
   const addPalm = (x, y, z, h = 5.4) => {
-    addBox(x - 1.05, x + 1.05, y, y + 0.55, z - 1.05, z + 1.05, mats.trim, { material: 'stone' });
-    addBox(x - 0.85, x + 0.85, y + 0.5, y + 0.58, z - 0.85, z + 0.85, mats.sand, { collide: false, castShadow: false });
-    addCyl(x, y + 0.55 + h * 0.5, z, 0.16, 0.28, h, 6, mats.palmTrunk, { castShadow: true });
-    const ty = y + 0.55 + h;
+    addCyl(x, y + h * 0.5, z, 0.16, 0.28, h, 6, mats.palmTrunk, { castShadow: true });
+    const ty = y + h;
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       const g = new THREE.Group(); g.position.set(x, ty, z); g.rotation.y = a; staticGrp.add(g);
-      const frond = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 2.35), mats.palmLeaf);
-      frond.position.set(0, -0.18, 1.15); frond.rotation.x = 0.28; frond.castShadow = true; g.add(frond);
-    }
-  };
-
-  const addCar = (x, y, z, alongZ = true, mat = mats.carBody) => {
-    const hw = alongZ ? 1.15 : 2.35, hd = alongZ ? 2.35 : 1.15;
-    addBox(x - hw, x + hw, y, y + 0.92, z - hd, z + hd, mat, { material: 'metal' });
-    const cw = alongZ ? 1.02 : 1.22, cd = alongZ ? 1.22 : 1.02;
-    addBox(x - cw, x + cw, y + 0.92, y + 1.56, z - cd, z + cd, mat, { material: 'metal', castShadow: false });
-    const gw = alongZ ? 0.92 : 1.25, gd = alongZ ? 1.25 : 0.92;
-    addBox(x - gw, x + gw, y + 1.02, y + 1.46, z - gd, z + gd, mats.carGlass, { collide: false, castShadow: false });
-    const offs = alongZ
-      ? [[-hw - 0.05, -1.45], [hw + 0.05, -1.45], [-hw - 0.05, 1.45], [hw + 0.05, 1.45]]
-      : [[-1.45, -hd - 0.05], [1.45, -hd - 0.05], [-1.45, hd + 0.05], [1.45, hd + 0.05]];
-    for (const [ox, oz] of offs) {
-      addCyl(x + ox, y + 0.36, z + oz, 0.36, 0.36, 0.22, 8, mats.tire, alongZ ? { rotZ: Math.PI * 0.5 } : { rotX: Math.PI * 0.5 });
+      const frond = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.09, 2.55), mats.palmLeaf);
+      frond.position.set(0, -0.2, 1.25); frond.rotation.x = 0.28; frond.castShadow = true; g.add(frond);
     }
   };
 
@@ -125,204 +124,208 @@ export function buildDust2Map() {
     else { b(-0.5, 0, 0.26, 1.9); b(0.05, 0.82, 1.08, 0.24); b(0.05, 0, 1.08, 0.22); b(0.05, -0.82, 1.08, 0.24); b(0.52, 0.42, 0.24, 0.82); b(0.52, -0.42, 0.24, 0.82); }
   };
 
-  const addCornice = (x1, x2, y, z1, z2) =>
-    addBox(x1 - 0.14, x2 + 0.14, y, y + 0.28, z1 - 0.14, z2 + 0.14, mats.trim, { collide: false, castShadow: false });
-
   const noS = { collide: false, castShadow: false };
   group.add(buildCsSkyDome('dust2'));
 
-  // ── T SPAWN, EAST STREET, OUTSIDE LONG & OUTSIDE B ──
-  addFloor(-46, -4, 30, 46, 3.0, mats.sandTile);
-  addRamp(-4, 14, 30, 44, 1.8, 3.0, 'x', -1, mats.sand);
-  addRamp(-4, 4, 16, 30, 2.2, 3.0, 'z', 1, mats.sandTile);
-  addFloor(14, 46, 16, 46, 1.8, mats.sand);
-  addRamp(-44, -32, 20, 30, 2.0, 3.0, 'z', 1, mats.sand);
-  addFloor(-46, -26, 6, 20, 2.0, mats.sand);
-  addFloor(-32, -26, 20, 30, 2.0, mats.sand);
-  addFloor(-46, -44, 20, 30, 2.0, mats.sand);
-  addFloor(-26, -18, 6, 16, 2.0, mats.sand);
-  addRamp(-18, -14, 6, 16, 2.0, 2.2, 'x', 1, mats.sand);
-  addRamp(4, 14, 16, 24, 1.8, 2.2, 'x', -1, mats.sand);
+  // ── T SPAWN, T PLAT, T RAMP & OUTSIDE TUNNELS ──
+  gFloor(4.5, 10.6, 14.3, 16.4, 3.6, mats.sandTile);
+  gFloor(7.4, 10.6, 16.4, 16.7, 3.6, mats.sandTile);
+  gBox(6.9, 7.3, 3.6, 4.42, 14.22, 14.42, mats.trim);
+  gBox(8.3, 8.6, 3.6, 4.42, 14.22, 14.42, mats.trim);
+  // T Plat (non-overlapping with T Spawn) & T Ramp -> Outside Tunnels
+  gFloor(2.3, 4.5, 12.2, 16.0, 3.6, mats.sandTile);
+  gFloor(4.5, 5.5, 12.2, 14.3, 3.6, mats.sandTile);
+  gFloor(0.8, 2.3, 14.5, 16.0, 3.6, mats.sandTile);
+  gRamp(0.8, 2.3, 11.8, 14.5, 2.0, 3.6, 'z', 1, mats.sand);
+  gFloor(0.8, 2.3, 9.2, 11.8, 2.0, mats.sand);
+  gFloor(2.3, 4.8, 9.2, 12.2, 2.0, mats.sand);
+  gFloor(2.3, 3.8, 8.0, 9.2, 2.0, mats.sandTile);
 
-  // T-Spawn Mid sniper overlook parapet (clear sightline straight through Mid Doors gap)
-  addBox(-11.2, -4.2, 3.0, 3.92, 29.5, 30.1, mats.trim);
-  addBox(-28, -11.2, 2.0, 8.6, 28.0, 30.2, mats.plaster); addCornice(-28, -11.2, 8.6, 28.0, 30.2);
-  addBox(-28, -14, 2.0, 8.2, 16.0, 28.0, mats.wall); addCornice(-28, -14, 8.2, 16.0, 28.0);
-  addBox(4, 14, 1.8, 8.4, 24.0, 30.0, mats.terra); addCornice(4, 14, 8.4, 24.0, 30.0);
-  addBox(38, 46, 1.8, 9.2, 16.0, 44.0, mats.plaster); addCornice(38, 46, 9.2, 16.0, 44.0);
-  addCrate(-24, 3.0, 38, 1.5, mats.crate); addCrate(-24, 3.0, 36.4, 1.4, mats.milCrate);
-  addPalm(-22, 2.0, 12.5, 5.2);
-  addPalm(19, 1.8, 23, 5.6);
+  // ── SUICIDE, TOP MID, RIGHT SIDE MID, MID SLOPE & MID DOORS ──
+  gFloor(7.3, 8.3, 11.2, 14.3, 2.1, mats.sand);
+  gFloor(7.3, 10.2, 9.8, 11.2, 2.1, mats.sand);
+  gFloor(6.5, 7.3, 9.6, 11.1, 2.1, mats.sand);
+  gRamp(7.3, 8.5, 5.8, 9.8, 0.3, 2.1, 'z', 1, mats.sand);
+  gFloor(7.3, 8.5, 5.3, 5.8, 0.3, mats.sandTile);
+  gRamp(7.3, 8.5, 4.8, 5.3, 0.0, 0.3, 'z', 1, mats.sand);
+  // Mid Double Doors (offset leaves -> crisp 1.00m sniper crack at x=-3.8, smooth walk passage)
+  addBox(-7.2, -6.3, 0.3, 8.8, -15.3, -14.1, mats.wall);
+  addBox(-0.9, 0.0, 0.3, 8.8, -15.3, -14.1, mats.wall);
+  addBox(-7.2, 0.0, 4.5, 8.8, -15.3, -14.1, mats.wall); addCornice(7.3, 8.5, 8.8, 5.45, 5.65);
+  addBox(-6.3, -4.3, 0.3, 4.5, -14.6, -14.2, mats.door, { material: 'wood' });
+  addBox(-3.3, -0.9, 0.3, 4.5, -16.1, -15.7, mats.door, { material: 'wood' });
+  // Mid West wall with Lower Tunnels archway
+  gBox(7.2, 7.35, 0.3, 8.6, 6.9, 9.6, mats.wall);
+  gBox(7.2, 7.35, 4.2, 8.6, 6.0, 6.9, mats.wall);
+  gBox(7.2, 7.35, 0.0, 8.6, 5.65, 6.0, mats.wall);
 
-  // ── MID LANE: SUICIDE, TOP MID, MID SLOPE, X-BOX, MID DOORS, CT MID ──
-  addFloor(-11, -5, 20, 30, 1.4, mats.sand);
-  addRamp(-11, -5, 14, 20, 1.4, 2.2, 'z', -1, mats.sand);
-  addBox(-14, -11, 1.4, 8.2, 16.0, 29.5, mats.wall);
-  addBox(-5.0, -4.0, 1.4, 3.85, 16.0, 30.0, mats.trim);
-  addFloor(-14, 6, 4, 16, 2.2, mats.sand);
-  addFloor(-14, -11, -22, 4, 2.2, mats.sand);
-  addFloor(-1, 6, -22, 4, 2.2, mats.sand);
-  addRamp(-11, -1, -22, 4, 0.4, 2.2, 'z', 1, mats.sand);
-  addPalm(-12.5, 2.2, 11.2, 4.8);
-  // Iconic X-Box + climbable step box beside Catwalk
-  addCrate(-2.35, 1.0, -10.35, 2.2, mats.crate, 1.25);
-  addBox(-3.5, -1.2, 0.9, 1.66, -9.2, -8.2, mats.crate, { material: 'wood' });
-  // Mid West wall with Lower Tunnels arch opening (z:-18..-12)
-  addBox(-14, -11, 0.4, 8.4, -22.2, -18.0, mats.wall);
-  addBox(-14, -11, 0.4, 8.4, -12.0, 4.0, mats.plaster); addCornice(-14, -11, 8.4, -12.0, 4.0);
-  addBox(-14, -11, 3.8, 8.4, -18.0, -12.0, mats.wall);
-  // Mid Double Doors (z=-22) with iconic 0.95m center sniper gap (x:-6.4..-5.45)
-  addBox(-11.0, -6.4, 0.4, 4.3, -22.25, -21.75, mats.door, { material: 'wood' });
-  addBox(-5.45, -1.0, 0.4, 4.3, -22.25, -21.75, mats.door, { material: 'wood' });
-  addBox(-11.5, -0.5, 4.3, 8.5, -22.6, -21.4, mats.wall); addCornice(-11.5, -0.5, 8.5, -22.6, -21.4);
-  addBox(-1.0, 0.2, 0.0, 8.5, -22.6, -21.4, mats.trim);
-  // CT Mid & CT Spawn (Y=0.0)
-  addRamp(-11, -1, -24, -22, 0.0, 0.4, 'z', 1, mats.sand);
-  addFloor(-14, 20, -56, -24, 0.0, mats.sandTile);
-  addFloor(-14, 2, -24, -22, 0.0, mats.sandTile);
-  addCrate(-7.5, 0.0, -35.0, 1.4, mats.sandbag);
-  addBox(0, 20, 0.0, 9.0, -56.0, -54.0, mats.plaster); addCornice(0, 20, 9.0, -56.0, -54.0);
-  // Elevator corner crates in CT Spawn
-  addCrate(18.0, 0.0, -45.6, 1.35, mats.milCrate);
-  addCrate(18.0, 1.35, -45.6, 1.2, mats.crate);
-
-  // ── CATWALK, A SHORT OVERPASS & A SITE ──
-  addRamp(2, 6, -6, 4, 2.2, 2.8, 'z', -1, mats.sandTile);
-  addBox(0, 6, 2.55, 2.80, -28, -6, mats.sandTile);
-  addBox(-0.25, 0.35, 2.8, 3.72, -28, -12.0, mats.trim);
-  addBox(-0.25, 0.35, 2.8, 3.72, -8.8, -6.0, mats.trim);
-  addBox(6, 20, 2.55, 2.80, -36, -28, mats.sandTile);
-  addBox(0, 14, 2.8, 3.75, -36.5, -35.9, mats.trim);
-  addBox(0, 6, 2.55, 2.80, -36, -28, mats.sandTile);
-  // Overpass support pillars flanking CT Mid cleanly
-  addBox(0.0, 1.2, 0.0, 2.55, -28.0, -26.8, mats.wall);
-  addBox(5.2, 6.4, 0.0, 2.55, -28.0, -26.8, mats.wall);
-  addBox(0.0, 1.2, 0.0, 2.55, -36.0, -34.8, mats.wall);
-  addBox(5.2, 6.4, 0.0, 2.55, -36.0, -34.8, mats.wall);
-  // A Short ramp rising onto A Site West landing (headroom >= 2.55m over CT Spawn)
-  addRamp(14, 20, -44, -36, 2.8, 3.2, 'z', -1, mats.sandTile, false);
-  addBox(14, 20, 2.85, 3.2, -48, -44, mats.sandTile);
-  // Divider building between Catwalk & A Long
-  addBox(6, 26, 1.4, 8.6, -28, 4, mats.plaster); addCornice(6, 26, 8.6, -28, 4);
-  addBox(20, 26, 1.4, 7.6, -36, -28, mats.terra); addCornice(20, 26, 7.6, -36, -28);
-  addBox(14, 20, 3.2, 9.2, -56, -48, mats.wall);
-  // Bombsite A (Y=3.2) + Default crates + Goose corner + CT Ramp (0.0->1.4) + A Ramp (1.4->3.2)
-  addFloor(20, 40, -56, -44, 3.2, mats.sandTile);
-  addFloor(40, 46, -56, -44, 3.2, mats.sandTile);
-  addRamp(30, 40, -44, -34, 1.4, 3.2, 'z', -1, mats.sandTile);
-  addRamp(20, 30, -43, -36, 0.0, 1.4, 'x', 1, mats.sandTile);
-  addFloor(20, 30, -44, -43, 1.4, mats.sand);
-  addBox(19.4, 20.0, 0.0, 3.2, -56, -44, mats.wall);
-  // A Default crates & corner cover
-  addCrate(28.5, 3.2, -45.5, 1.65, mats.crate, 1.75);
-  addCrate(26.8, 3.2, -45.6, 1.25, mats.milCrate, 1.15);
-  addCrate(36.8, 3.2, -45.6, 1.35, mats.crate);
-  addCrate(35.0, 3.2, -52.5, 1.25, mats.sandbag, 1.0);
-  addStencil(31.0, 5.2, -55.85, 'A', 0);
-
-  // ── A LONG, BEDROOM (LONG HOUSE), LONG DOORS & PIT ──
-  addFloor(22, 38, 4, 16, 1.4, mats.sandTile);
-  addRamp(24, 30, 14, 18, 1.4, 1.8, 'z', 1, mats.sand);
-  // Bedroom walls + vaulted roof (Y=5.2..5.6) + Long Double Doors (z=4, x:30..36)
-  addBox(21.2, 22.0, 1.4, 5.6, 4.0, 16.2, mats.wall);
-  addBox(38.0, 38.8, 1.4, 5.6, 4.0, 16.2, mats.wall);
-  addBox(21.2, 24.0, 1.4, 5.6, 15.4, 16.2, mats.plaster);
-  addBox(30.0, 38.8, 1.4, 5.6, 15.4, 16.2, mats.plaster);
-  addBox(24.0, 30.0, 4.4, 5.6, 15.4, 16.2, mats.wall);
-  addBox(21.2, 30.0, 1.4, 5.6, 3.5, 4.3, mats.plaster);
-  addBox(36.0, 38.8, 1.4, 5.6, 3.5, 4.3, mats.plaster);
-  addBox(30.0, 36.0, 4.6, 5.6, 3.5, 4.3, mats.wall);
-  addBox(21.0, 39.0, 5.2, 5.65, 3.5, 16.3, mats.trim);
-  addBox(29.8, 30.15, 1.4, 4.6, 2.2, 3.9, mats.door, { rotY: 0.48, material: 'wood' });
-  addBox(35.85, 36.2, 1.4, 4.6, 2.2, 3.9, mats.door, { rotY: -0.48, material: 'wood' });
-  addBox(29.5, 30.5, 4.95, 5.18, 9.2, 10.6, mats.lampGlow, noS);
-  // A Long Corridor, Pit & A Car
-  addFloor(26, 38, -34, 4, 1.4, mats.sand);
-  addFloor(26, 30, -36, -34, 1.4, mats.sand);
-  addFloor(38, 46, -34, -8, 1.4, mats.sand);
-  addFloor(40, 46, -44, -34, 1.4, mats.sand);
-  addFloor(38, 46, 0, 6, -0.3, mats.sand);
-  addRamp(38, 46, -8, 0, -0.3, 1.4, 'z', -1, mats.sand);
-  addCrate(39.4, -0.3, 1.5, 1.45, mats.crate, 1.65);
-  addBox(38.0, 46.0, -0.3, 5.8, 6.0, 7.0, mats.wall);
-  addCar(42.5, 1.4, -26.0, true, mats.carBody);
-  addBox(30.0, 38.0, 4.5, 5.4, 2.5, 3.6, mats.awning, { collide: false, rotX: 0.35 });
-
-  // ── B TUNNELS (UPPER & LOWER), MID-TO-B & BOMBSITE B ──
-  addFloor(-44, -28, -34, 6, 2.0, mats.sandTile);
-  addBox(-44.8, -44.0, 2.0, 5.8, -34, 6, mats.wall);
-  addBox(-28.8, -28.0, 2.0, 5.8, -10, 6, mats.wall);
-  addBox(-28.8, -28.0, 2.0, 5.8, -34, -20, mats.wall);
-  addBox(-44.8, -40.0, 2.0, 5.8, 5.2, 6.0, mats.wall);
-  addBox(-32.0, -28.0, 2.0, 5.8, 5.2, 6.0, mats.wall);
-  addBox(-40.0, -32.0, 4.8, 5.8, 5.2, 6.0, mats.wall);
-  addBox(-44.8, -39.0, 2.0, 5.8, -34.8, -33.8, mats.wall);
-  addBox(-31.0, -28.0, 2.0, 5.8, -34.8, -33.8, mats.wall);
-  addBox(-39.0, -31.0, 4.8, 5.8, -34.8, -33.8, mats.wall);
-  addBox(-45.0, -28.0, 5.4, 5.85, -34.8, 6.2, mats.trim);
-  for (const rz of [-28, -20, -12, -4, 3]) {
-    addBox(-44.0, -28.8, 5.05, 5.4, rz - 0.35, rz + 0.35, mats.wall, noS);
-    addBox(-37.0, -35.0, 5.22, 5.4, rz + 2.8, rz + 4.1, mats.lampGlow, noS);
+  // ── UPPER & LOWER B TUNNELS ──
+  gFloor(1.0, 5.5, 6.8, 8.0, 2.0, mats.sandTile);
+  gFloor(1.3, 2.5, 4.6, 6.8, 2.0, mats.sandTile);
+  gRamp(1.3, 2.5, 4.2, 4.6, 1.6, 2.0, 'z', 1, mats.sandTile);
+  gBox(2.55, 3.05, 2.0, 5.4, 7.15, 7.65, mats.wall);
+  gRamp(4.6, 5.5, 6.0, 6.8, 1.35, 2.0, 'z', 1, mats.sandTile);
+  gRamp(5.5, 7.3, 6.0, 6.9, 0.65, 1.35, 'x', -1, mats.sandTile);
+  // Tunnels walls & vaulted ceilings with ribs and strip lamps
+  gBox(0.8, 1.0, 2.0, 5.8, 6.8, 8.0, mats.wall);
+  gBox(2.5, 4.65, 2.0, 5.8, 6.65, 6.82, mats.wall);
+  gBox(0.8, 5.55, 5.4, 5.9, 6.8, 8.05, mats.trim);
+  gBox(1.2, 2.6, 5.4, 5.9, 4.6, 6.85, mats.trim);
+  gBox(4.55, 7.3, 4.6, 5.2, 5.95, 6.95, mats.trim);
+  for (const cx of [1.8, 3.3, 4.8]) {
+    addBox(gx(cx) - 0.35, gx(cx) + 0.35, 5.1, 5.4, gz(6.85), gz(7.95), mats.wall, noS);
+    addBox(gx(cx) + 1.8, gx(cx) + 2.9, 5.26, 5.4, gz(7.32), gz(7.48), mats.lampGlow, noS);
   }
-  addCrate(-41.0, 2.0, -8.0, 1.45, mats.crate);
-  addCrate(-32.2, 2.0, -24.5, 1.4, mats.milCrate);
-  // Lower Tunnels connecting Mid West arch smoothly into Upper Tunnels
-  addFloor(-16, -11, -20, -10, 0.85, mats.sandTile);
-  addRamp(-28, -16, -20, -10, 0.85, 2.0, 'x', -1, mats.sandTile);
-  addBox(-28.0, -14.0, 0.4, 5.4, -20.8, -20.0, mats.wall);
-  addBox(-28.0, -14.0, 0.4, 5.4, -10.0, -9.2, mats.wall);
-  addBox(-28.8, -13.8, 5.0, 5.45, -20.8, -9.2, mats.trim);
-  addBox(-22.5, -20.8, 4.82, 5.0, -15.6, -14.4, mats.lampGlow, noS);
-  // Solid block between Lower Tunnels and Mid-to-B
-  addBox(-28, -14, 0.0, 8.6, -34, -20.8, mats.terra); addCornice(-28, -14, 8.6, -34, -20.8);
-  // Mid-to-B courtyard & ramp (CT Mid Y=0.0 -> B Doors plaza Y=1.6)
-  addRamp(-24, -14, -46, -34, 0.0, 1.6, 'x', -1, mats.sand);
-  addFloor(-28, -24, -58, -34, 1.6, mats.sand);
-  addFloor(-24, -14, -58, -46, 1.6, mats.sand);
-  addBox(-14.6, -14.0, 0.0, 8.6, -58.0, -46.0, mats.plaster); addCornice(-14.6, -14.0, 8.6, -58.0, -46.0);
-  addBox(-15.2, -14.0, 4.6, 8.2, -46.0, -34.0, mats.wall);
-  addCrate(-20.4, 0.7, -38.0, 1.45, mats.crate);
-  addCrate(-26.8, 1.6, -47.0, 1.15, mats.crate, 0.6);
-  // Bombsite B (Y=1.6) + Back Plat (Y=2.6) + Double Doors + Window + Big Box + B Car
-  addFloor(-46, -28, -58, -34, 1.6, mats.sand);
-  addRamp(-39, -31, -36, -34, 1.6, 2.0, 'z', -1, mats.sandTile);
-  addFloor(-46, -39, -58, -46, 2.6, mats.sandTile, 1.6);
-  addRamp(-46, -39, -46, -41, 1.6, 2.6, 'z', -1, mats.sandTile);
-  addBox(-28.8, -28.0, 1.6, 8.4, -58.0, -49.0, mats.wall);
-  addBox(-28.8, -28.0, 1.6, 2.6, -49.0, -45.0, mats.wall); // B Window sill
-  addBox(-28.8, -28.0, 4.6, 8.4, -49.0, -45.0, mats.wall);
-  addBox(-28.8, -28.0, 1.6, 8.4, -45.0, -42.0, mats.wall);
-  addBox(-28.8, -28.0, 4.6, 8.4, -42.0, -38.0, mats.wall);
-  addBox(-28.8, -28.0, 1.6, 8.4, -38.0, -34.0, mats.wall);
-  addBox(-28.5, -28.15, 1.6, 4.6, -42.1, -40.7, mats.door, { rotY: -0.5, material: 'wood' });
-  addBox(-28.5, -28.15, 1.6, 4.6, -39.3, -37.9, mats.door, { rotY: 0.5, material: 'wood' });
-  addCrate(-30.0, 1.6, -47.0, 1.15, mats.crate, 0.55);
-  addCrate(-35.0, 1.6, -50.2, 2.1, mats.crate, 2.0);
-  addCrate(-33.1, 1.6, -49.6, 1.3, mats.milCrate, 1.25);
-  addCar(-43.0, 1.6, -38.0, true, mats.carAlt);
-  addStencil(-37.0, 3.8, -57.85, 'B', 0);
+  addBox(gx(6.1), gx(6.6), 4.46, 4.6, gz(6.36), gz(6.54), mats.lampGlow, noS);
 
-  // ── OUTER PERIMETER WALLS & MOROCCAN SKYLINE SILHOUETTE ──
-  addBox(-48, 48, -2, 10.6, 44, 46.5, mats.wall); addCornice(-48, 48, 10.6, 44, 46.5);
-  addBox(-48, 48, -2, 10.2, -60.5, -58, mats.wall); addCornice(-48, 48, 10.2, -60.5, -58);
-  addBox(-48.5, -46, -2, 10.4, -60.5, 46.5, mats.wall); addCornice(-48.5, -46, 10.4, -60.5, 46.5);
-  addBox(46, 48.5, -2, 10.4, -60.5, 46.5, mats.wall); addCornice(46, 48.5, 10.4, -60.5, 46.5);
+  // ── BOMBSITE B, B PLAT, BACK PLAT, B WINDOW & B DOORS ──
+  gFloor(0.8, 1.3, 4.2, 4.6, 1.6, mats.sand);
+  gFloor(0.8, 1.9, 3.4, 4.2, 1.6, mats.sand);
+  gFloor(1.9, 2.7, 2.8, 4.2, 1.6, mats.sand);
+  gFloor(2.5, 4.5, 4.2, 4.6, 1.6, mats.sand);
+  gFloor(2.7, 4.5, 0.6, 4.2, 1.6, mats.sand);
+  gFloor(2.5, 3.6, 4.6, 5.6, 1.6, mats.sand);
+  gFloor(0.8, 2.7, 1.5, 2.8, 2.4, mats.sandTile);
+  gFloor(0.8, 2.2, 0.3, 1.5, 2.4, mats.sandTile);
+  gRamp(0.8, 1.9, 2.8, 3.4, 1.6, 2.4, 'z', -1, mats.sandTile);
+  // East B wall with B Window & B Doors
+  gBox(4.45, 4.65, 1.6, 8.2, 0.3, 1.75, mats.wall);
+  gBox(4.45, 4.65, 1.6, 2.6, 1.75, 2.35, mats.wall);
+  gBox(4.45, 4.65, 4.6, 8.2, 1.75, 2.35, mats.wall);
+  gBox(4.45, 4.65, 1.6, 8.2, 2.35, 3.35, mats.wall);
+  gBox(4.45, 4.65, 4.6, 8.2, 3.35, 4.05, mats.wall);
+  gBox(4.45, 4.65, 1.6, 8.2, 4.05, 4.6, mats.wall);
+  // Visual ajar B double doors (non-colliding so 4.2m frame walks smoothly)
+  addBox(gx(4.65), gx(4.92), 1.6, 4.6, gz(3.38), gz(3.43), mats.door, { collide: false, rotY: -0.45 });
+  addBox(gx(4.65), gx(4.92), 1.6, 4.6, gz(3.97), gz(4.02), mats.door, { collide: false, rotY: 0.45 });
 
-  // Surrounding desert plane & distant low-poly Moroccan domes, minarets & dunes
-  addBox(-150, 150, -3.5, -2.1, -150, 150, mats.dune, { collide: false, castShadow: false });
+  // ── MID-TO-B PLAZA, CT MID, CLOSE MID DOORS (HIKO) & CT SPAWN ──
+  gFloor(4.65, 6.1, 1.5, 4.6, 1.6, mats.sand);
+  gRamp(6.1, 7.1, 2.3, 4.6, 0.0, 1.6, 'x', -1, mats.sand);
+  gFloor(7.1, 8.8, 2.3, 4.8, 0.0, mats.sandTile);
+  gFloor(8.5, 9.4, 4.5, 5.2, 0.0, mats.sandTile);
+  gFloor(8.8, 12.1, 2.3, 4.5, 0.0, mats.sandTile);
+  gFloor(12.1, 13.6, 3.0, 3.6, 0.0, mats.sandTile);
+  gRamp(12.1, 13.6, 3.6, 4.6, 0.0, 1.4, 'x', 1, mats.sandTile);
+
+  // ── CATWALK, A SHORT TURN, STAIRS & OVERPASS (OVER CT SPAWN) ──
+  gRamp(8.5, 9.3, 9.2, 10.0, 2.1, 2.4, 'z', -1, mats.sandTile);
+  gFloor(8.5, 9.3, 6.0, 9.2, 2.4, mats.sandTile);
+  // Open gap r: 6.35..7.1 beside Xbox for clean jump onto Catwalk
+  gBox(8.48, 8.58, 2.4, 3.25, 7.1, 9.3, mats.trim);
+  gBox(8.48, 8.58, 2.4, 3.25, 6.0, 6.35, mats.trim);
+  gFloor(9.3, 11.2, 6.0, 6.9, 2.4, mats.sandTile);
+  gRamp(10.1, 11.2, 4.6, 6.0, 2.4, 3.2, 'z', -1, mats.sandTile);
+  // Elevated A Short Overpass slab ONLY (2.95m headroom over CT Spawn!)
+  gBox(10.1, 11.2, 2.95, 3.20, 2.2, 4.6, mats.sandTile);
+  gBox(10.1, 10.35, 0.0, 2.95, 2.15, 2.35, mats.wall);
+  gBox(10.95, 11.2, 0.0, 2.95, 2.15, 2.35, mats.wall);
+  gBox(10.1, 10.35, 0.0, 2.95, 4.45, 4.65, mats.wall);
+  gBox(10.95, 11.2, 0.0, 2.95, 4.45, 4.65, mats.wall);
+  gBox(10.06, 10.18, 3.2, 4.05, 2.2, 4.6, mats.trim);
+  // East overpass parapet open at r: 2.2..3.9 for A Platform entry & Short Boost dumpsters
+  gBox(11.08, 11.2, 3.2, 4.05, 3.9, 4.6, mats.trim);
+  gFloor(10.1, 11.5, 1.5, 2.2, 3.2, mats.sandTile);
+  gBox(11.2, 11.5, 2.95, 3.20, 2.2, 3.0, mats.sandTile);
+
+  // ── BOMBSITE A, A RAMP, A CROSS & A CAR ──
+  gFloor(11.5, 14.8, 1.5, 3.0, 3.2, mats.sandTile);
+  gFloor(13.5, 16.0, 0.3, 1.5, 3.2, mats.sandTile);
+  gFloor(14.8, 16.0, 1.5, 1.8, 3.2, mats.sandTile);
+  gRamp(14.8, 16.0, 1.8, 3.9, 1.4, 3.2, 'z', -1, mats.sandTile);
+  gFloor(13.6, 14.8, 3.0, 3.9, 1.4, mats.sand);
+  gFloor(13.6, 16.0, 3.9, 5.0, 1.4, mats.sand);
+  gFloor(16.0, 16.4, 4.3, 5.5, 1.4, mats.sand);
+  gBox(11.5, 14.8, 0.0, 3.2, 2.92, 3.02, mats.wall);
+  gBox(11.2, 11.5, 0.0, 3.2, 2.2, 2.95, mats.wall);
+
+  // ── OUTSIDE LONG, LONG DOORS (2 SETS), BLUE, SIDE PIT, PIT, PIT PLAT & A LONG ──
+  gRamp(10.2, 12.8, 12.4, 14.3, 2.1, 3.6, 'z', 1, mats.sand);
+  gFloor(10.2, 12.8, 11.2, 12.4, 2.1, mats.sand);
+  gFloor(10.2, 11.2, 10.5, 11.2, 2.1, mats.sand);
+  // Long House / Bedroom with TWO sets of Double Doors (South & North)
+  gFloor(11.2, 13.1, 9.4, 11.2, 2.1, mats.sandTile);
+  gBox(11.1, 11.3, 2.1, 5.9, 9.4, 11.2, mats.wall);
+  gBox(12.95, 13.15, 2.1, 5.9, 9.4, 11.2, mats.wall);
+  gBox(11.1, 11.65, 2.1, 5.9, 11.05, 11.25, mats.plaster);
+  gBox(12.55, 13.15, 2.1, 5.9, 11.05, 11.25, mats.plaster);
+  gBox(11.65, 12.55, 4.9, 5.9, 11.05, 11.25, mats.wall);
+  gBox(11.1, 11.65, 2.1, 5.9, 9.3, 9.5, mats.plaster);
+  gBox(12.55, 13.15, 2.1, 5.9, 9.3, 9.5, mats.plaster);
+  gBox(11.65, 12.55, 4.9, 5.9, 9.3, 9.5, mats.wall);
+  gBox(11.05, 13.2, 5.4, 5.95, 9.25, 11.3, mats.trim);
+  addBox(gx(12.05), gx(12.15), 5.2, 5.4, gz(10.1), gz(10.5), mats.lampGlow, noS);
+  for (const rDoor of [9.35, 11.18]) {
+    addBox(gx(11.68), gx(11.73), 2.1, 4.9, gz(rDoor) - 0.55, gz(rDoor) + 0.55, mats.door, { collide: false, rotY: 0.5 });
+    addBox(gx(12.47), gx(12.52), 2.1, 4.9, gz(rDoor) - 0.55, gz(rDoor) + 0.55, mats.door, { collide: false, rotY: -0.5 });
+  }
+  // Exit ramp to Blue apron & A Long
+  gRamp(11.2, 13.1, 8.8, 9.4, 1.4, 2.1, 'z', 1, mats.sand);
+  gFloor(11.2, 13.1, 7.7, 8.8, 1.4, mats.sand);
+  gFloor(13.1, 14.4, 7.7, 9.4, 1.4, mats.sand);
+  gFloor(14.2, 16.0, 5.0, 8.5, 1.4, mats.sand);
+  gFloor(14.2, 15.7, 8.5, 8.8, 1.4, mats.sand);
+  // Side Pit, Pit (sunken slope) & Pit Plat (raised sniper ledge)
+  gFloor(13.1, 14.4, 9.4, 11.8, 1.4, mats.sand);
+  gRamp(14.4, 15.7, 8.8, 10.8, -0.5, 1.4, 'z', -1, mats.sand);
+  gFloor(14.4, 15.7, 10.8, 11.8, -0.5, mats.sand);
+  gRamp(15.7, 16.6, 8.5, 9.3, 1.4, 1.7, 'z', 1, mats.sandTile);
+  gFloor(15.7, 16.6, 9.3, 11.8, 1.7, mats.sandTile);
+
+  // ── SOLID INTERIOR BUILDINGS & OUTER PERIMETER ──
+  const bldg = (c1, c2, y1, y2, r1, r2, mat) => { gBox(c1, c2, y1, y2, r1, r2, mat); addCornice(c1, c2, y2, r1, r2); };
+  bldg(8.3, 10.2, 2.0, 9.6, 11.2, 14.2, mats.plaster); // Central Suicide/Outside Long block
+  bldg(4.8, 6.5, 1.6, 9.0, 8.0, 12.2, mats.wall);
+  bldg(5.5, 7.3, 1.6, 9.2, 11.1, 14.3, mats.terra);
+  bldg(6.5, 7.3, 0.3, 8.6, 6.9, 9.6, mats.plaster);
+  bldg(5.5, 7.3, 0.0, 8.6, 4.6, 6.0, mats.wall);
+  bldg(3.6, 4.65, 1.6, 8.4, 4.6, 6.8, mats.terra);
+  bldg(2.5, 3.6, 1.6, 8.0, 5.6, 6.8, mats.wall);
+  bldg(0.8, 1.3, 1.6, 8.0, 4.6, 6.8, mats.wall);
+  bldg(0.8, 2.3, 2.0, 8.2, 8.0, 9.2, mats.wall);
+  bldg(3.8, 4.8, 2.0, 8.2, 8.0, 9.2, mats.wall);
+  bldg(9.3, 11.2, 1.4, 9.2, 6.9, 9.8, mats.plaster);
+  bldg(10.2, 11.2, 1.4, 8.6, 9.4, 10.5, mats.wall);
+  bldg(11.2, 14.2, 0.0, 9.0, 4.6, 7.7, mats.plaster); // Long Corner building
+  bldg(9.4, 10.1, 0.0, 8.2, 4.5, 6.0, mats.wall);
+  bldg(8.5, 9.4, 0.0, 8.2, 5.2, 6.0, mats.wall);
+  // North facades (leaving Goose r:0.3..1.5 carved cleanly)
+  bldg(4.5, 6.1, 0.0, 8.8, 0.3, 1.5, mats.wall);
+  bldg(6.1, 10.1, 0.0, 9.4, 0.3, 2.3, mats.plaster);
+  bldg(10.1, 13.5, 0.0, 9.4, 0.3, 1.5, mats.terra);
+  // Outer Perimeter & South-East Kasbah block
+  bldg(0.0, 0.8, -2.0, 10.6, 0.0, 16.8, mats.wall);
+  bldg(0.0, 17.0, -2.0, 10.6, -0.4, 0.3, mats.wall);
+  bldg(0.0, 17.0, -2.0, 10.6, 16.4, 17.0, mats.wall);
+  bldg(16.0, 17.0, -2.0, 10.6, 0.0, 4.3, mats.wall);
+  bldg(16.4, 17.0, -2.0, 10.6, 4.3, 5.5, mats.wall);
+  bldg(16.0, 17.0, -2.0, 10.6, 5.5, 8.5, mats.wall);
+  bldg(16.6, 17.0, -2.0, 10.6, 8.5, 11.8, mats.wall);
+  bldg(13.1, 17.0, -2.0, 10.2, 11.8, 12.6, mats.wall);
+  bldg(12.8, 17.0, -2.0, 10.2, 12.4, 16.8, mats.plaster);
+  bldg(10.6, 12.8, 2.0, 9.4, 14.3, 16.8, mats.terra);
+  bldg(0.8, 4.5, 2.0, 9.2, 16.0, 16.8, mats.wall);
+  bldg(2.2, 2.7, 1.6, 8.4, 0.3, 0.6, mats.wall);
+  gBox(4.5, 6.1, -2.0, 1.6, 1.5, 2.3, mats.wall); // seals edge north of CT Mid ramp
+  gBox(12.8, 13.1, 1.4, 9.0, 11.2, 12.4, mats.wall); // seals Long House SE corner
+
+  // Callout landmarks, props, balconies, graffiti & cables
+  addDust2Props({ staticGrp, mats, gx, gz, gBox, gRamp, addBox, addCyl, addCrate, addPalm, addStencil });
+
+  // Surrounding desert plane & distant Moroccan kasbah skyline (minarets, domes, crenellated towers)
+  addBox(-160, 160, -3.5, -2.1, -160, 160, mats.dune, { collide: false, castShadow: false });
   const skyline = [
-    [-58, -42, 14, 18, 16], [-32, -74, 16, 15, 12], [8, -78, 22, 17, 14], [48, -70, 18, 19, 16],
-    [64, -18, 16, 16, 20], [60, 28, 14, 15, 18], [-62, 18, 14, 17, 18], [0, 62, 26, 14, 14],
+    [-64, -36, 14, 18, 16], [-34, -68, 18, 16, 14], [10, -72, 22, 18, 14], [52, -64, 18, 19, 16],
+    [68, -12, 16, 17, 20], [64, 34, 16, 16, 18], [-68, 24, 14, 18, 18], [0, 72, 28, 15, 14],
   ];
   for (const [bx, bz, bw, bh, bd] of skyline) {
     addBox(bx - bw * 0.5, bx + bw * 0.5, -2.1, bh, bz - bd * 0.5, bz + bd * 0.5, mats.distant, noS);
-    if (Math.abs(bx) > 30 || bz < -70) {
-      addCyl(bx, bh + 1.8, bz, 0.2, bw * 0.26, 3.6, 8, mats.trim, { castShadow: false });
-    }
+    if (Math.abs(bx) > 32 || bz < -64) addCyl(bx, bh + 1.8, bz, 0.25, bw * 0.24, 3.6, 8, mats.whiteTrim, { castShadow: false });
   }
-  for (const [mx, mz, mh] of [[-46, -72, 26], [34, -76, 28], [62, 4, 24]]) {
-    addBox(mx - 1.6, mx + 1.6, -2.1, mh, mz - 1.6, mz + 1.6, mats.distant, noS);
-    addCyl(mx, mh + 2.4, mz, 0.15, 1.8, 4.8, 8, mats.trim, { castShadow: false });
+  for (const [mx, mz, mh] of [[-48, -66, 27], [38, -70, 29], [66, 6, 25]]) {
+    addBox(mx - 1.7, mx + 1.7, -2.1, mh, mz - 1.7, mz + 1.7, mats.distant, noS);
+    addBox(mx - 2.1, mx + 2.1, mh - 1.2, mh + 0.4, mz - 2.1, mz + 2.1, mats.whiteTrim, noS);
+    addCyl(mx, mh + 2.4, mz, 0.16, 1.5, 4.4, 8, mats.whiteTrim, { castShadow: false });
   }
 
   mergeStaticGroup(staticGrp, group);
@@ -330,31 +333,22 @@ export function buildDust2Map() {
   group.updateMatrix();
 
   return {
-    group,
-    colliders,
-    ramps,
+    group, colliders, ramps,
     dummySpecs: [
-      { id: 0, x: -6, y: 0.4, z: -20 },
-      { id: 1, x: 35, y: 1.4, z: -22 },
-      { id: 2, x: 28, y: 3.2, z: -48 },
-      { id: 3, x: 3, y: 2.8, z: -18 },
-      { id: 4, x: -36, y: 1.6, z: -46 },
+      { id: 0, x: -3.8, y: 0.0, z: -20.5 }, // CT Mid crossing visible through Mid Doors gap!
+      { id: 1, x: 39.0, y: 1.4, z: -12.0 }, // A Long
+      { id: 2, x: 26.5, y: 3.2, z: -34.5 }, // A Platform
+      { id: 3, x: 3.0, y: 2.4, z: -3.0 },   // Catwalk
+      { id: 4, x: -30.5, y: 1.6, z: -29.0 }, // B Site
     ],
-    spawnPoint: { x: -8, y: 3.0, z: 36, yaw: 0 },
+    spawnPoint: { x: -4.2, y: 3.6, z: 42.5, yaw: 0 },
     killY: -6.0,
-    previewAnchor: { x: -8, y: 3.0, z: 36 },
+    previewAnchor: { x: -4.2, y: 3.6, z: 42.5 },
     lighting: {
-      bg: 0x89bad9,
-      fogColor: 0xe6d2b3,
-      fogDensity: 0.0026,
-      hemiSky: 0xd9ecff,
-      hemiGround: 0xc29e68,
-      hemiInt: 1.12,
-      sunColor: 0xffe4b3,
-      sunInt: 2.75,
-      sunPos: [44, 52, 22],
-      shadowBound: 64,
-      exposure: 1.06,
+      bg: 0x89bad9, fogColor: 0xe8d5b8, fogDensity: 0.0024,
+      hemiSky: 0xd9ecff, hemiGround: 0xc29e68, hemiInt: 1.15,
+      sunColor: 0xffe6b8, sunInt: 2.8, sunPos: [46, 54, 24],
+      shadowBound: 68, exposure: 1.08,
     },
   };
 }
