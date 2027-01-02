@@ -28,7 +28,7 @@ export function createCsArena() {
   const colliders = [], ramps = [], dummies = [];
   const spawnPoint = { x: -4.2, y: 3.6, z: 42.5, yaw: 0 };
   const previewAnchor = { x: -4.2, y: 3.6, z: 42.5 };
-  let activeKillY = -6.0, activeMapId = 'dust2', activeLighting = DEFAULT_LIGHTING, dummiesVisible = true;
+  let activeKillY = -6.0, activeMapId = null, activeLighting = DEFAULT_LIGHTING, dummiesVisible = true;
   const cache = new Map();
 
   const M = (color, r = 0.72, m = 0.25, ex = {}) =>
@@ -127,7 +127,7 @@ export function createCsArena() {
   }
 
   function isInBuyZone(team, pos) {
-    return pos ? BUY_ZONES[activeMapId](team, pos) : false;
+    return pos ? BUY_ZONES[activeMapId || 'dust2'](team, pos) : false;
   }
 
   function damageDummy(dummy, amount, knockbackVec) {
@@ -172,11 +172,10 @@ export function createCsArena() {
     }
   }
 
-  setMap('dust2');
   return {
     group, colliders, ramps, dummies, damageDummy, updateDummies,
     setDummiesVisible: (v) => { dummiesVisible = v; dummies.forEach((d) => { d.group.visible = v && d.alive; }); },
-    setMap, getMapId: () => activeMapId, getLighting: () => activeLighting, isInBuyZone,
+    setMap, getMapId: () => activeMapId || 'dust2', getLighting: () => activeLighting, isInBuyZone,
     spawnPoint, get killY() { return activeKillY; }, previewAnchor,
   };
 }

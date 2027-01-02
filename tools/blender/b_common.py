@@ -485,7 +485,7 @@ def export_glb(filepath, with_textures=False):
     if with_textures:
         kwargs['export_tangents'] = True
         kwargs['export_image_format'] = 'WEBP'
-        kwargs['export_image_quality'] = 76
+        kwargs['export_image_quality'] = 72
     bpy.ops.export_scene.gltf(**kwargs)
     tris = sum(sum(max(1, len(p.vertices) - 2) for p in o.data.polygons) for o in meshes)
     size = os.path.getsize(filepath) if os.path.exists(filepath) else 0

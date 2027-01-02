@@ -5,7 +5,8 @@ import { updateRemotes } from './remoteSync.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-31-v28';
+const MAP_VERSION = '2026-12-31-v29';
+const _seenIds = new Set();
 
 export function createNetwork(scene, camera, arena, player, weapons, ui, audio, props, showcase, maps, gadgets) {
   const socket = io({ autoConnect: true, reconnectionAttempts: 8 });
@@ -190,7 +191,8 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
 
   socket.on('game:snapshot', (snap) => {
     if (!inMatch) return;
-    const id = myId(), isCs = isCsRoom(), isDuel = Boolean(snap.mode?.startsWith('DUEL_')), seen = new Set();
+    const id = myId(), isCs = isCsRoom(), isDuel = Boolean(snap.mode?.startsWith('DUEL_'));
+    _seenIds.clear();
     for (const p of snap.players) {
       if (p.id === id) {
         if (p.team) selfTeam = p.team;
@@ -214,9 +216,9 @@ export function createNetwork(scene, camera, arena, player, weapons, ui, audio, 
         }
         continue;
       }
-      seen.add(p.id); upsertRemote(p);
+      _seenIds.add(p.id); upsertRemote(p);
     }
-    for (const [rid, r] of remotes.entries()) { if (!seen.has(rid)) { disposeRemote(r); remotes.delete(rid); } }
+    for (const [rid, r] of remotes.entries()) { if (!_seenIds.has(rid)) { disposeRemote(r); remotes.delete(rid); } }
     ui.updateMatchHUD(snap); ui.updateScoreboard(snap.players, snap.mode, id);
   });
 

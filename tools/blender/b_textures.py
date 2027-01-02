@@ -3,6 +3,18 @@ import numpy as np
 import bpy
 
 TEX_CACHE = {}
+NORM_CACHE = {}
+NORM_GROUPS = {
+    'plaster': 'plaster', 'terracotta': 'plaster', 'slate_wall': 'plaster',
+    'sand': 'sand', 'dune': 'sand', 'ground_city': 'sand',
+    'blue_steel': 'corrugated', 'blue_dark': 'corrugated', 'red_cont': 'corrugated', 'dumpster': 'corrugated', 'metal_deck': 'corrugated',
+    'conc': 'conc', 'conc_dark': 'conc', 'conc_light': 'conc',
+    'rock_red': 'canyon', 'rock_dark': 'canyon', 'rock_top': 'canyon',
+    'grass': 'grass', 'grass_dark': 'grass',
+    'wood_med': 'timber', 'wood_dark': 'timber', 'timber': 'timber',
+    'crate': 'crate', 'mil_crate': 'crate',
+    'stone_tile': 'tile', 'sand_tile': 'tile', 'sidewalk': 'tile', 'wall_cap': 'tile', 'trim': 'tile',
+}
 TEX_DIR = os.path.join(os.path.dirname(__file__), '_tex_cache')
 
 def _hex_rgb(h):
@@ -307,6 +319,15 @@ def build_tex_pair(key, size=256):
     fn, uv_scale, norm_str = specs[key]
     c_rgb, n_rgb = fn()
     c_img = _mk_img(f'T_{key}_C', c_rgb, is_color=True)
-    n_img = _mk_img(f'T_{key}_N', n_rgb, is_color=False)
+    ng = NORM_GROUPS.get(key)
+    if ng:
+        cached_n = NORM_CACHE.get(ng)
+        if cached_n is not None and cached_n.name in bpy.data.images:
+            n_img = cached_n
+        else:
+            n_img = _mk_img(f'T_N_{ng}', n_rgb, is_color=False)
+            NORM_CACHE[ng] = n_img
+    else:
+        n_img = _mk_img(f'T_{key}_N', n_rgb, is_color=False)
     TEX_CACHE[key] = (c_img, n_img, uv_scale, norm_str)
     return c_img, n_img, uv_scale, norm_str

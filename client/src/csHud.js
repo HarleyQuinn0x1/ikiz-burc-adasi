@@ -47,7 +47,6 @@ export function createCsHud() {
     csFlashEl.style.transition = 'none';
     csFlashEl.style.opacity = String(v);
     if (v > 0.02) {
-      void csFlashEl.offsetWidth;
       flashFadeTimer = window.setTimeout(() => {
         csFlashEl.style.transition = `opacity ${0.9 + v * 2.2}s ease-out`;
         csFlashEl.style.opacity = '0';

@@ -149,7 +149,7 @@ export function createUI(callbacks) {
   }
 
   function triggerShieldGain(amount) {
-    if (shieldCardEl) { shieldCardEl.classList.remove('gained'); void shieldCardEl.offsetWidth; shieldCardEl.classList.add('gained'); clearTimeout(shieldCardTimer); shieldCardTimer = window.setTimeout(() => shieldCardEl.classList.remove('gained'), 420); }
+    if (shieldCardEl) { shieldCardEl.classList.remove('gained'); requestAnimationFrame(() => shieldCardEl.classList.add('gained')); clearTimeout(shieldCardTimer); shieldCardTimer = window.setTimeout(() => shieldCardEl.classList.remove('gained'), 420); }
     if (hpDeltaPopEl) { hpDeltaPopEl.textContent = `+${Math.round(amount)}`; hpDeltaPopEl.className = 'heal'; clearTimeout(hpDeltaTimer); hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950); }
   }
 
@@ -175,18 +175,17 @@ export function createUI(callbacks) {
     el.className = `dmg-float ${variant}`;
     el.textContent = variant === 'heal' ? `+${Math.round(amount)}` : `-${Math.round(amount)}${variant === 'crit' ? '!' : ''}`;
     el.style.left = `${x + jx}px`; el.style.top = `${y + jy}px`;
-    void el.offsetWidth;
-    el.classList.add('active');
+    requestAnimationFrame(() => el.classList.add('active'));
   }
 
   function triggerSelfDamage(amount, newHp) {
     if (dmgVignetteEl) { dmgVignetteEl.classList.add('hit'); clearTimeout(dmgHitTimer); dmgHitTimer = window.setTimeout(() => dmgVignetteEl.classList.remove('hit'), 260); dmgVignetteEl.classList.toggle('low-hp', newHp > 0 && newHp <= 35); }
-    if (healthCardEl) { healthCardEl.classList.remove('damaged', 'healed'); void healthCardEl.offsetWidth; healthCardEl.classList.add('damaged'); clearTimeout(hpCardTimer); hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('damaged'), 280); }
+    if (healthCardEl) { healthCardEl.classList.remove('damaged', 'healed'); requestAnimationFrame(() => healthCardEl.classList.add('damaged')); clearTimeout(hpCardTimer); hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('damaged'), 280); }
     if (hpDeltaPopEl) { hpDeltaPopEl.textContent = `-${Math.round(amount)}`; hpDeltaPopEl.className = 'dmg'; clearTimeout(hpDeltaTimer); hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 900); }
   }
   function triggerSelfHeal(amount, newHp) {
     if (dmgVignetteEl) dmgVignetteEl.classList.toggle('low-hp', newHp > 0 && newHp <= 35);
-    if (healthCardEl) { healthCardEl.classList.remove('damaged', 'healed'); void healthCardEl.offsetWidth; healthCardEl.classList.add('healed'); clearTimeout(hpCardTimer); hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('healed'), 420); }
+    if (healthCardEl) { healthCardEl.classList.remove('damaged', 'healed'); requestAnimationFrame(() => healthCardEl.classList.add('healed')); clearTimeout(hpCardTimer); hpCardTimer = window.setTimeout(() => healthCardEl.classList.remove('healed'), 420); }
     if (hpDeltaPopEl) { hpDeltaPopEl.textContent = `+${Math.round(amount)}`; hpDeltaPopEl.className = 'heal'; clearTimeout(hpDeltaTimer); hpDeltaTimer = window.setTimeout(() => { hpDeltaPopEl.className = ''; }, 950); }
   }
 
@@ -304,7 +303,7 @@ export function createUI(callbacks) {
   }
   function showFreezeCam(killerName, caption) {
     if (!freezeCamEl) return;
-    hudEl?.classList.add('in-freezecam'); freezeCamEl.classList.remove('hidden', 'flash-done'); void freezeCamEl.offsetWidth; freezeCamEl.classList.add('flash-done');
+    hudEl?.classList.add('in-freezecam'); freezeCamEl.classList.remove('hidden', 'flash-done'); requestAnimationFrame(() => freezeCamEl.classList.add('flash-done'));
     if (fcKillerEl) fcKillerEl.textContent = killerName || 'Düşman'; if (fcCaptionEl) fcCaptionEl.textContent = caption || 'Fotoğrafın çekildi!';
   }
   function hideFreezeCam() { hudEl?.classList.remove('in-freezecam'); freezeCamEl?.classList.add('hidden'); }

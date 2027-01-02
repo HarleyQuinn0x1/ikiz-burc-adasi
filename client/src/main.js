@@ -8,6 +8,7 @@ import { createAudio } from './audio.js';
 import { createCsAudio } from './csAudio.js';
 import { createFootsteps } from './footsteps.js';
 import { getCsEnvMap } from './csTextures.js';
+import { setGlbQuality, setGlbReadyHook } from './gltfLoader.js';
 import { createWeapons } from './weapons.js';
 import { createCsWeapons } from './csWeapons.js';
 import { createCsGrenades } from './csGrenades.js';
@@ -30,10 +31,11 @@ const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerH
 scene.add(camera);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
@@ -60,16 +62,23 @@ const isBotTest = new URLSearchParams(window.location.search).get('botTest') ===
 const audio = createAudio();
 const csAudio = createCsAudio();
 let activeGame = 'medieval';
-let qualityPixelCap = 1.25;
+let qualityPixelCap = 1.0, currentQuality = 'high', shadowInterval = 3, shadowFrame = 0, shadowDirty = true;
 let player, weapons, csWeapons, csGrenades, csShopUI, network, ui, logs, cannons, props, showcase, maps, gadgets, settings, footsteps;
 let pauseOpen = false;
 
+setGlbReadyHook((parentGrp) => {
+  shadowDirty = true;
+  if (parentGrp?.visible) renderer.compile(scene, camera);
+});
+
 function applyQuality(q) {
-  if (q === 'low') { qualityPixelCap = 0.85; renderer.shadowMap.enabled = false; sunLight.castShadow = false; }
-  else if (q === 'medium') { qualityPixelCap = 1.0; renderer.shadowMap.enabled = true; sunLight.castShadow = true; }
-  else { qualityPixelCap = 1.25; renderer.shadowMap.enabled = true; sunLight.castShadow = true; }
+  currentQuality = q === 'low' || q === 'medium' ? q : 'high';
+  if (currentQuality === 'low') { qualityPixelCap = 0.75; renderer.shadowMap.enabled = false; sunLight.castShadow = false; shadowInterval = 0; }
+  else if (currentQuality === 'medium') { qualityPixelCap = 0.9; renderer.shadowMap.enabled = true; sunLight.castShadow = true; shadowInterval = 5; }
+  else { qualityPixelCap = 1.0; renderer.shadowMap.enabled = true; sunLight.castShadow = true; shadowInterval = 3; }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityPixelCap));
-  renderer.shadowMap.needsUpdate = true;
+  setGlbQuality(currentQuality, activeGame === 'cs' ? getCsEnvMap(renderer) : null);
+  shadowDirty = true;
 }
 
 function switchGame(gameType, csMap = 'dust2') {
@@ -82,9 +91,11 @@ function switchGame(gameType, csMap = 'dust2') {
   if (isCs) csArena.setMap?.(csMap);
   player?.setArena?.(isCs ? csArena : arena);
   ui?.setGameType?.(activeGame);
+  scene.environment = null;
+  setGlbQuality(currentQuality, isCs ? getCsEnvMap(renderer) : null);
+  shadowDirty = true;
   if (isCs) {
     maps?.setCrumblingBridge?.(false); maps?.setMajorBat?.(null);
-    scene.environment = getCsEnvMap(renderer);
     const lt = csArena.getLighting?.() || {};
     const sp = lt.sunPos || [42, 46, 26];
     if (Array.isArray(sp)) sunLight.position.set(sp[0], sp[1], sp[2]); else sunLight.position.set(sp.x, sp.y, sp.z);
@@ -92,12 +103,10 @@ function switchGame(gameType, csMap = 'dust2') {
     sunLight.shadow.camera.left = -sb; sunLight.shadow.camera.right = sb; sunLight.shadow.camera.top = sb; sunLight.shadow.camera.bottom = -sb;
     sunLight.shadow.camera.near = 8; sunLight.shadow.camera.far = 175; sunLight.shadow.camera.updateProjectionMatrix();
     scene.background.setHex(lt.bg ?? 0x6da9cf); scene.fog.color.setHex(lt.fogColor ?? 0xc6d8e4); scene.fog.density = lt.fogDensity ?? 0.0028;
-    hemiLight.color.setHex(lt.hemiSky ?? 0xa8d4ff); hemiLight.groundColor.setHex(lt.hemiGround ?? 0x887860); hemiLight.intensity = lt.hemiInt ?? 1.08;
+    hemiLight.color.setHex(lt.hemiSky ?? 0xa8d4ff); hemiLight.groundColor.setHex(lt.hemiGround ?? 0x887860); hemiLight.intensity = (lt.hemiInt ?? 1.08) + 0.14;
     sunLight.color.setHex(lt.sunColor ?? 0xffe9c4); sunLight.intensity = lt.sunInt ?? 2.65;
     renderer.toneMappingExposure = lt.exposure ?? 1.08;
-    renderer.shadowMap.needsUpdate = true;
   } else {
-    scene.environment = null;
     player?.setWeaponMobility?.(1.0, false);
     sunLight.position.set(36, 54, 28);
     sunLight.shadow.camera.left = -46; sunLight.shadow.camera.right = 46; sunLight.shadow.camera.top = 46; sunLight.shadow.camera.bottom = -46;
@@ -322,6 +331,15 @@ function animate(now) {
   } else ui.setCannonPrompt?.('');
   network.update(dt);
   ui.updateFPS(now);
+  if (renderer.shadowMap.enabled && shadowInterval > 0) {
+    shadowFrame += 1;
+    const step = playing ? shadowInterval : 12;
+    if (shadowDirty || shadowFrame >= step) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowDirty = false;
+      shadowFrame = 0;
+    }
+  }
   renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
