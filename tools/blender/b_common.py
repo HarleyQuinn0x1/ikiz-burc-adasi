@@ -37,16 +37,20 @@ def _hex_rgba(h):
     r, g, b = (int(h[i:i+2], 16) / 255.0 for i in (0, 2, 4))
     return (srgb_to_lin(r), srgb_to_lin(g), srgb_to_lin(b), 1.0)
 
-def _make_mat(name, hex_col, rough=0.85, metal=0.04, emit=None, emit_str=0.0, alpha=1.0):
+def _make_mat(name, hex_col, rough=0.85, metal=0.04, emit=None, emit_str=0.0, alpha=1.0, tex_key=None):
     m = bpy.data.materials.get(name)
     if m is None:
         m = bpy.data.materials.new(name=name)
     m.use_nodes = True
     m.diffuse_color = _hex_rgba(hex_col)
-    bsdf = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    nt = m.node_tree
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    # Remove any old texture nodes before wiring fresh ones
+    for n in [x for x in nt.nodes if x.type in ('TEX_IMAGE', 'NORMAL_MAP')]:
+        nt.nodes.remove(n)
     if bsdf:
         if 'Base Color' in bsdf.inputs:
-            bsdf.inputs['Base Color'].default_value = _hex_rgba(hex_col)
+            bsdf.inputs['Base Color'].default_value = (1.0, 1.0, 1.0, 1.0) if tex_key else _hex_rgba(hex_col)
         if 'Roughness' in bsdf.inputs:
             bsdf.inputs['Roughness'].default_value = rough
         if 'Metallic' in bsdf.inputs:
@@ -57,13 +61,35 @@ def _make_mat(name, hex_col, rough=0.85, metal=0.04, emit=None, emit_str=0.0, al
                 bsdf.inputs['Emission Strength'].default_value = emit_str
         if alpha < 1.0 and 'Alpha' in bsdf.inputs:
             bsdf.inputs['Alpha'].default_value = alpha
-    if alpha < 1.0:
-        if hasattr(m, 'blend_method'):
-            m.blend_method = 'BLEND'
+        if tex_key:
+            from b_textures import build_tex_pair
+            res = build_tex_pair(tex_key)
+            if res is not None:
+                c_img, n_img, uv_scale, norm_str = res
+                m['uv_scale'] = float(uv_scale)
+                tc = nt.nodes.new('ShaderNodeTexImage')
+                tc.image = c_img
+                nt.links.new(tc.outputs['Color'], bsdf.inputs['Base Color'])
+                tn = nt.nodes.new('ShaderNodeTexImage')
+                tn.image = n_img
+                nm = nt.nodes.new('ShaderNodeNormalMap')
+                nm.inputs['Strength'].default_value = float(norm_str)
+                nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
+                nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
+                nt.nodes.active = tc
+    if alpha < 1.0 and hasattr(m, 'blend_method'):
+        m.blend_method = 'BLEND'
     return m
 
-def get_palette_mats():
-    """Unified cohesive stylized low-poly PBR material palette."""
+def get_palette_mats(textured=False):
+    """Unified cohesive stylized low-poly PBR material palette (optional baked Color+Normal maps)."""
+    tex_keys = {
+        'sand', 'sand_tile', 'sandstone', 'plaster', 'terracotta', 'trim', 'timber', 'crate', 'mil_crate',
+        'brick', 'sandbag', 'blue_steel', 'blue_dark', 'red_cont', 'dumpster', 'dune',
+        'rock_red', 'rock_dark', 'rock_top', 'conc', 'conc_dark', 'conc_light', 'metal_deck', 'hazard',
+        'asphalt', 'sidewalk', 'slate_wall', 'ground_city',
+        'grass', 'grass_dark', 'cliff', 'stone_tile', 'wall_stone', 'wall_cap', 'wood_med', 'wood_dark',
+    }
     specs = {
         # Dust 2 / Mediterranean Sandstone
         'sand':         ('#dec89b', 0.94, 0.02, None, 0.0, 1.0),
@@ -157,7 +183,7 @@ def get_palette_mats():
         'smoke_grey':   ('#52606e', 0.64, 0.34, None, 0.0, 1.0),
         'crimson':      ('#c82c2c', 0.62, 0.08, None, 0.0, 1.0),
     }
-    return {k: _make_mat('M_' + k, *v) for k, v in specs.items()}
+    return {k: _make_mat('M_' + k, *v, tex_key=(k if (textured and k in tex_keys) else None)) for k, v in specs.items()}
 
 def _finalize_bm(bm, name, mat, no_shadow=False, collection=None):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -407,13 +433,46 @@ def join_subset(objs, name):
     bpy.ops.object.select_all(action='DESELECT')
     return res
 
-def export_glb(filepath):
+def apply_world_box_uvs(meshes):
+    """Triangulates n-gons and applies uniform world-space tri-planar box UVs per polygon."""
+    for obj in meshes:
+        if obj.type != 'MESH' or not obj.data.polygons:
+            continue
+        mesh = obj.data
+        bm_tri = bmesh.new()
+        bm_tri.from_mesh(mesh)
+        bmesh.ops.triangulate(bm_tri, faces=bm_tri.faces)
+        bm_tri.to_mesh(mesh)
+        bm_tri.free()
+        mesh.update()
+        uv_layer = mesh.uv_layers.active or mesh.uv_layers.new(name='UVMap')
+        mw = obj.matrix_world
+        nm = mw.to_3x3()
+        mats = mesh.materials
+        scales = [float(mt.get('uv_scale', 0.30)) if mt else 0.30 for mt in mats]
+        for poly in mesh.polygons:
+            sc = scales[poly.material_index] if poly.material_index < len(scales) else 0.30
+            wn = (nm @ poly.normal).normalized()
+            ax, ay, az = abs(wn.x), abs(wn.y), abs(wn.z)
+            for li in poly.loop_indices:
+                v = mw @ mesh.vertices[mesh.loops[li].vertex_index].co
+                if az >= ax and az >= ay:
+                    uv_layer.data[li].uv = (v.x * sc, v.y * sc)
+                elif ax >= ay:
+                    uv_layer.data[li].uv = (v.y * sc, v.z * sc)
+                else:
+                    uv_layer.data[li].uv = (v.x * sc, v.z * sc)
+        mesh.update()
+
+def export_glb(filepath, with_textures=False):
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    if with_textures:
+        apply_world_box_uvs(meshes)
     for o in meshes:
         o.select_set(True)
-    bpy.ops.export_scene.gltf(
+    kwargs = dict(
         filepath=filepath,
         export_format='GLB',
         use_selection=True,
@@ -421,15 +480,22 @@ def export_glb(filepath):
         export_apply=True,
         export_materials='EXPORT',
         export_normals=True,
-        export_texcoords=False,
+        export_texcoords=with_textures,
     )
+    if with_textures:
+        kwargs['export_tangents'] = True
+        kwargs['export_image_format'] = 'WEBP'
+        kwargs['export_image_quality'] = 76
+    bpy.ops.export_scene.gltf(**kwargs)
     tris = sum(sum(max(1, len(p.vertices) - 2) for p in o.data.polygons) for o in meshes)
     size = os.path.getsize(filepath) if os.path.exists(filepath) else 0
     bpy.ops.object.select_all(action='DESELECT')
     return {'file': filepath, 'bytes': size, 'objects': len(meshes), 'tris': tris}
 
-def render_preview(filepath, cam_pos, target, res=(640, 400)):
+def render_preview(filepath, cam_pos, target, res=(640, 400), textured=False):
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
+    if textured:
+        apply_world_box_uvs([o for o in bpy.data.objects if o.type == 'MESH'])
     scene = bpy.context.scene
     scene.render.engine = 'BLENDER_WORKBENCH'
     scene.render.resolution_x = res[0]
@@ -438,7 +504,7 @@ def render_preview(filepath, cam_pos, target, res=(640, 400)):
     scene.render.image_settings.file_format = 'PNG'
     scene.render.filepath = filepath
     scene.display.shading.light = 'STUDIO'
-    scene.display.shading.color_type = 'MATERIAL'
+    scene.display.shading.color_type = 'TEXTURE' if textured else 'MATERIAL'
     scene.display.shading.show_cavity = True
     scene.display.shading.show_object_outline = False
 

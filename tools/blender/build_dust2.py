@@ -20,7 +20,7 @@ gz = lambda r: Z0 + r * CELL
 
 def main():
     clear_scene()
-    m = get_palette_mats()
+    m = get_palette_mats(textured=True)
 
     def gb(c1, c2, y1, y2, r1, r2, mat, **kw):
         return add_box(gx(c1), gx(c2), y1, y2, gz(r1), gz(r2), mat, **kw)
@@ -125,7 +125,8 @@ def main():
     gb(0.8, 1.0, 2.0, 5.8, 6.8, 8.0, m['sandstone'])
     gb(2.5, 4.65, 2.0, 5.8, 6.65, 6.82, m['sandstone'])
     gb(0.8, 5.55, 5.4, 5.9, 6.8, 8.05, m['trim'])
-    gb(1.2, 2.6, 5.4, 5.9, 4.6, 6.85, m['trim'])
+    gb(1.2, 2.72, 5.4, 5.9, 4.6, 6.85, m['trim'])
+    gb(2.3, 3.8, 5.4, 5.9, 8.0, 9.2, m['trim'])
     gb(4.55, 7.3, 4.6, 5.2, 5.95, 6.95, m['trim'])
     add_arch_spandrel('x', gz(8.0), gz(9.2), gx(3.05), 4.5, 3.6, 5.8, m['trim'], segs=7)
     add_arch_spandrel('x', gz(4.55), gz(4.78), gx(1.9), 3.6, 3.4, 5.45, m['trim'], segs=6)
@@ -229,6 +230,7 @@ def main():
     bldg(4.65, 7.3, 0.0, 8.6, 4.6, 6.0, m['sandstone'])
     bldg(3.6, 4.65, 1.6, 8.4, 4.6, 6.8, m['terracotta'])
     bldg(2.5, 3.6, 1.6, 8.0, 5.6, 6.8, m['sandstone'])
+    bldg(2.45, 2.72, 1.6, 8.0, 4.6, 5.6, m['sandstone'])
     bldg(0.8, 1.3, 1.6, 8.0, 4.6, 6.8, m['sandstone'])
     bldg(0.8, 2.3, 2.0, 8.2, 8.0, 9.2, m['sandstone'])
     bldg(3.8, 4.8, 2.0, 8.2, 8.0, 9.2, m['sandstone'])
@@ -349,8 +351,9 @@ def main():
         add_cyl(mx, mh + 2.4, mz, 0.16, 1.5, 4.4, 8, m['white_trim'], no_shadow=True)
 
     join_by_material()
-    prev = render_preview(os.path.join(SCRATCH, 'dust2_preview.png'), (62.0, 56.0, 62.0), (0.0, 2.0, -4.0), res=(720, 460))
-    exp = export_glb(OUT)
-    return {'dust2': exp, 'preview': prev}
+    prev = render_preview(os.path.join(SCRATCH, 'dust2_preview.png'), (62.0, 56.0, 62.0), (0.0, 2.0, -4.0), res=(720, 460), textured=True)
+    prev_tun = render_preview(os.path.join(SCRATCH, 'dust2_btunnel_preview.png'), (-39.5, 3.6, -4.0), (-38.0, 2.8, -24.0), res=(640, 400), textured=True)
+    exp = export_glb(OUT, with_textures=True)
+    return {'dust2': exp, 'preview': prev, 'btunnel': prev_tun}
 
 result = main()

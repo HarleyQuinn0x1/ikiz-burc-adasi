@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const loader = typeof window !== 'undefined' ? new GLTFLoader() : null;
@@ -15,7 +16,10 @@ function normalizeGlbMaterials(root, forceNoShadow = false) {
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const m of mats) {
       if (!m) continue;
-      m.flatShading = true;
+      const hasTex = Boolean(m.map || m.normalMap);
+      m.flatShading = !hasTex;
+      if (m.map) { m.map.wrapS = THREE.RepeatWrapping; m.map.wrapT = THREE.RepeatWrapping; m.map.anisotropy = 2; }
+      if (m.normalMap) { m.normalMap.wrapS = THREE.RepeatWrapping; m.normalMap.wrapT = THREE.RepeatWrapping; m.normalMap.anisotropy = 2; m.normalScale?.set(1.0, 1.0); }
       if (typeof m.opacity === 'number' && m.opacity < 0.99) {
         m.transparent = true;
       }

@@ -170,7 +170,8 @@ export function buildDust2Map() {
   gBox(0.8, 1.0, 2.0, 5.8, 6.8, 8.0, mats.wall);
   gBox(2.5, 4.65, 2.0, 5.8, 6.65, 6.82, mats.wall);
   gBox(0.8, 5.55, 5.4, 5.9, 6.8, 8.05, mats.trim);
-  gBox(1.2, 2.6, 5.4, 5.9, 4.6, 6.85, mats.trim);
+  gBox(1.2, 2.72, 5.4, 5.9, 4.6, 6.85, mats.trim);
+  gBox(2.3, 3.8, 5.4, 5.9, 8.0, 9.2, mats.trim);
   gBox(4.55, 7.3, 4.6, 5.2, 5.95, 6.95, mats.trim);
   for (const cx of [1.8, 3.3, 4.8]) {
     addBox(gx(cx) - 0.35, gx(cx) + 0.35, 5.1, 5.4, gz(6.85), gz(7.95), mats.wall, noS);
@@ -287,6 +288,7 @@ export function buildDust2Map() {
   bldg(4.65, 7.3, 0.0, 8.6, 4.6, 6.0, mats.wall);
   bldg(3.6, 4.65, 1.6, 8.4, 4.6, 6.8, mats.terra);
   bldg(2.5, 3.6, 1.6, 8.0, 5.6, 6.8, mats.wall);
+  bldg(2.45, 2.72, 1.6, 8.0, 4.6, 5.6, mats.wall);
   bldg(0.8, 1.3, 1.6, 8.0, 4.6, 6.8, mats.wall);
   bldg(0.8, 2.3, 2.0, 8.2, 8.0, 9.2, mats.wall);
   bldg(3.8, 4.8, 2.0, 8.2, 8.0, 9.2, mats.wall);

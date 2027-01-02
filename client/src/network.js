@@ -5,7 +5,7 @@ import { updateRemotes } from './remoteSync.js';
 
 const SEND_INTERVAL = 0.05; // 20 Hz client updates
 const PING_INTERVAL = 2.0;
-const MAP_VERSION = '2026-12-31-v27';
+const MAP_VERSION = '2026-12-31-v28';
 
 export function createNetwork(scene, camera, arena, player, weapons, ui, audio, props, showcase, maps, gadgets) {
   const socket = io({ autoConnect: true, reconnectionAttempts: 8 });

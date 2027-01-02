@@ -32,7 +32,7 @@ def _emit_wall(axis, f1, f2, a0, a1, y0, y1, mat, ops=None, ns=False):
 
 def build_crossfire():
     clear_scene()
-    m = get_palette_mats()
+    m = get_palette_mats(textured=True)
     def rail(axis, fixed, a0, a1, base_y, h=1.0):
         if axis == 'x':
             add_box(a0, a1, base_y + h - 0.06, base_y + h, fixed - 0.04, fixed + 0.04, m['iron'], no_shadow=True)
@@ -181,12 +181,12 @@ def build_crossfire():
     add_crate(17.5, 3.0, -24.5, 1.45, 1.45, 1.45, m['mil_crate'], m)
 
     join_by_material()
-    prev = render_preview(os.path.join(SCRATCH, 'crossfire_preview.png'), (48.0, 44.0, 48.0), (0.0, 4.0, 0.0), res=(640, 400))
-    return {'crossfire': export_glb(os.path.join(OUT_DIR, 'crossfire.glb')), 'preview': prev}
+    prev = render_preview(os.path.join(SCRATCH, 'crossfire_preview.png'), (42.0, 34.0, 42.0), (0.0, 4.0, -2.0), res=(640, 400), textured=True)
+    return {'crossfire': export_glb(os.path.join(OUT_DIR, 'crossfire.glb'), with_textures=True), 'preview': prev}
 
 def build_city():
     clear_scene()
-    m = get_palette_mats()
+    m = get_palette_mats(textured=True)
     def ruin(x1, x2, z1, z2, wmat, floors=1, stair=None, roof='half', ops=None):
         ops = ops or {}
         h1 = 3.8
@@ -264,11 +264,12 @@ def build_city():
         add_palm_tree(px, 0.0, pz, 6.2, m)
 
     join_by_material()
-    return {'city': export_glb(os.path.join(OUT_DIR, 'city.glb'))}
+    prev = render_preview(os.path.join(SCRATCH, 'city_preview.png'), (46.0, 32.0, 52.0), (0.0, 3.0, -4.0), res=(640, 400), textured=True)
+    return {'city': export_glb(os.path.join(OUT_DIR, 'city.glb'), with_textures=True), 'preview': prev}
 
 def build_medieval():
     clear_scene()
-    m = get_palette_mats()
+    m = get_palette_mats(textured=True)
     def brazier(x, z, y0=0.0):
         add_box(x - 0.44, x + 0.44, y0, y0 + 1.25, z - 0.44, z + 0.44, m['wall_stone'], bevel=0.04)
         add_box(x - 0.56, x + 0.56, y0 + 1.25, y0 + 1.5, z - 0.56, z + 0.56, m['wall_cap'], bevel=0.04, no_shadow=True)
@@ -360,7 +361,7 @@ def build_medieval():
         add_box(cx - sx * 0.5, cx + sx * 0.5, cy, cy + 1.5, cz - sz * 0.5, cz + sz * 0.5, m['cloud'], bevel=0.35, no_shadow=True)
 
     join_by_material()
-    prev = render_preview(os.path.join(SCRATCH, 'medieval_preview.png'), (42.0, 26.0, 48.0), (0.0, 3.0, 0.0), res=(640, 400))
-    return {'medieval': export_glb(os.path.join(OUT_DIR, 'medieval.glb')), 'preview': prev}
+    prev = render_preview(os.path.join(SCRATCH, 'medieval_preview.png'), (20.0, 12.0, 12.0), (0.0, 3.8, -28.0), res=(640, 400), textured=True)
+    return {'medieval': export_glb(os.path.join(OUT_DIR, 'medieval.glb'), with_textures=True), 'preview': prev}
 
 result = {'crossfire': build_crossfire(), 'city': build_city(), 'medieval': build_medieval()}
